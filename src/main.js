@@ -151,8 +151,10 @@ function renderTray() {
       button.type = 'button';
       button.className = `piece${selectedPieceId === piece.id ? ' selected' : ''}`;
       button.dataset.pieceId = piece.id;
-      button.style.setProperty('--piece-cols', width);
-      button.style.setProperty('--piece-rows', height);
+      const artwork = document.createElement('div');
+      artwork.className = 'piece-art';
+      artwork.style.setProperty('--piece-cols', width);
+      artwork.style.setProperty('--piece-rows', height);
       const fruitAt = piece.fruitAt ?? piece.appleAt;
       const fruitName = piece.fruitAt !== undefined ? piece.fruit : piece.appleAt !== undefined ? 'apple' : null;
       button.setAttribute('aria-label', `${piece.color} ${piece.name} piece, ${piece.cells.length} blocks${fruitAt !== undefined ? `, with ${fruitName}` : ''}`);
@@ -163,8 +165,9 @@ function renderTray() {
         tile.dataset.pieceY = y;
         tile.style.gridColumn = String(x + 1);
         tile.style.gridRow = String(y + 1);
-        button.append(tile);
+        artwork.append(tile);
       });
+      button.append(artwork);
       holder.append(button);
     }
     fragment.append(holder);

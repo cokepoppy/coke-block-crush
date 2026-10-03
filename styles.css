@@ -69,11 +69,12 @@ button:focus-visible { outline: 3px solid #fff8b7; outline-offset: 3px; }
 
 .tray-frame { position: absolute; left: 18px; top: 573px; width: 354px; height: 102px; display: flex; justify-content: space-around; align-items: center; border: 4px solid #625f9f; border-radius: 4px; background: #2c345f; box-shadow: 0 2px 1px #272550aa, inset 0 0 3px #20264e; }
 .piece-slot { position: relative; display: flex; align-items: center; justify-content: center; width: 106px; height: 92px; }
-.piece { display: grid; grid-template-columns: repeat(var(--piece-cols), 22px); grid-template-rows: repeat(var(--piece-rows), 22px); width: calc(var(--piece-cols) * 22px); height: calc(var(--piece-rows) * 22px); padding: 0; border: 0; background: none; filter: drop-shadow(1px 3px 2px #181b40); touch-action: none; }
+.piece { position: absolute; z-index: 1; inset: 0; display: flex; align-items: center; justify-content: center; margin: 0; padding: 0; border: 0; background: none; filter: drop-shadow(1px 3px 2px #181b40); touch-action: none; overflow: visible; }
+.piece-art { display: grid; grid-template-columns: repeat(var(--piece-cols), 22px); grid-template-rows: repeat(var(--piece-rows), 22px); width: calc(var(--piece-cols) * 22px); height: calc(var(--piece-rows) * 22px); pointer-events: none; }
 .piece .tile { position: relative; width: 22px; height: 22px; }
 .piece .tile img { width: 75%; height: 83%; left: 12%; top: 6%; }
 .piece.selected { filter: drop-shadow(0 0 7px #fffad9); animation: selected-pulse 1s ease-in-out infinite alternate; }
-.piece:active { transform: scale(1.08); }
+.piece:active { filter: drop-shadow(0 0 5px #fffad9) brightness(1.05); }
 .piece.drag-source { opacity: .28; transform: none; }
 .drag-ghost { position: absolute; left: 0; top: 0; z-index: 30; pointer-events: none; will-change: transform; }
 .drag-ghost-body { display: grid; width: calc(var(--piece-cols) * 43px); height: calc(var(--piece-rows) * 43px); grid-template-columns: repeat(var(--piece-cols), 43px); grid-template-rows: repeat(var(--piece-rows), 43px); filter: drop-shadow(0 8px 7px #13173599); opacity: .8; transform: scale(.8); transition: transform .12s cubic-bezier(.18, .9, .28, 1), opacity .12s ease-out; will-change: transform, opacity; }
