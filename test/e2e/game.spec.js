@@ -411,3 +411,35 @@ test('browser audio starts from a user gesture and honors music and effects swit
   assert.ok(effectsOn.cuesPlayed.button > effectsOff.cuesPlayed.button);
   assert.deepEqual(issues, []);
 });
+
+test('browser keeps the first sound cue while audio context resume is pending', async ({ page }) => {
+  const issues = watchRuntime(page);
+  await page.addInitScript(() => {
+    const baseAudioContext = Object.getPrototypeOf(AudioContext.prototype);
+    const state = Object.getOwnPropertyDescriptor(baseAudioContext, 'state');
+    const nativeResume = AudioContext.prototype.resume;
+    Object.defineProperty(baseAudioContext, 'state', {
+      configurable: true,
+      get() { return this.__resumePendingForTest ? 'suspended' : state.get.call(this); },
+    });
+    AudioContext.prototype.resume = function resumeWithDelayForTest() {
+      const context = this;
+      const resumed = nativeResume.call(context);
+      context.__resumePendingForTest = true;
+      return resumed.then(() => new Promise((resolve) => {
+        setTimeout(() => {
+          context.__resumePendingForTest = false;
+          resolve();
+        }, 120);
+      }));
+    };
+  });
+  await openGame(page);
+  await page.getByRole('button', { name: 'Open settings' }).click();
+  await expect(page.locator('#modal h2')).toHaveText('Settings');
+  await expect.poll(() => page.evaluate(() => window.blockCrushStudy.snapshot.audio.contextState)).toBe('running');
+  await expect.poll(() => page.evaluate(() => window.blockCrushStudy.snapshot.audio.cuesPlayed.button ?? 0)).toBeGreaterThan(0);
+  const audio = await page.evaluate(() => window.blockCrushStudy.snapshot.audio);
+  assert.ok(audio.musicVoicesScheduled > 0);
+  assert.deepEqual(issues, []);
+});

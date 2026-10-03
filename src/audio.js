@@ -42,6 +42,7 @@ export class AudioEngine {
     this.musicEnabled = readSetting(MUSIC_SETTING);
     this.effectsEnabled = readSetting(EFFECTS_SETTING);
     this.context = null;
+    this.resumePromise = null;
     this.master = null;
     this.musicBus = null;
     this.effectsBus = null;
@@ -68,6 +69,7 @@ export class AudioEngine {
     return {
       ready: this.ready,
       contextState: this.context?.state ?? 'not-created',
+      resumePending: Boolean(this.resumePromise),
       musicEnabled: this.musicEnabled,
       effectsEnabled: this.effectsEnabled,
       musicVoicesScheduled: this.musicVoicesScheduled,
@@ -98,12 +100,22 @@ export class AudioEngine {
       this.effectsBus.connect(this.master);
       this.master.connect(this.context.destination);
     }
-    try {
-      if (this.context.state !== 'running') await this.context.resume();
-    } catch {
-      return false;
+    const context = this.context;
+    if (context.state !== 'running') {
+      if (!this.resumePromise) {
+        try {
+          const resumeResult = context.resume();
+          this.resumePromise = Promise.resolve(resumeResult)
+            .then(() => context.state === 'running')
+            .catch(() => false)
+            .finally(() => { this.resumePromise = null; });
+        } catch {
+          return false;
+        }
+      }
+      if (!(await this.resumePromise)) return false;
     }
-    if (this.disposed) return false;
+    if (this.disposed || this.context !== context) return false;
     this.syncVisibility();
     if (!this.sampleLoadStarted) void this.loadLocalSamples();
     return this.ready;
@@ -254,7 +266,13 @@ export class AudioEngine {
 
   /** Names: place, invalid, clear, apple, win, button, lose. */
   play(name, { delay = 0 } = {}) {
-    if (!this.ready || !this.effectsEnabled || globalThis.document?.hidden) return false;
+    if (this.disposed || !this.effectsEnabled || globalThis.document?.hidden) return false;
+    if (!this.ready) {
+      void this.start().then((started) => {
+        if (started) this.play(name, { delay });
+      }).catch(() => {});
+      return true;
+    }
     const cue = ({ placed: 'place', cleared: 'clear', won: 'win', lost: 'lose' })[name] || name;
     if (!(cue in MIN_CUE_GAP)) return false;
     const at = this.context.currentTime + Math.max(0, delay);
@@ -351,6 +369,7 @@ export class AudioEngine {
     this.samples.clear();
     const context = this.context;
     this.context = null;
+    this.resumePromise = null;
     this.musicBus?.disconnect();
     this.effectsBus?.disconnect();
     this.master?.disconnect();
