@@ -34,6 +34,7 @@ const localReferenceEnabled = import.meta.env.DEV || import.meta.env.VITE_USE_LO
 const BOARD_LEFT = 23;
 const BOARD_TOP = 216;
 const CELL = 43;
+const MAGNET_CAPTURE_RATIO = 0.4;
 const TOOL_UNLOCK = { hammer: 2, rewind: 3, shuffle: 4, switcher: 5, lighting: 6 };
 const art = {
   apple: `${publicBaseUrl}assets/apple.svg`,
@@ -529,13 +530,46 @@ function makeGhost(piece, grabOffset) {
   return ghost;
 }
 
-function dragAnchor(event, currentDrag = drag) {
+function dragPlacement(event, currentDrag = drag) {
+  if (!currentDrag) return { anchor: null, valid: false, magnetized: false };
   const point = cellFromEvent(event);
-  if (!point || !currentDrag) return null;
-  return {
+  const anchor = point ? {
     x: point.x - currentDrag.grabCell.x,
     y: point.y - currentDrag.grabCell.y,
-  };
+  } : null;
+  if (anchor && canPlace(state.board, currentDrag.piece, anchor.x, anchor.y)) {
+    return { anchor, valid: true, magnetized: false };
+  }
+  // Keep normal in-board cell snapping predictable; magnet capture repairs
+  // small release drift just beyond the board edge without pulling sideways.
+  if (point) return { anchor, valid: false, magnetized: false };
+
+  const bounds = boardElement.getBoundingClientRect();
+  const cellWidth = bounds.width / BOARD_SIZE;
+  const cellHeight = bounds.height / BOARD_SIZE;
+  const captureDistance = Math.min(cellWidth, cellHeight) * MAGNET_CAPTURE_RATIO;
+  const minX = Math.min(...currentDrag.piece.cells.map(([x]) => x));
+  const maxX = Math.max(...currentDrag.piece.cells.map(([x]) => x));
+  const minY = Math.min(...currentDrag.piece.cells.map(([, y]) => y));
+  const maxY = Math.max(...currentDrag.piece.cells.map(([, y]) => y));
+  let closest = null;
+
+  for (let y = -minY; y <= BOARD_SIZE - 1 - maxY; y += 1) {
+    for (let x = -minX; x <= BOARD_SIZE - 1 - maxX; x += 1) {
+      if (!canPlace(state.board, currentDrag.piece, x, y)) continue;
+      const grabbedLeft = bounds.left + (x + currentDrag.grabCell.x) * cellWidth;
+      const grabbedTop = bounds.top + (y + currentDrag.grabCell.y) * cellHeight;
+      const dx = Math.max(grabbedLeft - event.clientX, 0, event.clientX - (grabbedLeft + cellWidth));
+      const dy = Math.max(grabbedTop - event.clientY, 0, event.clientY - (grabbedTop + cellHeight));
+      const distance = Math.hypot(dx, dy);
+      if (!closest || distance < closest.distance) closest = { anchor: { x, y }, distance };
+    }
+  }
+
+  if (closest && closest.distance <= captureDistance) {
+    return { anchor: closest.anchor, valid: true, magnetized: true };
+  }
+  return { anchor, valid: false, magnetized: false };
 }
 
 function updateDrag(event) {
@@ -561,9 +595,10 @@ function updateDrag(event) {
   };
   const cellWidth = boardRect.width / BOARD_SIZE / scale;
   const cellHeight = boardRect.height / BOARD_SIZE / scale;
-  const anchor = dragAnchor(event);
-  const valid = anchor && canPlace(state.board, drag.piece, anchor.x, anchor.y);
+  const placement = dragPlacement(event);
+  const { anchor, valid, magnetized } = placement;
   drag.ghost.classList.toggle('invalid', !valid);
+  drag.ghost.classList.toggle('magnetized', magnetized);
   if (anchor) {
     drag.ghost.style.transform = `translate3d(${boardOrigin.x + anchor.x * cellWidth}px, ${boardOrigin.y + anchor.y * cellHeight}px, 0)`;
   } else {
@@ -589,7 +624,8 @@ function clearDragFeedback(current) {
 function endDrag(event) {
   if (!drag) return;
   const current = drag;
-  const anchor = current.moved ? dragAnchor(event, current) : null;
+  const placement = current.moved ? dragPlacement(event, current) : { anchor: null, valid: false };
+  const { anchor } = placement;
   drag = null;
   clearDragFeedback(current);
   if (current.moved) {

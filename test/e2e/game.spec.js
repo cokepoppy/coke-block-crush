@@ -251,6 +251,47 @@ test('touch dragging from a piece bottom cell keeps that cell under the finger a
   await cdp.detach();
 });
 
+test('touch release just beyond the board magnetically snaps a legal placement into place', async ({ page }) => {
+  const issues = watchRuntime(page);
+  await openGame(page, '/?studyLevel=2');
+
+  const starting = await page.evaluate(() => window.blockCrushStudy.snapshot);
+  const piece = starting.tray[0];
+  const grabbedCell = piece.cells.at(-1);
+  const anchor = { x: 5, y: 4 };
+  assert.deepEqual(grabbedCell, [0, 3]);
+  assert.ok(canPlace(starting.board, piece, anchor.x, anchor.y));
+
+  const pieceButton = page.getByRole('button', { name: 'blue long bar piece, 4 blocks' });
+  const source = await pieceButton.locator('.tile').nth(3).boundingBox();
+  const board = await page.locator('#board').boundingBox();
+  assert.ok(source && board);
+  const pitch = board.width / 8;
+  const sourcePoint = { x: source.x + source.width / 2, y: source.y + source.height / 2 };
+  const releasePoint = {
+    x: board.x + (anchor.x + grabbedCell[0] + 0.5) * pitch,
+    y: board.y + (anchor.y + grabbedCell[1] + 1) * pitch + 8,
+  };
+
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 1 });
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ ...sourcePoint, id: 1 }] });
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ ...releasePoint, id: 1 }] });
+  const ghost = page.locator('.drag-ghost');
+  await expect(ghost).toHaveClass(/magnetized/);
+  const preview = await ghost.boundingBox();
+  assert.ok(preview);
+  assert.ok(Math.abs(preview.x - (board.x + anchor.x * pitch)) <= 2);
+  assert.ok(Math.abs(preview.y - (board.y + anchor.y * pitch)) <= 2);
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+
+  const placed = await page.evaluate(() => window.blockCrushStudy.snapshot);
+  assert.equal(placed.moves, 1);
+  assert.equal(placed.board[anchor.y * 8 + anchor.x]?.color, piece.color);
+  assert.deepEqual(issues, []);
+  await cdp.detach();
+});
+
 test('mouse dragging follows a tray piece through the centered desktop layout', async ({ page }) => {
   const issues = watchRuntime(page);
   await openGame(page);

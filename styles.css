@@ -81,6 +81,7 @@ button:focus-visible { outline: 3px solid #fff8b7; outline-offset: 3px; }
 .drag-ghost.lifted .drag-ghost-body { opacity: .96; transform: scale(1); }
 .drag-ghost-body .tile { position: relative; width: 43px; height: 43px; }
 .drag-ghost.invalid .drag-ghost-body { filter: drop-shadow(0 0 7px #f65d95); opacity: .6; }
+.drag-ghost.magnetized .drag-ghost-body { filter: drop-shadow(0 0 10px #fff09b) drop-shadow(0 5px 5px #13173599); transform: scale(1.035); }
 @media (prefers-reduced-motion: reduce) { .drag-ghost-body { transition: none; } }
 
 .village-button { position: absolute; left: 237px; top: 683px; width: 133px; height: 58px; border: 3px solid #a56013; border-radius: 25px; background: linear-gradient(#fff25a 0%, #f2d11a 44%, #dd9c09 100%); color: #e2d6f2; font-size: 23px; -webkit-text-stroke: 1px #8f75b7; text-shadow: 1px 2px 0 #8a61a5, 0 3px 3px #67435b; box-shadow: inset 0 3px 2px #fff3a1, inset 0 -4px 1px #a76113, 0 3px 3px #2b2256aa; transform: rotate(-1deg); }
