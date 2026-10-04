@@ -81,6 +81,28 @@ let offsetY = 0;
 let customFont = 'system-ui';
 try { customFont = wx.loadFont('assets/LilitaOne-Regular.ttf') || customFont; } catch {}
 
+function bezierProgress(progress, x1, y1, x2, y2) {
+  const x = Math.max(0, Math.min(1, progress));
+  let low = 0;
+  let high = 1;
+  for (let i = 0; i < 18; i += 1) {
+    const t = (low + high) / 2;
+    const inverse = 1 - t;
+    const curveX = 3 * inverse * inverse * t * x1 + 3 * inverse * t * t * x2 + t ** 3;
+    if (curveX < x) low = t;
+    else high = t;
+  }
+  const t = (low + high) / 2;
+  const inverse = 1 - t;
+  return 3 * inverse * inverse * t * y1 + 3 * inverse * t * t * y2 + t ** 3;
+}
+
+// Keep Canvas animation curves aligned with the browser version's CSS curves.
+const easeOut = (progress) => bezierProgress(progress, 0, 0, 0.58, 1);
+const tilePopEase = (progress) => bezierProgress(progress, 0.16, 1.6, 0.44, 1);
+const shardEase = (progress) => bezierProgress(progress, 0.1, 0.55, 0.4, 1);
+const fruitEase = (progress) => bezierProgress(progress, 0.25, 0.2, 0.28, 1);
+
 function roundedRect(x, y, w, h, r, fill, stroke, lineWidth = 1) {
   ctx.beginPath();
   ctx.moveTo(x + r, y);
@@ -162,7 +184,11 @@ function drawHeader() {
   text(`Level ${state.level}`, 195, 108, 27, '#ffebfa', 'center', '#c6a7ed');
   const now = Date.now();
   const bumpProgress = now >= goalBumpAt && now <= goalBumpUntil ? (now - goalBumpAt) / 420 : -1;
-  const bump = bumpProgress >= 0 ? 1 + 0.13 * Math.sin(Math.PI * bumpProgress) : 1;
+  const bump = bumpProgress < 0
+    ? 1
+    : bumpProgress < 0.5
+      ? 1 + 0.13 * easeOut(bumpProgress / 0.5)
+      : 1.13 - 0.13 * easeOut((bumpProgress - 0.5) / 0.5);
   ctx.save();
   ctx.translate(193, 174);
   ctx.scale(bump, bump);
@@ -221,11 +247,12 @@ function drawBoard() {
         const pop = effects.find((effect) => effect.type === 'placed-pop' && effect.x === x && effect.y === y);
         if (pop) {
           const progress = Math.max(0, Math.min(1, (Date.now() - pop.start) / pop.duration));
-          const scale = 0.55 + 0.45 * (1 - (1 - progress) ** 3);
+          const eased = tilePopEase(progress);
+          const scale = 0.55 + 0.45 * eased;
           ctx.save();
           ctx.translate(px + CELL / 2, py + CELL / 2);
           ctx.scale(scale, scale);
-          drawTile(-CELL / 2, -CELL / 2, CELL, cell.color, fruitType(cell), 0.45 + 0.55 * progress);
+          drawTile(-CELL / 2, -CELL / 2, CELL, cell.color, fruitType(cell), 0.45 + 0.55 * eased);
           ctx.restore();
         } else drawTile(px, py, CELL, cell.color, fruitType(cell));
       }
@@ -476,22 +503,22 @@ function drawEffects(now) {
   for (const effect of effects) {
     if (now < effect.start) continue;
     const progress = Math.max(0, Math.min(1, (now - effect.start) / effect.duration));
-    const eased = 1 - (1 - progress) ** 3;
     if (effect.type === 'spark') {
+      const eased = easeOut(progress);
       const distance = effect.distance * eased;
       const x = effect.x + Math.cos(effect.angle) * distance;
       const y = effect.y + Math.sin(effect.angle) * distance;
       ctx.save();
-      ctx.globalAlpha = 1 - progress;
+      ctx.globalAlpha = 1 - eased;
       ctx.shadowColor = effect.color;
       ctx.shadowBlur = 9;
       ctx.fillStyle = effect.color;
       ctx.beginPath();
-      ctx.arc(x, y, 4.5 * (1 - progress * 0.8), 0, Math.PI * 2);
+      ctx.arc(x, y, 4.5 * (1 - eased * 0.8), 0, Math.PI * 2);
       ctx.fill();
       ctx.restore();
     } else if (effect.type === 'board-glow') {
-      const alpha = progress < 0.3 ? 1 : 1 - (progress - 0.3) / 0.7;
+      const alpha = progress < 0.3 ? 1 : 1 - easeOut((progress - 0.3) / 0.7);
       const color = effect.early ? '#ffaaf6' : '#c4fbff';
       ctx.save();
       ctx.globalAlpha = alpha;
@@ -502,8 +529,9 @@ function drawEffects(now) {
       roundedRect(19.5, 212.5, 351, 351, 7, null, effect.early ? '#ffe1ff' : '#d9ffff', 3);
       ctx.restore();
     } else if (effect.type === 'line-beam') {
-      const alpha = progress < 0.25 ? progress / 0.25 : Math.max(0, 1 - (progress - 0.25) / 0.75);
-      const scaleX = progress < 0.25 ? 0.25 + 0.75 * (progress / 0.25) : 1 + 0.12 * ((progress - 0.25) / 0.75);
+      const segment = progress < 0.25 ? easeOut(progress / 0.25) : easeOut((progress - 0.25) / 0.75);
+      const alpha = progress < 0.25 ? segment : 1 - segment;
+      const scaleX = progress < 0.25 ? 0.25 + 0.75 * segment : 1 + 0.12 * segment;
       ctx.save();
       ctx.globalAlpha = alpha;
       ctx.shadowColor = effect.fruit ? '#ffd957' : '#efd8ff';
@@ -527,29 +555,33 @@ function drawEffects(now) {
         const gradient = ctx.createLinearGradient(x, BOARD_Y, x, BOARD_Y + BOARD_SIZE_PX);
         gradient.addColorStop(0, '#fff9'); gradient.addColorStop(0.5, '#fff'); gradient.addColorStop(1, '#fff9');
         ctx.translate(x, centerY);
-        ctx.scale(1, scaleX);
+        ctx.scale(scaleX, 1);
         ctx.fillStyle = gradient;
         ctx.fillRect(-3, -BOARD_SIZE_PX / 2, 6, BOARD_SIZE_PX);
       }
       ctx.restore();
     } else if (effect.type === 'clear-flash') {
-      const size = CELL * (1 + progress * 0.5);
-      const x = BOARD_X + effect.x * CELL + CELL / 2 - size / 2;
-      const y = BOARD_Y + effect.y * CELL + CELL / 2 - size / 2;
+      const eased = easeOut(progress);
+      const size = CELL * (1 + eased * 0.5);
+      const centerX = BOARD_X + effect.x * CELL + CELL / 2;
+      const centerY = BOARD_Y + effect.y * CELL + CELL / 2;
       ctx.save();
-      ctx.globalAlpha = 1 - progress;
+      ctx.globalAlpha = 1 - eased;
+      ctx.translate(centerX, centerY);
+      ctx.rotate((12 * eased * Math.PI) / 180);
       ctx.shadowColor = '#fffba9';
       ctx.shadowBlur = 20;
-      roundedRect(x, y, size, size, 3, '#fffad6');
+      roundedRect(-size / 2, -size / 2, size, size, 3, '#fffad6');
       ctx.restore();
     } else if (effect.type === 'shard') {
+      const eased = shardEase(progress);
       const x = BOARD_X + effect.x * CELL + CELL / 2 + Math.cos(effect.angle) * effect.distance * eased;
-      const y = BOARD_Y + effect.y * CELL + CELL / 2 + Math.sin(effect.angle) * effect.distance * eased + 25 * progress;
+      const y = BOARD_Y + effect.y * CELL + CELL / 2 + (Math.sin(effect.angle) * effect.distance + 25) * eased;
       ctx.save();
-      ctx.globalAlpha = 1 - progress;
+      ctx.globalAlpha = 1 - eased;
       ctx.translate(x, y);
-      ctx.rotate(effect.rotation * Math.PI / 180 * progress);
-      ctx.scale(1 - progress * 0.65, 1 - progress * 0.65);
+      ctx.rotate(effect.rotation * Math.PI / 180 * eased);
+      ctx.scale(1 - eased * 0.65, 1 - eased * 0.65);
       ctx.fillStyle = effect.color;
       ctx.shadowColor = effect.color;
       ctx.shadowBlur = 5;
@@ -558,16 +590,33 @@ function drawEffects(now) {
       ctx.fill();
       ctx.restore();
     } else if (effect.type === 'fruit-flight') {
-      const t = eased;
       const originX = BOARD_X + effect.x * CELL + CELL / 2;
       const originY = BOARD_Y + effect.y * CELL + CELL / 2;
-      const x = originX + (effect.destination.x - originX) * t;
-      const y = originY + (effect.destination.y - originY) * t - Math.sin(Math.PI * progress) * 35;
-      const scale = progress < 0.55 ? 1 + 0.16 * (progress / 0.55) : 1.16 - 0.91 * ((progress - 0.55) / 0.45);
+      const dx = effect.destination.x - originX;
+      const dy = effect.destination.y - originY;
+      const waypointX = dx * 0.55;
+      const waypointY = dy * 0.35 - 35;
+      let xOffset;
+      let yOffset;
+      let size;
+      let alpha;
+      if (progress < 0.55) {
+        const segment = fruitEase(progress / 0.55);
+        xOffset = waypointX * segment;
+        yOffset = waypointY * segment;
+        size = 1 + 0.16 * segment;
+        alpha = 1;
+      } else {
+        const segment = fruitEase((progress - 0.55) / 0.45);
+        xOffset = waypointX + (dx - waypointX) * segment;
+        yOffset = waypointY + (dy - waypointY) * segment;
+        size = 1.16 - 0.91 * segment;
+        alpha = 1 - segment;
+      }
       ctx.save();
-      ctx.globalAlpha = progress > 0.82 ? (1 - progress) / 0.18 : 1;
-      ctx.translate(x, y);
-      ctx.scale(scale, scale);
+      ctx.globalAlpha = alpha;
+      ctx.translate(originX + xOffset, originY + yOffset);
+      ctx.scale(size, size);
       ctx.shadowColor = '#ffe87d';
       ctx.shadowBlur = 8;
       image(effect.fruit, -21.5, -25, 43, 50);
@@ -576,8 +625,17 @@ function drawEffects(now) {
       let alpha = 1;
       let scale = 1;
       let y = effect.multi ? 391 : 348;
-      if (progress < 0.15) { const t = progress / 0.15; scale = 0.55 + 0.53 * t; y += 24 * (1 - t); }
-      else if (progress > 0.68) { const t = (progress - 0.68) / 0.32; scale = 1.08 - 0.08 * t; y -= 18 * t; alpha = 1 - t; }
+      if (progress < 0.15) {
+        const t = easeOut(progress / 0.15);
+        scale = 0.55 + 0.53 * t;
+        y += 24 * (1 - t);
+        alpha = t;
+      } else if (progress > 0.68) {
+        const t = easeOut((progress - 0.68) / 0.32);
+        scale = 1.08 - 0.08 * t;
+        y -= 18 * t;
+        alpha = 1 - t;
+      }
       ctx.save();
       ctx.globalAlpha = alpha;
       ctx.translate(195, y);
