@@ -1,4 +1,4 @@
-import { cp, mkdir, writeFile } from 'node:fs/promises';
+import { access, cp, mkdir, rm, writeFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import sharp from 'sharp';
 import { build } from 'vite';
@@ -7,9 +7,42 @@ const repo = resolve(dirname(new URL(import.meta.url).pathname), '..');
 const mini = resolve(repo, 'wechat-minigame');
 const buildOutput = resolve(repo, 'node_modules/.cache/block-crush-wechat-build');
 const assets = resolve(mini, 'assets');
+const localReference = resolve(mini, 'local-reference');
 const audioDir = resolve(assets, 'audio');
 await mkdir(assets, { recursive: true });
 await mkdir(audioDir, { recursive: true });
+
+// Keep extracted study art in an ignored sidecar directory. It can improve a
+// local WeChat preview without replacing tracked fallback assets or entering Git.
+const referenceSprites = {
+  apple: 'apple.png', 'cat-avatar': 'cat.png', chest: 'chest.png',
+  hammer: 'hammer.png', rewind: 'rewind.png', shuffle: 'shuffle.png',
+  switcher: 'switcher.png', lighting: 'lighting.png', lock: 'lock.png',
+  'power-up-frame': 'power-up-frame.png',
+};
+await rm(localReference, { recursive: true, force: true });
+await mkdir(localReference, { recursive: true });
+let hasCompleteReferenceSprites = true;
+for (const [name, filename] of Object.entries(referenceSprites)) {
+  const destination = resolve(localReference, filename);
+  const reference = resolve(repo, 'public/local-reference', filename);
+  try {
+    await access(reference);
+    await cp(reference, destination);
+  } catch {
+    hasCompleteReferenceSprites = false;
+  }
+}
+const localReferenceAudio = resolve(localReference, 'audio');
+await mkdir(localReferenceAudio, { recursive: true });
+for (const name of ['button', 'place', 'clear', 'apple', 'win']) {
+  const reference = resolve(repo, 'public/local-reference', 'audio', `${name}.wav`);
+  try {
+    await access(reference);
+    await cp(reference, resolve(localReferenceAudio, `${name}.wav`));
+  } catch {}
+}
+if (!hasCompleteReferenceSprites) await rm(localReference, { recursive: true, force: true });
 
 for (const name of ['apple', 'pear', 'avocado', 'plum', 'cat-avatar', 'chest']) {
   await sharp(resolve(repo, 'public/assets', `${name}.svg`))
@@ -59,6 +92,7 @@ for (const [name, start, end, length, volume] of [
   ['button', 660, 940, 0.12, 0.22],
   ['place', 360, 590, 0.2, 0.3],
   ['clear', 480, 1080, 0.42, 0.28],
+  ['apple', 880, 1760, 0.32, 0.2],
   ['invalid', 310, 180, 0.2, 0.27],
   ['win', 520, 1040, 0.7, 0.3],
   ['lose', 460, 170, 0.6, 0.27],
@@ -81,6 +115,7 @@ await build({
   root: mini,
   mode: 'production',
   logLevel: 'info',
+  define: { __WECHAT_REFERENCE_ASSETS__: JSON.stringify(hasCompleteReferenceSprites) },
   build: {
     target: 'es2018',
     outDir: buildOutput,

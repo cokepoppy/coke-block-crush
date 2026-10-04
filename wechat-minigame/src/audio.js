@@ -1,4 +1,6 @@
-const soundNames = ['button', 'place', 'clear', 'invalid', 'win', 'lose'];
+const soundNames = ['button', 'place', 'clear', 'apple', 'invalid', 'win', 'lose'];
+const USE_LOCAL_REFERENCE = __WECHAT_REFERENCE_ASSETS__;
+const REFERENCE_SOUNDS = new Set(['button', 'place', 'clear', 'apple', 'win']);
 const sounds = new Map();
 let music = null;
 let unlocked = false;
@@ -8,7 +10,8 @@ let effectsEnabled = true;
 function makePlayer(file, loop = false) {
   try {
     const player = wx.createInnerAudioContext();
-    player.src = `assets/audio/${file}.wav`;
+    const audioDirectory = USE_LOCAL_REFERENCE && REFERENCE_SOUNDS.has(file) ? 'local-reference/audio' : 'assets/audio';
+    player.src = `${audioDirectory}/${file}.wav`;
     player.loop = loop;
     player.volume = loop ? 0.16 : 0.68;
     return player;

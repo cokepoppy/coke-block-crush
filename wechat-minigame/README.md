@@ -13,6 +13,11 @@ npm run build:wechat
 
 The build bundles the shared rules engine into `wechat-minigame/game.js` and
 converts the tracked SVG art into PNG files under `wechat-minigame/assets/`.
+When the ignored `public/local-reference/` study pack is present, the build also
+copies it into the ignored `wechat-minigame/local-reference/` sidecar and uses
+those same sprites and event samples in the local WeChat preview. A clean
+checkout falls back to the tracked SVGs and built-in glyphs. Neither private
+reference pack is committed to Git.
 
 ## Open in WeChat DevTools
 

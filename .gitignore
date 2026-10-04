@@ -3,6 +3,7 @@ dist/
 .DS_Store
 .research/
 public/local-reference/
+wechat-minigame/local-reference/
 coverage/
 test-results/
 *.log
