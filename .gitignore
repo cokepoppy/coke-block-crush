@@ -6,3 +6,4 @@ public/local-reference/
 coverage/
 test-results/
 *.log
+wechat-minigame/project.private.config.json

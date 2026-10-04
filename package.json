@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "vite --host 127.0.0.1",
     "build": "vite build",
+    "build:wechat": "node scripts/build-wechat.mjs",
     "preview": "vite preview --host 127.0.0.1",
     "test": "node --test test/*.test.js",
     "test:e2e": "playwright test",
