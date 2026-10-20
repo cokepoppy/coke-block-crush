@@ -11,7 +11,11 @@
     "test": "node --test test/*.test.js",
     "test:e2e": "playwright test",
     "test:feedback": "npm run test && npm run build && npm run test:e2e",
-    "compare:reference": "node scripts/compare-reference.mjs"
+    "compare:reference": "node scripts/compare-reference.mjs",
+    "test:wechat-visual": "npm run build:wechat && node scripts/compare-wechat-render.mjs",
+    "test:wechat-runtime": "node scripts/test-wechat-runtime.mjs",
+    "test:wechat": "npm run build:wechat && npm run test:wechat-runtime && node scripts/compare-wechat-render.mjs",
+    "wechat:release": "node scripts/release-wechat.mjs"
   },
   "devDependencies": {
     "@playwright/test": "^1.63.0",

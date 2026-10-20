@@ -8,3 +8,4 @@ coverage/
 test-results/
 *.log
 wechat-minigame/project.private.config.json
+releases/wechat-mini-game/*/package/local-reference/
