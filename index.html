@@ -3,39 +3,12 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, user-scalable=no" />
-    <meta name="theme-color" content="#48447e" />
-    <title>可口果园方块消消</title>
-    <link rel="icon" href="/assets/apple.svg" type="image/svg+xml" />
+    <meta name="theme-color" content="#3C5CE0" />
+    <title>炫动方块</title>
     <link rel="stylesheet" href="/styles.css" />
   </head>
   <body>
-    <main id="viewport" class="viewport">
-      <section id="game" class="game" aria-label="可口果园方块消消">
-        <button id="avatar" class="avatar" aria-label="打开设置"><img src="/assets/cat-avatar.svg" data-art="cat" alt="" /></button>
-        <div class="chest-progress" aria-label="宝箱进度"><div class="chest-progress-fill" id="chest-fill"></div><span id="chest-count">2/500</span></div>
-        <button id="chest" class="chest" aria-label="宝箱进度与奖励"><img src="/assets/chest.svg" data-art="chest" alt="" /></button>
-        <h1 id="level-label" class="level-label">第 1 关</h1>
-
-        <div class="goal-card" aria-live="polite"><div id="goal-items" class="goal-items"></div></div>
-        <div id="moves-card" class="moves-card hidden" aria-live="polite"><span>剩余步数</span><strong id="moves-count">40</strong></div>
-
-        <div class="board-frame"><div id="board" class="board" role="grid" aria-label="八乘八方块棋盘"></div></div>
-        <div id="tray" class="tray-frame" aria-label="可放置方块"></div>
-        <button id="village" class="village-button"><span class="village-alert">!</span><span>村庄</span></button>
-
-        <div class="boosters" aria-label="辅助道具">
-          <button class="booster" data-tool="hammer" aria-label="锤子道具，第2关解锁"><span class="booster-art">🔨</span><span class="padlock">🔒</span></button>
-          <button class="booster" data-tool="rewind" aria-label="撤回道具，第3关解锁"><span class="booster-art">↩️</span><span class="padlock">🔒</span></button>
-          <button class="booster" data-tool="shuffle" aria-label="重排道具，第4关解锁"><span class="booster-art">🌈</span><span class="padlock">🔒</span></button>
-          <button class="booster" data-tool="switcher" aria-label="换色道具，第5关解锁"><span class="booster-art">🖐️</span><span class="padlock">🔒</span></button>
-          <button class="booster" data-tool="lighting" aria-label="同色消除道具，第6关解锁"><span class="booster-art">🔮</span><span class="padlock">🔒</span></button>
-        </div>
-
-        <div id="effects" class="effects" aria-hidden="true"></div>
-        <div id="toast" class="toast" role="status" aria-live="polite"></div>
-        <div id="modal" class="modal hidden" aria-live="polite"></div>
-      </section>
-    </main>
+    <main id="app" class="app"></main>
     <script type="module" src="/src/main.js"></script>
   </body>
 </html>

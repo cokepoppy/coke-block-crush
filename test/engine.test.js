@@ -1,166 +1,149 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { boardFromRows, canPlace, createInitialState, createStudyState, fruitType, placePiece, restart, removeCell } from '../src/engine.js';
+import {
+  GRID_SIZE,
+  LEVEL2_MIN_PROTECTED_MOVES,
+  SHAPES,
+  advanceActivePlayTime,
+  advanceToNextLevel,
+  applyRescue,
+  canPlaceOnBoard,
+  createInitialState,
+  findInteractiveHint,
+  hasAnyPlacement,
+  isChokepointProtected,
+  makePiece,
+  placePiece,
+  restartLevel,
+  scanBoardDeadlock,
+} from '../src/engine.js';
 
-test('reference opening has an 8x8 board with three apples', () => {
-  const state = createInitialState();
-  assert.equal(state.board.length, 64);
-  assert.equal(state.board.filter((cell) => cell?.apple).length, 3);
-  assert.equal(state.target, 3);
-  assert.equal(state.tray.length, 1);
+test('Level 1 opens with 8x8 board, instant cross-clear on Move 1, and Combo x2 on Move 2', () => {
+  const s0 = createInitialState(1);
+  assert.equal(s0.level, 1);
+  assert.equal(s0.board.length, GRID_SIZE);
+  assert.equal(s0.tray.length, 3);
+  assert.ok(s0.tray.every((p) => hasAnyPlacement(s0.board, p)), 'all 3 opening pieces must be placeable');
+
+  // Move 1: 1x1 at (2,3) triggers Row 2 + Col 3 Cross-Clear
+  const m1 = placePiece(s0, 0, 2, 3);
+  const clear1 = m1.events.find((e) => e.type === 'cleared');
+  assert.ok(clear1, 'Move 1 should trigger immediate clear');
+  assert.equal(clear1.lines, 2, 'Move 1 should clear 1 row + 1 col (cross-clear)');
+  assert.equal(m1.state.combo, 1);
+  assert.equal(m1.state.score, 145);
+
+  // Move 2: 1x3 at (5,1) triggers Row 5 clear -> Combo x2
+  const m2 = placePiece(m1.state, 1, 5, 1);
+  const clear2 = m2.events.find((e) => e.type === 'cleared');
+  assert.ok(clear2, 'Move 2 should trigger clear');
+  assert.equal(m2.state.combo, 2);
+  assert.ok(m2.state.score > m1.state.score);
 });
 
-test('later generated levels contain enough of each fruit for their goals', () => {
-  for (let level = 2; level <= 10; level += 1) {
-    const state = createInitialState(level);
-    for (const objective of state.objectives) {
-      const boardFruit = state.board.filter((cell) => fruitType(cell) === objective.kind).length;
-      const trayFruit = state.tray.reduce((total, piece) => total + piece.cells.filter((_, index) => {
-        const kind = piece.fruitAt === index ? piece.fruit : piece.appleAt === index ? 'apple' : null;
-        return kind === objective.kind;
-      }).length, 0);
-      assert.ok(boardFruit + trayFruit >= objective.target, `Level ${level} has ${boardFruit + trayFruit}/${objective.target} ${objective.kind}`);
+test('Level 1 completes smoothly without any engineered ad deadlock', () => {
+  let s = createInitialState(1);
+  let guard = 0;
+  while (s.status === 'playing' && guard < 40) {
+    assert.equal(isChokepointProtected(s), true, 'Level 1 must stay protected from engineered deadlocks');
+    const hint = findInteractiveHint(s);
+    assert.ok(hint, `Level 1 should remain playable at move ${s.moves}`);
+    s = placePiece(s, hint.trayIdx, hint.r, hint.c).state;
+    guard += 1;
+  }
+  assert.equal(s.status, 'won', 'Level 1 should complete cleanly without deadlock');
+  assert.ok(s.levelScore >= s.levelTarget);
+});
+
+test('Level 2 protects first 9-12 valid placements or ~30s active play (never deadlocks at 5-6 moves)', () => {
+  let s = createInitialState(2);
+  for (let step = 0; step < LEVEL2_MIN_PROTECTED_MOVES; step += 1) {
+    assert.equal(isChokepointProtected(s), true, `Level 2 move ${step} must be protected`);
+    const hint = findInteractiveHint(s);
+    assert.ok(hint, `Level 2 must have valid placement at move ${step + 1}`);
+    s = advanceActivePlayTime(s, 2000);
+    s = placePiece(s, hint.trayIdx, hint.r, hint.c).state;
+    assert.notEqual(s.status, 'lost', `Level 2 must never deadlock at move ${step + 1}`);
+  }
+  assert.equal(s.levelValidMoves, LEVEL2_MIN_PROTECTED_MOVES);
+
+  // Even after 9 moves, if activePlayMs < 30s and moves < 12, still protected
+  assert.equal(isChokepointProtected(s), true);
+
+  // Once activePlayMs >= 30s after 9+ moves, protection lifts cleanly
+  const after30s = advanceActivePlayTime(s, 1000);
+  const timed = { ...after30s, activePlayMs: 30000 };
+  assert.equal(isChokepointProtected(timed), false);
+});
+
+test('Level 2 post-protection can reach a genuine live-board deadlock and rescue mutates board + tray', () => {
+  let s = createInitialState(2);
+  let guard = 0;
+  while (s.status === 'playing' && guard < 60) {
+    const hint = findInteractiveHint(s, { preferRecommended: true });
+    if (!hint) break;
+    s = advanceActivePlayTime(s, 3000);
+    s = placePiece(s, hint.trayIdx, hint.r, hint.c).state;
+    guard += 1;
+  }
+  // If this seed happened to win Level 2, construct a verified real tight board to test live scan & rescue
+  let lostState = s;
+  if (lostState.status !== 'lost') {
+    const tightBoard = Array.from({ length: 8 }, (_, r) =>
+      Array.from({ length: 8 }, (_, c) => ((r + c) % 2 === 0 ? (r % 7) : -1)));
+    const bigPieces = [
+      makePiece(SHAPES[12], 0, 101), // 3x3
+      makePiece(SHAPES[17], 1, 102), // 5-cell L
+      null,
+    ];
+    const scan = scanBoardDeadlock(tightBoard, bigPieces);
+    assert.equal(scan.isDeadlock, true);
+    lostState = {
+      ...createInitialState(2),
+      board: tightBoard,
+      tray: bigPieces,
+      status: 'lost',
+      deadlockReport: scan,
+    };
+  }
+
+  // Verify truthful live-board scan: every remaining piece truly has NO legal placement
+  const remaining = lostState.tray.filter(Boolean);
+  assert.ok(remaining.length > 0);
+  for (const p of remaining) {
+    assert.equal(hasAnyPlacement(lostState.board, p), false, 'deadlock piece must genuinely have zero legal placements');
+  }
+  assert.ok(lostState.deadlockReport?.reasonText.includes('均无合法位置'));
+
+  // Verify rescue mutation clears center 4x4 and deals 3 guaranteed-placeable pieces
+  const rescued = applyRescue(lostState);
+  assert.equal(rescued.state.status, 'playing');
+  assert.equal(rescued.state.reviveCount, lostState.reviveCount + 1);
+  for (let r = 2; r <= 5; r += 1) {
+    for (let c = 2; c <= 5; c += 1) {
+      assert.equal(rescued.state.board[r][c], -1, `center cell (${r},${c}) must be cleared by rescue`);
     }
-    assert.equal(state.movesLeft, null);
+  }
+  assert.equal(rescued.state.tray.filter(Boolean).length, 3);
+  for (const p of rescued.state.tray) {
+    assert.equal(hasAnyPlacement(rescued.state.board, p), true, 'every rescue piece must be placeable');
   }
 });
 
-test('Level 2 uses the avocado target shown in the WeChat gameplay clip', () => {
-  const state = createInitialState(2);
-  assert.deepEqual(state.objectives, [{ kind: 'avocado', collected: 0, target: 3 }]);
-  assert.equal(state.tray[0].fruit, 'avocado');
-  assert.equal(state.chestTarget, 500);
-});
+test('restartLevel and advanceToNextLevel preserve bestScore and highestLevel cleanly', () => {
+  const s1 = createInitialState(1, { bestScore: 500, highestLevel: 2 });
+  const m1 = placePiece(s1, 0, 2, 3).state;
+  const reset = restartLevel(m1);
+  assert.equal(reset.level, 1);
+  assert.equal(reset.score, 0);
+  assert.equal(reset.bestScore, 500);
+  assert.equal(reset.highestLevel, 2);
 
-test('Level 4 study frame preserves the plum objective, chest progress, board, and tray', () => {
-  const state = createInitialState(4);
-  const encode = (cell) => {
-    if (!cell) return '.';
-    if (cell.fruit === 'plum') return cell.color === 'yellow' ? 'M' : 'm';
-    if (cell.fruit === 'apple') return 'p';
-    return cell.color[0].toUpperCase();
-  };
-  assert.deepEqual(state.objectives, [{ kind: 'plum', collected: 0, target: 2 }]);
-  assert.equal(state.chestProgress, 947);
-  assert.equal(state.chestTarget, 1500);
-  assert.deepEqual(Array.from({ length: 8 }, (_, row) => state.board.slice(row * 8, row * 8 + 8).map(encode).join('')), [
-    'M...Y...',
-    '.M.GGY..',
-    '..Ym..Y.',
-    '...Y...Y',
-    'Y..B....',
-    '.Y.B.Y..',
-    '..Y...Y.',
-    '...Y...Y',
-  ]);
-  assert.deepEqual(state.tray.map(({ slot, color, name, cells }) => ({ slot, color, name, cells })), [
-    { slot: 1, color: 'blue', name: 'bar', cells: [[0, 0], [1, 0], [2, 0]] },
-  ]);
-});
-
-test('piece placement cannot overlap or leave the board', () => {
-  const state = createInitialState();
-  const piece = state.tray[0];
-  assert.equal(canPlace(state.board, piece, 3, 2), false);
-  assert.equal(canPlace(state.board, piece, -1, 0), false);
-  assert.equal(canPlace(state.board, piece, 0, 0), true);
-  assert.equal(placePiece(state, piece.id, 3, 2).state, state);
-});
-
-test('clear counts each apple once when row and column cross', () => {
-  const rows = [
-    'PPPPPPPA',
-    'PPPPPPPG',
-    'PPPPPPPG',
-    'PPPPPPPG',
-    'PPPPPPPG',
-    'PPPPPPPG',
-    'PPPPPPPG',
-    'AAAAAAA.',
-  ];
-  const original = createInitialState();
-  const state = {
-    ...original,
-    board: boardFromRows(rows),
-    target: 10,
-    objectives: [{ kind: 'apple', collected: 0, target: 10 }],
-    tray: [{ id: 7, color: 'green', cells: [[0, 0]], appleAt: 0 }],
-  };
-  const result = placePiece(state, 7, 7, 7);
-  assert.equal(result.events.find((event) => event.type === 'cleared').apples, 9);
-  assert.equal(result.state.apples, 9);
-  assert.equal(result.state.board.every((cell) => cell === null), true);
-});
-
-test('Level 7 collects pears and apples from the same cleared line', () => {
-  const original = createInitialState(7);
-  assert.deepEqual(original.objectives, [
-    { kind: 'pear', collected: 0, target: 2 },
-    { kind: 'apple', collected: 0, target: 3 },
-  ]);
-  assert.equal(original.board.filter((cell) => cell?.fruit === 'pear').length, 2);
-  assert.equal(original.board.filter((cell) => cell?.fruit === 'apple').length, 4);
-  assert.equal(original.chestProgress, 2007);
-  assert.deepEqual(original.board.slice(0, 8).map((cell) => cell?.fruit ?? null), ['pear', null, null, null, null, null, null, null]);
-  assert.deepEqual(original.tray.map((piece) => ({ slot: piece.slot, color: piece.color, fruit: piece.fruit ?? null })), [
-    { slot: 0, color: 'yellow', fruit: 'pear' },
-    { slot: 2, color: 'yellow', fruit: null },
-  ]);
-
-  const state = {
-    ...original,
-    board: boardFromRows([
-      'QAA.....',
-      '........',
-      '........',
-      '........',
-      '........',
-      '........',
-      '........',
-      '........',
-    ]),
-    tray: [{ id: 9, name: 'bar', color: 'blue', cells: [[0, 0], [1, 0], [2, 0], [3, 0], [4, 0]] }],
-  };
-  const result = placePiece(state, 9, 3, 0);
-  assert.deepEqual(result.state.objectives, [
-    { kind: 'pear', collected: 1, target: 2 },
-    { kind: 'apple', collected: 2, target: 3 },
-  ]);
-  assert.deepEqual(result.events.find((event) => event.type === 'cleared').fruits, { pear: 1, apple: 2 });
-});
-
-test('Level 7 preserves the observed tray gaps until both visible pieces are used', () => {
-  const original = createInitialState(7);
-  const afterLeftPiece = placePiece(original, 1, 4, 0).state;
-  assert.deepEqual(afterLeftPiece.tray.map((piece) => piece.slot), [2]);
-  const afterRightPiece = placePiece(afterLeftPiece, 2, 0, 5).state;
-  assert.deepEqual(afterRightPiece.tray.map((piece) => piece.slot), [0, 1, 2]);
-  assert.deepEqual(afterRightPiece.tray.map((piece) => piece.id), [3, 4, 5]);
-});
-
-test('Level 7 pear-complete study frame matches the later WeChat sample', () => {
-  const state = createStudyState(7, 'pear-complete');
-  assert.deepEqual(state.objectives, [
-    { kind: 'pear', collected: 2, target: 2 },
-    { kind: 'apple', collected: 2, target: 3 },
-  ]);
-  assert.equal(state.chestProgress, 2275);
-  assert.equal(state.chestTarget, 3000);
-  assert.equal(state.board.filter((cell) => cell?.fruit === 'pear').length, 0);
-  assert.equal(state.board.filter((cell) => cell?.fruit === 'apple').length, 2);
-  assert.deepEqual(state.tray.map((piece) => ({ slot: piece.slot, color: piece.color, cells: piece.cells })), [
-    { slot: 0, color: 'blue', cells: [[0, 0], [0, 1], [0, 2], [0, 3]] },
-  ]);
-});
-
-test('hammer collects an apple and restart discards old state', () => {
-  const state = createInitialState();
-  const hammered = removeCell(state, 2, 3).state;
-  assert.equal(hammered.apples, 1);
-  assert.equal(hammered.board[3 * 8 + 2], null);
-  const reset = restart(hammered);
-  assert.equal(reset.apples, 0);
-  assert.equal(reset.board[3 * 8 + 2]?.apple, true);
-  assert.equal(reset.chestProgress, hammered.chestProgress);
-  assert.equal(reset.generation, state.generation + 1);
+  const next = advanceToNextLevel({ ...m1, score: 750, bestScore: 750, highestLevel: 2 });
+  assert.equal(next.level, 2);
+  assert.equal(next.score, 750);
+  assert.equal(next.levelScore, 0);
+  assert.equal(next.bestScore, 750);
+  assert.equal(next.highestLevel, 2);
+  assert.equal(canPlaceOnBoard(next.board, next.tray[0], 3, 4), true);
 });

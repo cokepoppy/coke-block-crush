@@ -1,385 +1,831 @@
-export const BOARD_SIZE = 8;
+import { ZH } from './locale-zh.js';
 
-const LEVEL_ONE = [
-  '........',
-  '........',
-  '...GG...',
-  '..APPGGG',
-  'PPGPPA..',
-  '...AG...',
-  '........',
-  '........',
-];
+export const GRID_SIZE = 8;
+export const BOARD_SIZE = GRID_SIZE;
 
-const LEVEL_TWO = [
-  'BB....BB',
-  'BB....BB',
-  '...YYY..',
-  '..YPPY..',
-  '..YVY...',
-  '..YYY..V',
-  'BB....BB',
-  'BB....BB',
-];
+// Exact 7 saturated bevel-facet colors from accepted GameCity #01
+export const PALETTE = Object.freeze([
+  { name: 'red', base: '#F03B3B', top: '#FF7D7D', left: '#FB5757', right: '#C92424', bottom: '#9E1515' },
+  { name: 'orange', base: '#FF8419', top: '#FFC06E', left: '#FFA142', right: '#D96106', bottom: '#AE4700' },
+  { name: 'yellow', base: '#FFC714', top: '#FFF08A', left: '#FFD94A', right: '#D99E00', bottom: '#AD7A00' },
+  { name: 'green', base: '#32C944', top: '#85F291', left: '#53DF63', right: '#1E9E2E', bottom: '#127A20' },
+  { name: 'cyan', base: '#20C2F2', top: '#87E7FF', left: '#4ED3FA', right: '#0D96C4', bottom: '#077099' },
+  { name: 'blue', base: '#3973FF', top: '#8CB0FF', left: '#5B8EFF', right: '#1F52D1', bottom: '#123AA3' },
+  { name: 'purple', base: '#9D4DFF', top: '#CF9EFF', left: '#B675FF', right: '#762AD6', bottom: '#5819AD' },
+]);
 
-// Static Level 4 study frame transcribed from the user's WeChat recording.
-const LEVEL_FOUR = [
-  'M...Y...',
-  '.M.GGY..',
-  '..Ym..Y.',
-  '...Y...Y',
-  'Y..B....',
-  '.Y.B.Y..',
-  '..Y...Y.',
-  '...Y...Y',
-];
+// Exact 29 valid shapes from accepted GameCity #01, with Chinese labels for truthful failure display
+export const SHAPES = Object.freeze([
+  { id: 0, label: '单格', cells: [[0, 0]], weight: 4 },
+  { id: 1, label: '横二格', cells: [[0, 0], [0, 1]], weight: 8 },
+  { id: 2, label: '竖二格', cells: [[0, 0], [1, 0]], weight: 8 },
+  { id: 3, label: '横三格', cells: [[0, 0], [0, 1], [0, 2]], weight: 10 },
+  { id: 4, label: '竖三格', cells: [[0, 0], [1, 0], [2, 0]], weight: 10 },
+  { id: 5, label: '横四格', cells: [[0, 0], [0, 1], [0, 2], [0, 3]], weight: 8 },
+  { id: 6, label: '竖四格', cells: [[0, 0], [1, 0], [2, 0], [3, 0]], weight: 8 },
+  { id: 7, label: '横五格', cells: [[0, 0], [0, 1], [0, 2], [0, 3], [0, 4]], weight: 5 },
+  { id: 8, label: '竖五格', cells: [[0, 0], [1, 0], [2, 0], [3, 0], [4, 0]], weight: 5 },
+  { id: 9, label: '二乘二方块', cells: [[0, 0], [0, 1], [1, 0], [1, 1]], weight: 12 },
+  { id: 10, label: '二乘三矩形', cells: [[0, 0], [0, 1], [0, 2], [1, 0], [1, 1], [1, 2]], weight: 6 },
+  { id: 11, label: '三乘二矩形', cells: [[0, 0], [0, 1], [1, 0], [1, 1], [2, 0], [2, 1]], weight: 6 },
+  { id: 12, label: '三乘三大块', cells: [[0, 0], [0, 1], [0, 2], [1, 0], [1, 1], [1, 2], [2, 0], [2, 1], [2, 2]], weight: 6 },
+  { id: 13, label: '三格折角', cells: [[0, 0], [1, 0], [1, 1]], weight: 8 },
+  { id: 14, label: '三格折角', cells: [[0, 1], [1, 0], [1, 1]], weight: 8 },
+  { id: 15, label: '三格折角', cells: [[0, 0], [0, 1], [1, 0]], weight: 8 },
+  { id: 16, label: '三格折角', cells: [[0, 0], [0, 1], [1, 1]], weight: 8 },
+  { id: 17, label: '五格大折角', cells: [[0, 0], [1, 0], [2, 0], [2, 1], [2, 2]], weight: 5 },
+  { id: 18, label: '五格大折角', cells: [[0, 2], [1, 2], [2, 0], [2, 1], [2, 2]], weight: 5 },
+  { id: 19, label: '五格大折角', cells: [[0, 0], [0, 1], [0, 2], [1, 0], [2, 0]], weight: 5 },
+  { id: 20, label: '五格大折角', cells: [[0, 0], [0, 1], [0, 2], [1, 2], [2, 2]], weight: 5 },
+  { id: 21, label: '四格折角', cells: [[0, 0], [1, 0], [2, 0], [2, 1]], weight: 7 },
+  { id: 22, label: '四格折角', cells: [[0, 1], [1, 1], [2, 1], [2, 0]], weight: 7 },
+  { id: 23, label: '四格折角', cells: [[0, 0], [0, 1], [0, 2], [1, 0]], weight: 7 },
+  { id: 24, label: '四格折角', cells: [[0, 0], [0, 1], [0, 2], [1, 2]], weight: 7 },
+  { id: 25, label: '丁字方块', cells: [[0, 0], [0, 1], [0, 2], [1, 1]], weight: 7 },
+  { id: 26, label: '倒丁字方块', cells: [[1, 0], [1, 1], [1, 2], [0, 1]], weight: 7 },
+  { id: 27, label: '曲折方块', cells: [[0, 1], [0, 2], [1, 0], [1, 1]], weight: 6 },
+  { id: 28, label: '曲折方块', cells: [[0, 0], [0, 1], [1, 1], [1, 2]], weight: 6 },
+]);
 
-// Level 7 is transcribed from the visible WeChat frame sampled on 2026-10-03.
-// It contains one more apple marker than the 0/3 objective needs, as shown.
-const LEVEL_SEVEN = [
-  'QP.....G',
-  'YpPBb..G',
-  '..QP...G',
-  '...pP..G',
-  '....PP..',
-  '.....pP.',
-  '......PP',
-  '........',
-];
+export const LEVEL_TARGETS = Object.freeze([600, 1400, 2200, 3200, 4400, 5800]);
+export const LEVEL2_MIN_PROTECTED_MOVES = 9;
+export const LEVEL2_FULL_PROTECTED_MOVES = 12;
+export const LEVEL2_PROTECTED_ACTIVE_MS = 30000;
 
-// A later stable frame from the same WeChat clip, after the pear objective
-// has completed and two of the three apples have been collected.
-const LEVEL_SEVEN_PEAR_COMPLETE = [
-  '........',
-  '..B.BP..',
-  '........',
-  'G.GpP.GG',
-  '..G.PPGG',
-  '..GPPpP.',
-  '......PP',
-  '........',
-];
+function nextSeed(seed) {
+  return (Math.imul(seed >>> 0, 1664525) + 1013904223) >>> 0;
+}
 
-const PIECE_POOL = [
-  { name: 'single', color: 'green', cells: [[0, 0]] },
-  { name: 'single', color: 'blue', cells: [[0, 0]] },
-  { name: 'domino', color: 'pink', cells: [[0, 0], [1, 0]] },
-  { name: 'domino', color: 'green', cells: [[0, 0], [1, 0]] },
-  { name: 'domino', color: 'yellow', cells: [[0, 0], [1, 0]] },
-  { name: 'bar', color: 'pink', cells: [[0, 0], [1, 0], [2, 0]] },
-  { name: 'bar', color: 'green', cells: [[0, 0], [1, 0], [2, 0]] },
-  { name: 'bar', color: 'blue', cells: [[0, 0], [0, 1], [0, 2]] },
-  { name: 'corner', color: 'pink', cells: [[0, 0], [0, 1], [1, 1]] },
-  { name: 'corner', color: 'green', cells: [[0, 0], [0, 1], [1, 1]] },
-  { name: 'corner', color: 'blue', cells: [[0, 0], [1, 0], [0, 1]] },
-  { name: 'square', color: 'green', cells: [[0, 0], [1, 0], [0, 1], [1, 1]] },
-  { name: 'L', color: 'green', cells: [[0, 0], [0, 1], [0, 2], [1, 2]] },
-];
+function randFloat(rng) {
+  rng.seed = nextSeed(rng.seed);
+  return rng.seed / 4294967296;
+}
 
-const cloneCell = (cell) => cell ? { ...cell } : null;
-const nextRandom = (seed) => (Math.imul(seed, 1664525) + 1013904223) >>> 0;
-
-export function boardFromRows(rows) {
-  if (rows.length !== BOARD_SIZE || rows.some((row) => row.length !== BOARD_SIZE)) {
-    throw new Error('A board must have eight rows of eight cells.');
+function shuffleArray(list, rng) {
+  const arr = list.slice();
+  for (let i = arr.length - 1; i > 0; i -= 1) {
+    const j = Math.floor(randFloat(rng) * (i + 1));
+    const tmp = arr[i];
+    arr[i] = arr[j];
+    arr[j] = tmp;
   }
-  return rows.flatMap((row) => [...row].map((symbol) => {
-    if (symbol === '.') return null;
-    if (symbol === 'P') return { color: 'pink', apple: false };
-    if (symbol === 'G') return { color: 'green', apple: false };
-    if (symbol === 'B') return { color: 'blue', apple: false };
-    if (symbol === 'Y') return { color: 'yellow', apple: false };
-    if (symbol === 'A') return { color: 'green', apple: true, fruit: 'apple' };
-    if (symbol === 'p') return { color: 'pink', apple: true, fruit: 'apple' };
-    if (symbol === 'b') return { color: 'blue', apple: true, fruit: 'apple' };
-    if (symbol === 'Q') return { color: 'pink', apple: false, fruit: 'pear' };
-    if (symbol === 'V') return { color: 'green', apple: false, fruit: 'avocado' };
-    if (symbol === 'M') return { color: 'yellow', apple: false, fruit: 'plum' };
-    if (symbol === 'm') return { color: 'green', apple: false, fruit: 'plum' };
-    throw new Error(`Unknown board symbol: ${symbol}`);
-  }));
+  return arr;
 }
 
-export function fruitType(cell) {
-  return cell?.fruit ?? (cell?.apple ? 'apple' : null);
+export function targetForLevel(level) {
+  const idx = Math.max(0, level - 1);
+  if (idx < LEVEL_TARGETS.length) return LEVEL_TARGETS[idx];
+  return LEVEL_TARGETS[LEVEL_TARGETS.length - 1] + (idx - LEVEL_TARGETS.length + 1) * 1600;
 }
 
-function allObjectivesMet(state) {
-  return (state.objectives ?? [{ kind: 'apple', collected: state.apples, target: state.target }])
-    .every((objective) => objective.collected >= objective.target);
+export function cloneBoard(src) {
+  return src.map((row) => row.slice());
 }
 
-function collectFruits(state, fruitCells) {
-  const collectedByKind = {};
-  for (const item of fruitCells) collectedByKind[item.fruit] = (collectedByKind[item.fruit] ?? 0) + 1;
-  const objectives = (state.objectives ?? [{ kind: 'apple', collected: state.apples, target: state.target }])
-    .map((objective) => ({
-      ...objective,
-      collected: Math.min(objective.target, objective.collected + (collectedByKind[objective.kind] ?? 0)),
-    }));
+// Level 1 opening: GameCity #01 proven commercial opening (Move 1 Cross-Clear, Move 2 Row Clear Combo x2)
+export function seedLevel1Board() {
+  return [
+    [1, -1, 2, 3, -1, 4, 5, -1],
+    [-1, 3, 4, 5, 6, -1, 1, 2],
+    [4, 5, 6, -1, 1, 2, 3, 4],
+    [2, -1, 1, 6, 2, -1, 4, 5],
+    [5, -1, -1, 3, -1, 1, 2, -1],
+    [1, -1, -1, 4, 5, 6, 2, 3],
+    [-1, 2, 3, 1, -1, -1, -1, 6],
+    [3, 4, -1, 2, 5, -1, 1, -1],
+  ];
+}
+
+// Level 2 opening: ~44% occupancy with a clean Row 3 & Col 4 immediate clear opportunity
+export function seedLevel2Board() {
+  return [
+    [-1, 2, -1, 4, 5, -1, 1, -1],
+    [3, -1, 5, -1, 2, 6, -1, 4],
+    [-1, 1, -1, 6, 3, -1, 2, -1],
+    [5, 4, 2, 1, -1, 3, 6, 0],
+    [-1, -1, 3, -1, 4, -1, -1, 2],
+    [6, 2, -1, -1, 1, -1, 5, -1],
+    [-1, -1, 4, 5, 0, 2, -1, 3],
+    [1, -1, -1, 2, 6, -1, 4, -1],
+  ];
+}
+
+// Level 3+ deterministic varied opening (~38% occupancy)
+export function seedHigherLevelBoard(level, rng) {
+  const board = Array.from({ length: GRID_SIZE }, () => Array(GRID_SIZE).fill(-1));
+  const targetFilled = Math.min(30, 20 + level * 2);
+  let filled = 0;
+  let guard = 0;
+  while (filled < targetFilled && guard < 300) {
+    guard += 1;
+    const r = Math.floor(randFloat(rng) * GRID_SIZE);
+    const c = Math.floor(randFloat(rng) * GRID_SIZE);
+    if (board[r][c] !== -1) continue;
+    // Keep rows and cols from starting pre-filled
+    const rowCount = board[r].filter((v) => v !== -1).length;
+    let colCount = 0;
+    for (let rr = 0; rr < GRID_SIZE; rr += 1) if (board[rr][c] !== -1) colCount += 1;
+    if (rowCount >= 6 || colCount >= 6) continue;
+    board[r][c] = Math.floor(randFloat(rng) * PALETTE.length);
+    filled += 1;
+  }
+  return board;
+}
+
+export function normalizeShape(cells) {
+  let minR = Infinity;
+  let minC = Infinity;
+  let maxR = -Infinity;
+  let maxC = -Infinity;
+  for (const [r, c] of cells) {
+    if (r < minR) minR = r;
+    if (c < minC) minC = c;
+    if (r > maxR) maxR = r;
+    if (c > maxC) maxC = c;
+  }
   return {
-    objectives,
-    apples: objectives.find((objective) => objective.kind === 'apple')?.collected ?? state.apples,
-    collectedByKind,
+    cells: cells.map(([r, c]) => [r - minR, c - minC]),
+    rows: maxR - minR + 1,
+    cols: maxC - minC + 1,
   };
 }
 
-export function createInitialState(level = 1) {
-  const board = boardFromRows(level === 7 ? LEVEL_SEVEN : level === 4 ? LEVEL_FOUR : level === 2 ? LEVEL_TWO : LEVEL_ONE);
-  const target = level === 6 ? 4 : level === 4 ? 2 : 3;
-  if (level > 1 && ![2, 4, 7].includes(level)) {
-    let needed = Math.max(0, target - board.filter((cell) => cell?.apple).length);
-    for (let offset = 0; offset < board.length && needed > 0; offset += 1) {
-      const index = (level * 17 + offset * 13) % board.length;
-      if (board[index] === null) {
-        board[index] = { color: 'green', apple: true };
-        needed -= 1;
+export function makePiece(shapeDef, colorIdx, id) {
+  const norm = normalizeShape(shapeDef.cells);
+  return {
+    id,
+    shapeId: shapeDef.id,
+    label: shapeDef.label,
+    cells: norm.cells,
+    rows: norm.rows,
+    cols: norm.cols,
+    color: ((colorIdx % PALETTE.length) + PALETTE.length) % PALETTE.length,
+    spawnT: 0,
+  };
+}
+
+export function canPlaceOnBoard(board, piece, r0, c0) {
+  if (!piece) return false;
+  for (const [dr, dc] of piece.cells) {
+    const r = r0 + dr;
+    const c = c0 + dc;
+    if (r < 0 || r >= GRID_SIZE || c < 0 || c >= GRID_SIZE) return false;
+    if (board[r][c] !== -1) return false;
+  }
+  return true;
+}
+
+export function hasAnyPlacement(board, piece) {
+  if (!piece) return false;
+  for (let r = 0; r <= GRID_SIZE - piece.rows; r += 1) {
+    for (let c = 0; c <= GRID_SIZE - piece.cols; c += 1) {
+      if (canPlaceOnBoard(board, piece, r, c)) return true;
+    }
+  }
+  return false;
+}
+
+export function getBoardOccupancy(board) {
+  let filled = 0;
+  for (let r = 0; r < GRID_SIZE; r += 1) {
+    for (let c = 0; c < GRID_SIZE; c += 1) {
+      if (board[r][c] !== -1) filled += 1;
+    }
+  }
+  return filled / (GRID_SIZE * GRID_SIZE);
+}
+
+export function getPreviewClears(board, piece, r0, c0) {
+  const rows = [];
+  const cols = [];
+  const filled = new Set(piece.cells.map(([dr, dc]) => `${r0 + dr},${c0 + dc}`));
+  for (let r = 0; r < GRID_SIZE; r += 1) {
+    let ok = true;
+    for (let c = 0; c < GRID_SIZE; c += 1) {
+      if (board[r][c] === -1 && !filled.has(`${r},${c}`)) {
+        ok = false;
+        break;
+      }
+    }
+    if (ok) rows.push(r);
+  }
+  for (let c = 0; c < GRID_SIZE; c += 1) {
+    let ok = true;
+    for (let r = 0; r < GRID_SIZE; r += 1) {
+      if (board[r][c] === -1 && !filled.has(`${r},${c}`)) {
+        ok = false;
+        break;
+      }
+    }
+    if (ok) cols.push(c);
+  }
+  return { rows, cols };
+}
+
+export function simulatePlacement(srcBoard, piece, r0, c0) {
+  const sim = cloneBoard(srcBoard);
+  for (const [dr, dc] of piece.cells) sim[r0 + dr][c0 + dc] = piece.color;
+  const fullR = [];
+  const fullC = [];
+  for (let r = 0; r < GRID_SIZE; r += 1) {
+    if (sim[r].every((v) => v !== -1)) fullR.push(r);
+  }
+  for (let c = 0; c < GRID_SIZE; c += 1) {
+    let ok = true;
+    for (let r = 0; r < GRID_SIZE; r += 1) {
+      if (sim[r][c] === -1) {
+        ok = false;
+        break;
+      }
+    }
+    if (ok) fullC.push(c);
+  }
+  for (const r of fullR) for (let c = 0; c < GRID_SIZE; c += 1) sim[r][c] = -1;
+  for (const c of fullC) for (let r = 0; r < GRID_SIZE; r += 1) sim[r][c] = -1;
+  return { board: sim, clears: fullR.length + fullC.length };
+}
+
+function evaluateMaxLineFill(testBoard) {
+  let best = 0;
+  for (let r = 0; r < GRID_SIZE; r += 1) {
+    let cnt = 0;
+    for (let c = 0; c < GRID_SIZE; c += 1) if (testBoard[r][c] !== -1) cnt += 1;
+    if (cnt > best) best = cnt;
+  }
+  for (let c = 0; c < GRID_SIZE; c += 1) {
+    let cnt = 0;
+    for (let r = 0; r < GRID_SIZE; r += 1) if (testBoard[r][c] !== -1) cnt += 1;
+    if (cnt > best) best = cnt;
+  }
+  return best;
+}
+
+function findBestFriendlyPlacement(simBoard, piece, preferClear, preserveDensity) {
+  let best = null;
+  for (let r = 0; r <= GRID_SIZE - piece.rows; r += 1) {
+    for (let c = 0; c <= GRID_SIZE - piece.cols; c += 1) {
+      if (!canPlaceOnBoard(simBoard, piece, r, c)) continue;
+      const sim = simulatePlacement(simBoard, piece, r, c);
+      const maxFill = evaluateMaxLineFill(sim.board);
+      let rank = 0;
+      if (preferClear) {
+        rank = sim.clears === 1 ? 1000 : sim.clears >= 2 ? 940 : maxFill * 14;
+      } else if (preserveDensity) {
+        rank = (sim.clears === 0 ? 500 : 140) + piece.cells.length * 18 + maxFill * 8;
+      } else {
+        rank = (sim.clears > 0 ? 340 : 170) + maxFill * 14 + piece.cells.length * 8;
+      }
+      if (!best || rank > best.rank) {
+        best = { r, c, clears: sim.clears, board: sim.board, rank };
       }
     }
   }
-  const objectives = level === 7
-    ? [{ kind: 'pear', collected: 0, target: 2 }, { kind: 'apple', collected: 0, target: 3 }]
-    : [{ kind: level === 2 ? 'avocado' : level === 4 ? 'plum' : 'apple', collected: 0, target }];
-  const starterPieces = level === 1
-    ? [{ id: 1, name: 'single', color: 'green', cells: [[0, 0]], appleAt: 0 }]
-    : level === 2
-      ? [
-        { id: 1, name: 'long bar', color: 'blue', cells: [[0, 0], [0, 1], [0, 2], [0, 3]], fruitAt: 2, fruit: 'avocado' },
-        { id: 2, name: 'hook', color: 'blue', cells: [[0, 0], [1, 0], [2, 0], [0, 1], [0, 2]] },
-        { id: 3, name: 'corner', color: 'yellow', cells: [[0, 0], [0, 1], [1, 1]] },
-      ]
-    : level === 4
-      ? [{ id: 1, slot: 1, name: 'bar', color: 'blue', cells: [[0, 0], [1, 0], [2, 0]] }]
-    : level === 7
-      ? [
-        { id: 1, slot: 0, name: 'single', color: 'yellow', cells: [[0, 0]], fruitAt: 0, fruit: 'pear' },
-        { id: 2, slot: 2, name: 'single', color: 'yellow', cells: [[0, 0]] },
-      ]
-      : null;
-  const seededTray = starterPieces ? null : refillTray((0xC0C0A + level) >>> 0, 1);
-  const tray = starterPieces ?? seededTray.pieces;
-  const chestTargets = { 1: 500, 2: 500, 3: 1500, 4: 1500, 5: 1500, 6: 3000, 7: 3000 };
-  return {
-    level,
-    board,
-    tray,
-    nextPieceId: Math.max(...tray.map((piece) => piece.id)) + 1,
-    seed: seededTray?.seed ?? (0xC0C0A + level) >>> 0,
-    apples: 0,
-    target,
-    objectives,
-    chestProgress: level === 1 ? 2 : level === 4 ? 947 : level === 7 ? 2007 : 2,
-    chestTarget: chestTargets[level] ?? 500,
-    score: 0,
-    moves: 0,
-    movesLeft: null,
-    combo: 0,
-    status: 'playing',
-    generation: 0,
-  };
+  return best;
 }
 
-export function createStudyState(level = 1, frame = 'opening') {
-  const state = createInitialState(level);
-  if (level !== 7 || frame !== 'pear-complete') return state;
-  return {
-    ...state,
-    board: boardFromRows(LEVEL_SEVEN_PEAR_COMPLETE),
-    tray: [{ id: 1, slot: 0, name: 'long bar', color: 'blue', cells: [[0, 0], [0, 1], [0, 2], [0, 3]] }],
-    nextPieceId: 2,
-    objectives: [
-      { kind: 'pear', collected: 2, target: 2 },
-      { kind: 'apple', collected: 2, target: 3 },
-    ],
-    apples: 2,
-    chestProgress: 2275,
-  };
-}
-
-export function pieceDimensions(piece) {
-  return {
-    width: Math.max(...piece.cells.map(([x]) => x)) + 1,
-    height: Math.max(...piece.cells.map(([, y]) => y)) + 1,
-  };
-}
-
-export function canPlace(board, piece, anchorX, anchorY) {
-  return piece.cells.every(([dx, dy]) => {
-    const x = anchorX + dx;
-    const y = anchorY + dy;
-    return x >= 0 && y >= 0 && x < BOARD_SIZE && y < BOARD_SIZE && !board[y * BOARD_SIZE + x];
-  });
-}
-
-export function hasMove(board, pieces) {
-  return pieces.some((piece) => {
-    for (let y = 0; y < BOARD_SIZE; y += 1) {
-      for (let x = 0; x < BOARD_SIZE; x += 1) {
-        if (canPlace(board, piece, x, y)) return true;
-      }
+/**
+ * Determines whether the current level is still inside its fair onboarding / protection window.
+ * - Level 1: ALWAYS protected (no engineered ad deadlock in Level 1).
+ * - Level 2: Protected for at least the first 9 valid placements (Waves 1-3), and up to
+ *   12 valid placements unless >= 30s of active play has already elapsed after move 9.
+ * - Level 3+: Protected for the first 6 valid placements of the level.
+ */
+export function isChokepointProtected(state) {
+  if (state.level <= 1) return true;
+  if (state.level === 2) {
+    if (state.levelValidMoves < LEVEL2_MIN_PROTECTED_MOVES) return true;
+    if (state.levelValidMoves < LEVEL2_FULL_PROTECTED_MOVES && state.activePlayMs < LEVEL2_PROTECTED_ACTIVE_MS) {
+      return true;
     }
     return false;
-  });
-}
-
-function refillTray(seed, nextPieceId) {
-  const pieces = [];
-  let currentSeed = seed;
-  for (let i = 0; i < 3; i += 1) {
-    currentSeed = nextRandom(currentSeed);
-    const template = PIECE_POOL[currentSeed % PIECE_POOL.length];
-    pieces.push({ ...template, id: nextPieceId + i, slot: i, cells: template.cells.map((cell) => [...cell]) });
   }
-  return { pieces, seed: currentSeed, nextPieceId: nextPieceId + 3 };
+  return state.levelValidMoves < 6;
 }
 
-export function placePiece(state, pieceId, anchorX, anchorY) {
-  if (state.status !== 'playing') return { state, events: [{ type: 'ignored' }] };
-  const piece = state.tray.find((item) => item.id === pieceId);
-  if (!piece || !canPlace(state.board, piece, anchorX, anchorY)) {
+function dealFriendlyWave(board, colors, nextPieceId, rng, options = {}) {
+  const { allowDensityBuild = false } = options;
+  const helperPool = [3, 4, 1, 2, 0, 9, 13, 14, 15, 16, 5, 6, 21, 22, 23, 24, 25, 26];
+  const mediumPool = [9, 13, 14, 15, 16, 3, 4, 21, 22, 23, 24, 25, 26, 1, 2, 5, 6, 0];
+  const usedShapeIdx = new Set();
+  const chosen = [];
+  let simBoard = cloneBoard(board);
+  let idCursor = nextPieceId;
+
+  // Slot 0: prioritize a helpful clearing or near-clearing piece
+  const wantClearSlot0 = !(allowDensityBuild && getBoardOccupancy(simBoard) <= 0.42);
+  let slot0Pick = null;
+  for (const sIdx of helperPool) {
+    const cand = makePiece(SHAPES[sIdx], colors[0], idCursor);
+    if (!hasAnyPlacement(board, cand) || !hasAnyPlacement(simBoard, cand)) continue;
+    const evalRes = findBestFriendlyPlacement(simBoard, cand, wantClearSlot0, !wantClearSlot0);
+    if (evalRes && (!slot0Pick || evalRes.rank > slot0Pick.evalRes.rank)) {
+      slot0Pick = { sIdx, piece: cand, evalRes };
+    }
+  }
+  if (slot0Pick) {
+    usedShapeIdx.add(slot0Pick.sIdx);
+    simBoard = slot0Pick.evalRes.board;
+    chosen.push(slot0Pick.piece);
+  } else {
+    chosen.push(makePiece(SHAPES[0], colors[0], idCursor));
+  }
+  idCursor += 1;
+
+  // Slots 1 & 2: guaranteed placeable on both current board and sequential simBoard
+  for (let slot = 1; slot < 3; slot += 1) {
+    const preserveDensity = allowDensityBuild && getBoardOccupancy(simBoard) < 0.50;
+    const ordered = shuffleArray(mediumPool, rng)
+      .filter((idx) => !usedShapeIdx.has(idx))
+      .concat([1, 2, 0]);
+    let bestPick = null;
+    for (const sIdx of ordered) {
+      const cand = makePiece(SHAPES[sIdx], colors[slot], idCursor);
+      if (!hasAnyPlacement(board, cand) || !hasAnyPlacement(simBoard, cand)) continue;
+      const evalRes = findBestFriendlyPlacement(simBoard, cand, false, preserveDensity);
+      if (!evalRes) continue;
+      if (!bestPick || evalRes.rank > bestPick.evalRes.rank) {
+        bestPick = { sIdx, piece: cand, evalRes };
+      }
+      if (preserveDensity && evalRes.clears === 0 && cand.cells.length >= 4) break;
+      if (!preserveDensity && cand.cells.length >= 2 && cand.cells.length <= 4) break;
+    }
+    if (bestPick) {
+      usedShapeIdx.add(bestPick.sIdx);
+      simBoard = bestPick.evalRes.board;
+      chosen.push(bestPick.piece);
+    } else {
+      chosen.push(makePiece(SHAPES[0], colors[slot], idCursor));
+    }
+    idCursor += 1;
+  }
+
+  chosen.forEach((p, idx) => { p.spawnT = -idx * 0.08; });
+  return { tray: chosen, nextPieceId: idCursor };
+}
+
+function dealBoardStatePressureWave(board, colors, nextPieceId, rng, levelProgress) {
+  // Real geometric board-state pressure: only produces tight/unplaceable trays when
+  // the live board genuinely lacks room for larger shapes. Never fakes a deadlock.
+  const occ = getBoardOccupancy(board);
+  let idCursor = nextPieceId;
+
+  if (occ >= 0.36 && levelProgress >= 0.25) {
+    const largeIndices = [12, 17, 18, 19, 20, 7, 8, 10, 11];
+    const squeezeIndices = [10, 11, 9, 21, 22, 23, 24, 25, 26, 13, 14, 15, 16, 3, 4, 5, 6, 1, 2];
+    let bestSqueeze = null;
+    let bestUnfit = [];
+    let bestMetric = -1;
+
+    for (const sIdx of squeezeIndices) {
+      const cand = makePiece(SHAPES[sIdx], colors[0], idCursor);
+      for (let r = 0; r <= GRID_SIZE - cand.rows; r += 1) {
+        for (let c = 0; c <= GRID_SIZE - cand.cols; c += 1) {
+          if (!canPlaceOnBoard(board, cand, r, c)) continue;
+          const simRes = simulatePlacement(board, cand, r, c);
+          if (simRes.clears > 0) continue;
+          const deadLarge = [];
+          for (const kIdx of largeIndices) {
+            const kCand = makePiece(SHAPES[kIdx], colors[1], idCursor + 1);
+            if (!hasAnyPlacement(simRes.board, kCand)) deadLarge.push(kIdx);
+          }
+          const metric = deadLarge.length * 10 + cand.cells.length;
+          if (metric > bestMetric) {
+            bestMetric = metric;
+            bestSqueeze = { shapeIdx: sIdx, r, c };
+            bestUnfit = deadLarge;
+          }
+        }
+      }
+      if (bestUnfit.length >= 3) break;
+    }
+
+    if (bestSqueeze && bestUnfit.length >= 2) {
+      const p0 = makePiece(SHAPES[bestSqueeze.shapeIdx], colors[0], idCursor);
+      p0.recommendedPos = { r: bestSqueeze.r, c: bestSqueeze.c };
+      const p1 = makePiece(SHAPES[bestUnfit[0]], colors[1], idCursor + 1);
+      const p2 = makePiece(SHAPES[bestUnfit[1]], colors[2], idCursor + 2);
+      const ddaTray = [p0, p1, p2];
+      ddaTray.forEach((p, idx) => { p.spawnT = -idx * 0.08; });
+      return { tray: ddaTray, nextPieceId: idCursor + 3 };
+    }
+  }
+
+  // Otherwise deal weighted natural shapes biased slightly larger as progress grows
+  const weightedPool = [];
+  for (const s of SHAPES) {
+    const boost = levelProgress >= 0.45 && s.cells.length >= 4 ? 2 : 1;
+    const count = Math.max(1, Math.round(s.weight * boost));
+    for (let k = 0; k < count; k += 1) weightedPool.push(s.id);
+  }
+  const next = [];
+  for (let i = 0; i < 3; i += 1) {
+    let picked = null;
+    for (let attempt = 0; attempt < 12; attempt += 1) {
+      const sIdx = weightedPool[Math.floor(randFloat(rng) * weightedPool.length)];
+      const cand = makePiece(SHAPES[sIdx], colors[i], idCursor);
+      if (hasAnyPlacement(board, cand) || i === 2) {
+        picked = cand;
+        break;
+      }
+    }
+    if (!picked) picked = makePiece(SHAPES[0], colors[i], idCursor);
+    picked.spawnT = -i * 0.08;
+    next.push(picked);
+    idCursor += 1;
+  }
+  return { tray: next, nextPieceId: idCursor };
+}
+
+export function dealSaviorTray(board, nextPieceId = 1) {
+  const saviorIndices = [0, 1, 2, 9, 13, 14, 15, 16];
+  const colors = [2, 3, 4];
+  const next = [];
+  let idCursor = nextPieceId;
+  for (let i = 0; i < 3; i += 1) {
+    let picked = null;
+    for (const idx of saviorIndices) {
+      const cand = makePiece(SHAPES[idx], colors[i], idCursor);
+      if (hasAnyPlacement(board, cand)) {
+        picked = cand;
+        if ((i === 0 && idx === 0) || (i === 1 && idx === 1) || (i === 2 && idx === 9)) break;
+      }
+    }
+    if (!picked) picked = makePiece(SHAPES[0], colors[i], idCursor);
+    picked.spawnT = -i * 0.08;
+    next.push(picked);
+    idCursor += 1;
+  }
+  return { tray: next, nextPieceId: idCursor };
+}
+
+export function dealNextTray(state) {
+  const rng = { seed: state.seed };
+  const wavesDealt = state.wavesDealt + 1;
+  const colors = shuffleArray([0, 1, 2, 3, 4, 5, 6], rng);
+  let idCursor = state.nextPieceId;
+
+  // Wave 1 of Level 1: guaranteed Cross-Clear + Combo x2 opening
+  if (state.level === 1 && wavesDealt === 1) {
+    const w1 = [
+      makePiece(SHAPES[0], 2, idCursor),
+      makePiece(SHAPES[3], 1, idCursor + 1),
+      makePiece(SHAPES[4], 3, idCursor + 2),
+    ];
+    w1.forEach((p, idx) => { p.spawnT = -idx * 0.08; });
+    return { tray: w1, wavesDealt, nextPieceId: idCursor + 3, seed: rng.seed };
+  }
+
+  // Wave 1 of Level 2: satisfying immediate Cross-Clear at (3,4) + 2 friendly follow-ups
+  if (state.level === 2 && wavesDealt === 1) {
+    const w1 = [
+      makePiece(SHAPES[0], 4, idCursor),
+      makePiece(SHAPES[1], 1, idCursor + 1),
+      makePiece(SHAPES[9], 3, idCursor + 2),
+    ];
+    w1.forEach((p, idx) => { p.spawnT = -idx * 0.08; });
+    return { tray: w1, wavesDealt, nextPieceId: idCursor + 3, seed: rng.seed };
+  }
+
+  // Protected window: Level 1 ALWAYS, Level 2 for first 9-12 moves / ~30s, Level 3+ for first 6 moves
+  if (isChokepointProtected(state)) {
+    const allowDensityBuild = state.level >= 2 && wavesDealt >= 3;
+    const dealt = dealFriendlyWave(state.board, colors, idCursor, rng, { allowDensityBuild });
+    return { tray: dealt.tray, wavesDealt, nextPieceId: dealt.nextPieceId, seed: rng.seed };
+  }
+
+  // Post-protection: real board-state pressure
+  const levelProgress = state.levelScore / Math.max(1, state.levelTarget);
+  const dealt = dealBoardStatePressureWave(state.board, colors, idCursor, rng, levelProgress);
+  return { tray: dealt.tray, wavesDealt, nextPieceId: dealt.nextPieceId, seed: rng.seed };
+}
+
+export function scanBoardDeadlock(board, tray) {
+  const remaining = [];
+  for (let idx = 0; idx < tray.length; idx += 1) {
+    const piece = tray[idx];
+    if (!piece) continue;
+    const placeable = hasAnyPlacement(board, piece);
+    remaining.push({
+      idx,
+      id: piece.id,
+      label: piece.label,
+      rows: piece.rows,
+      cols: piece.cols,
+      cellCount: piece.cells.length,
+      placeable,
+    });
+  }
+  const occupancyPct = Math.round(getBoardOccupancy(board) * 100);
+  const isDeadlock = remaining.length > 0 && remaining.every((item) => !item.placeable);
+  const uniqueLabels = [...new Set(remaining.map((item) => item.label))];
+  const reasonText = isDeadlock
+    ? ZH.deadlockReason(occupancyPct, remaining.length, uniqueLabels.join('、'))
+    : '';
+  return {
+    isDeadlock,
+    occupancyPct,
+    remaining,
+    unplaceableCount: remaining.filter((item) => !item.placeable).length,
+    reasonText,
+  };
+}
+
+export function createInitialState(level = 1, options = {}) {
+  const safeLevel = Math.max(1, Math.floor(Number(level) || 1));
+  const seed = (options.seed ?? (0x5a17c3 + safeLevel * 7919)) >>> 0;
+  const rng = { seed };
+  const board = safeLevel === 1
+    ? seedLevel1Board()
+    : safeLevel === 2
+      ? seedLevel2Board()
+      : seedHigherLevelBoard(safeLevel, rng);
+
+  const base = {
+    level: safeLevel,
+    board,
+    tray: [null, null, null],
+    wavesDealt: 0,
+    nextPieceId: 1,
+    seed: rng.seed,
+    score: options.carryScore ?? 0,
+    levelScore: 0,
+    levelTarget: targetForLevel(safeLevel),
+    bestScore: options.bestScore ?? 0,
+    highestLevel: Math.max(options.highestLevel ?? 1, safeLevel),
+    combo: 0,
+    streakMovesLeft: 0,
+    maxCombo: 0,
+    totalLines: 0,
+    moves: options.carryMoves ?? 0,
+    levelValidMoves: 0,
+    activePlayMs: 0,
+    reviveCount: 0,
+    status: 'playing', // 'playing' | 'won' | 'lost'
+    deadlockReport: null,
+    generation: (options.generation ?? 0),
+  };
+
+  const dealt = dealNextTray(base);
+  return {
+    ...base,
+    tray: dealt.tray,
+    wavesDealt: dealt.wavesDealt,
+    nextPieceId: dealt.nextPieceId,
+    seed: dealt.seed,
+  };
+}
+
+export function advanceActivePlayTime(state, deltaMs) {
+  if (state.status !== 'playing' || !Number.isFinite(deltaMs) || deltaMs <= 0) return state;
+  return {
+    ...state,
+    activePlayMs: state.activePlayMs + Math.min(deltaMs, 1000),
+  };
+}
+
+export function placePiece(state, trayIdx, r0, c0) {
+  if (state.status !== 'playing') {
+    return { state, events: [{ type: 'ignored' }] };
+  }
+  const piece = state.tray[trayIdx];
+  if (!piece || !canPlaceOnBoard(state.board, piece, r0, c0)) {
     return { state, events: [{ type: 'invalid' }] };
   }
 
-  const board = state.board.map(cloneCell);
-  const placed = [];
-  piece.cells.forEach(([dx, dy], index) => {
-    const x = anchorX + dx;
-    const y = anchorY + dy;
-    const fruit = piece.fruitAt === index ? piece.fruit : piece.appleAt === index ? 'apple' : null;
-    board[y * BOARD_SIZE + x] = { color: piece.color, apple: fruit === 'apple', ...(fruit ? { fruit } : {}) };
-    placed.push({ x, y });
-  });
+  const nextBoard = cloneBoard(state.board);
+  const placedCells = [];
+  for (const [dr, dc] of piece.cells) {
+    nextBoard[r0 + dr][c0 + dc] = piece.color;
+    placedCells.push({ r: r0 + dr, c: c0 + dc, color: piece.color });
+  }
+
+  const nextTray = state.tray.slice();
+  nextTray[trayIdx] = null;
 
   const fullRows = [];
-  const fullColumns = [];
-  for (let i = 0; i < BOARD_SIZE; i += 1) {
-    if (Array.from({ length: BOARD_SIZE }, (_, x) => board[i * BOARD_SIZE + x]).every(Boolean)) fullRows.push(i);
-    if (Array.from({ length: BOARD_SIZE }, (_, y) => board[y * BOARD_SIZE + i]).every(Boolean)) fullColumns.push(i);
+  const fullCols = [];
+  for (let r = 0; r < GRID_SIZE; r += 1) {
+    if (nextBoard[r].every((v) => v !== -1)) fullRows.push(r);
   }
-  const clearIndices = new Set();
-  for (const y of fullRows) for (let x = 0; x < BOARD_SIZE; x += 1) clearIndices.add(y * BOARD_SIZE + x);
-  for (const x of fullColumns) for (let y = 0; y < BOARD_SIZE; y += 1) clearIndices.add(y * BOARD_SIZE + x);
-  const clearedCells = [...clearIndices].map((index) => ({ x: index % BOARD_SIZE, y: Math.floor(index / BOARD_SIZE), color: board[index]?.color, apple: Boolean(board[index]?.apple) }));
-  const fruitCells = [];
-  for (const index of clearIndices) {
-    const fruit = fruitType(board[index]);
-    if (fruit) fruitCells.push({ x: index % BOARD_SIZE, y: Math.floor(index / BOARD_SIZE), fruit });
-    board[index] = null;
-  }
-
-  const fruitUpdate = collectFruits(state, fruitCells);
-
-  let tray = state.tray.filter((item) => item.id !== pieceId);
-  let seed = state.seed;
-  let nextPieceId = state.nextPieceId;
-  if (tray.length === 0) {
-    const refill = refillTray(seed, nextPieceId);
-    tray = refill.pieces;
-    seed = refill.seed;
-    nextPieceId = refill.nextPieceId;
+  for (let c = 0; c < GRID_SIZE; c += 1) {
+    let ok = true;
+    for (let r = 0; r < GRID_SIZE; r += 1) {
+      if (nextBoard[r][c] === -1) {
+        ok = false;
+        break;
+      }
+    }
+    if (ok) fullCols.push(c);
   }
 
-  const apples = fruitUpdate.apples;
-  const combo = clearIndices.size ? state.combo + 1 : 0;
-  const movesLeft = state.movesLeft === null ? null : Math.max(0, state.movesLeft - 1);
-  const score = state.score + piece.cells.length * 10 + clearIndices.size * 20 + (fullRows.length + fullColumns.length > 1 ? 80 : 0) + (combo > 1 ? combo * 20 : 0);
-  const status = fruitUpdate.objectives.every((objective) => objective.collected >= objective.target) ? 'won' : movesLeft === 0 || !hasMove(board, tray) ? 'lost' : 'playing';
+  const lines = fullRows.length + fullCols.length;
+  let gained = piece.cells.length * 10;
+  let combo = state.combo;
+  let streakMovesLeft = state.streakMovesLeft;
+  let maxCombo = state.maxCombo;
+  let totalLines = state.totalLines;
+  const clearedCells = [];
+
+  if (lines > 0) {
+    combo += 1;
+    streakMovesLeft = 3;
+    if (combo > maxCombo) maxCombo = combo;
+    totalLines += lines;
+
+    const clearedSet = new Set();
+    for (const r of fullRows) {
+      for (let c = 0; c < GRID_SIZE; c += 1) clearedSet.add(`${r},${c}`);
+    }
+    for (const c of fullCols) {
+      for (let r = 0; r < GRID_SIZE; r += 1) clearedSet.add(`${r},${c}`);
+    }
+    for (const key of clearedSet) {
+      const [r, c] = key.split(',').map(Number);
+      clearedCells.push({ r, c, color: nextBoard[r][c] });
+      nextBoard[r][c] = -1;
+    }
+
+    const lineBonus = lines * 30 * (lines >= 2 ? lines : 1) + combo * 15;
+    gained += lineBonus;
+  } else if (streakMovesLeft > 0) {
+    streakMovesLeft -= 1;
+    if (streakMovesLeft === 0) combo = 0;
+  }
+
+  const nextScore = state.score + gained;
+  const nextLevelScore = state.levelScore + gained;
+  const nextBestScore = Math.max(state.bestScore, nextScore);
+  const nextMoves = state.moves + 1;
+  const nextLevelValidMoves = state.levelValidMoves + 1;
+
+  let workingState = {
+    ...state,
+    board: nextBoard,
+    tray: nextTray,
+    score: nextScore,
+    levelScore: nextLevelScore,
+    bestScore: nextBestScore,
+    combo,
+    streakMovesLeft,
+    maxCombo,
+    totalLines,
+    moves: nextMoves,
+    levelValidMoves: nextLevelValidMoves,
+  };
+
+  const events = [
+    {
+      type: 'placed',
+      trayIdx,
+      pieceColor: piece.color,
+      cells: placedCells,
+      gained,
+      centerR: r0 + Math.floor(piece.rows / 2),
+      centerC: c0 + Math.floor(piece.cols / 2),
+    },
+  ];
+
+  if (lines > 0) {
+    events.push({
+      type: 'cleared',
+      rows: fullRows,
+      cols: fullCols,
+      lines,
+      combo,
+      gained,
+      pieceColor: piece.color,
+      cells: clearedCells,
+      centerR: r0 + Math.floor(piece.rows / 2),
+      centerC: c0 + Math.floor(piece.cols / 2),
+    });
+  }
+
+  // Check level completion first!
+  if (workingState.levelScore >= workingState.levelTarget) {
+    workingState = {
+      ...workingState,
+      status: 'won',
+      highestLevel: Math.max(workingState.highestLevel, workingState.level + 1),
+      deadlockReport: null,
+    };
+    events.push({ type: 'won', level: workingState.level });
+    return { state: workingState, events };
+  }
+
+  // Deal next wave when all 3 tray slots are consumed
+  if (workingState.tray.every((p) => p === null)) {
+    const dealt = dealNextTray(workingState);
+    workingState = {
+      ...workingState,
+      tray: dealt.tray,
+      wavesDealt: dealt.wavesDealt,
+      nextPieceId: dealt.nextPieceId,
+      seed: dealt.seed,
+    };
+    events.push({ type: 'dealt', wavesDealt: dealt.wavesDealt });
+  }
+
+  // Live-board truthful scan for deadlock
+  const scan = scanBoardDeadlock(workingState.board, workingState.tray);
+  if (scan.isDeadlock) {
+    workingState = {
+      ...workingState,
+      status: 'lost',
+      deadlockReport: scan,
+    };
+    events.push({ type: 'lost', deadlockReport: scan });
+  }
+
+  return { state: workingState, events };
+}
+
+/**
+ * Voluntary rescue mutation: ONLY called after rewarded-video completion (isEnded === true).
+ * Clears center 4x4 (rows 2..5, cols 2..5) and deals 3 guaranteed-placeable rescue pieces.
+ */
+export function applyRescue(state) {
+  if (state.status !== 'lost') {
+    return { state, events: [{ type: 'ignored' }] };
+  }
+  const nextBoard = cloneBoard(state.board);
+  const clearedCells = [];
+  for (let r = 2; r <= 5; r += 1) {
+    for (let c = 2; c <= 5; c += 1) {
+      if (nextBoard[r][c] !== -1) {
+        clearedCells.push({ r, c, color: nextBoard[r][c] });
+        nextBoard[r][c] = -1;
+      }
+    }
+  }
+  const savior = dealSaviorTray(nextBoard, state.nextPieceId);
   const nextState = {
     ...state,
-    board,
-    tray,
-    seed,
-    nextPieceId,
-    apples,
-    objectives: fruitUpdate.objectives,
-    score,
-    combo,
-    movesLeft,
-    chestProgress: Math.min(state.chestTarget, state.chestProgress + piece.cells.length + clearIndices.size),
-    moves: state.moves + 1,
-    status,
+    board: nextBoard,
+    tray: savior.tray,
+    nextPieceId: savior.nextPieceId,
+    reviveCount: state.reviveCount + 1,
+    status: 'playing',
+    deadlockReport: null,
   };
-  const events = [{ type: 'placed', cells: placed }];
-  if (clearIndices.size) events.push({
-    type: 'cleared', cells: clearedCells, rows: fullRows, columns: fullColumns,
-    apples: fruitUpdate.collectedByKind.apple ?? 0,
-    fruits: fruitUpdate.collectedByKind,
-    fruitCells,
-    appleCells: fruitCells.filter((item) => item.fruit === 'apple'),
-    combo,
-  });
-  if (status === 'won') events.push({ type: 'won' });
-  if (status === 'lost') events.push({ type: 'lost' });
-  return { state: nextState, events };
-}
-
-export function removeCell(state, x, y) {
-  if (state.status !== 'playing' || x < 0 || y < 0 || x >= BOARD_SIZE || y >= BOARD_SIZE) return { state, events: [{ type: 'invalid' }] };
-  const index = y * BOARD_SIZE + x;
-  if (!state.board[index]) return { state, events: [{ type: 'invalid' }] };
-  const board = state.board.map(cloneCell);
-  const fruit = fruitType(board[index]);
-  board[index] = null;
-  const fruitCells = fruit ? [{ x, y, fruit }] : [];
-  const fruitUpdate = collectFruits(state, fruitCells);
-  const status = fruitUpdate.objectives.every((objective) => objective.collected >= objective.target) ? 'won' : 'playing';
   return {
-    state: { ...state, board, apples: fruitUpdate.apples, objectives: fruitUpdate.objectives, status },
-    events: [{ type: 'hammer', cells: [{ x, y }], apples: fruit === 'apple' ? 1 : 0, fruits: fruitUpdate.collectedByKind, fruitCells }, ...(status === 'won' ? [{ type: 'won' }] : [])],
+    state: nextState,
+    events: [{ type: 'rescued', clearedCells, reviveCount: nextState.reviveCount }],
   };
 }
 
-export function removeColor(state, x, y) {
-  if (state.status !== 'playing' || x < 0 || y < 0 || x >= BOARD_SIZE || y >= BOARD_SIZE) return { state, events: [{ type: 'invalid' }] };
-  const target = state.board[y * BOARD_SIZE + x];
-  if (!target) return { state, events: [{ type: 'invalid' }] };
-  const board = state.board.map(cloneCell);
-  const cells = [];
-  const appleCells = [];
-  board.forEach((cell, index) => {
-    if (cell?.color !== target.color) return;
-    const position = { x: index % BOARD_SIZE, y: Math.floor(index / BOARD_SIZE) };
-    cells.push(position);
-    const fruit = fruitType(cell);
-    if (fruit) appleCells.push({ ...position, fruit });
-    board[index] = null;
-  });
-  const fruitCells = appleCells;
-  const fruitUpdate = collectFruits(state, fruitCells);
-  const status = fruitUpdate.objectives.every((objective) => objective.collected >= objective.target) ? 'won' : 'playing';
-  return {
-    state: { ...state, board, apples: fruitUpdate.apples, objectives: fruitUpdate.objectives, status, score: state.score + cells.length * 20 },
-    events: [{ type: 'rainbow', cells, apples: fruitUpdate.collectedByKind.apple ?? 0, fruits: fruitUpdate.collectedByKind, fruitCells }, ...(status === 'won' ? [{ type: 'won' }] : [])],
-  };
-}
-
-export function shuffleTray(state) {
-  if (state.status !== 'playing') return { state, events: [{ type: 'ignored' }] };
-  const refill = refillTray(state.seed, state.nextPieceId);
-  const status = hasMove(state.board, refill.pieces) ? 'playing' : 'lost';
-  return { state: { ...state, tray: refill.pieces, seed: refill.seed, nextPieceId: refill.nextPieceId, status }, events: [{ type: 'shuffle' }, ...(status === 'lost' ? [{ type: 'lost' }] : [])] };
-}
-
-export function switchPieceColor(state, pieceId) {
-  if (state.status !== 'playing') return { state, events: [{ type: 'ignored' }] };
-  if (!state.tray.some((piece) => piece.id === pieceId)) return { state, events: [{ type: 'invalid' }] };
-  const palette = ['green', 'pink', 'blue', 'yellow'];
-  const tray = state.tray.map((piece) => {
-    if (piece.id !== pieceId) return piece;
-    return { ...piece, color: palette[(palette.indexOf(piece.color) + 1) % palette.length] };
-  });
-  return { state: { ...state, tray }, events: [{ type: 'switcher' }] };
-}
-
-export function restart(state) {
-  return { ...createInitialState(state.level), chestProgress: state.chestProgress, generation: state.generation + 1 };
-}
-
-export function nextLevel(state) {
-  const nextState = createInitialState(state.level + 1);
-  return {
-    ...nextState,
-    chestProgress: Math.min(nextState.chestTarget, state.chestProgress),
+export function restartLevel(state) {
+  return createInitialState(state.level, {
+    bestScore: state.bestScore,
+    highestLevel: state.highestLevel,
     generation: state.generation + 1,
-  };
+    seed: nextSeed(state.seed ^ 0x9e3779b9),
+  });
+}
+
+export function advanceToNextLevel(state) {
+  const nextLvl = state.level + 1;
+  return createInitialState(nextLvl, {
+    carryScore: state.score,
+    carryMoves: state.moves,
+    bestScore: state.bestScore,
+    highestLevel: Math.max(state.highestLevel, nextLvl),
+    generation: state.generation + 1,
+  });
+}
+
+export function findInteractiveHint(state, options = {}) {
+  const { preferRecommended = true } = options;
+  for (let i = 0; i < state.tray.length; i += 1) {
+    const piece = state.tray[i];
+    if (!piece || !hasAnyPlacement(state.board, piece)) continue;
+    let best = null;
+    if (
+      preferRecommended
+      && piece.recommendedPos
+      && canPlaceOnBoard(state.board, piece, piece.recommendedPos.r, piece.recommendedPos.c)
+    ) {
+      best = { r: piece.recommendedPos.r, c: piece.recommendedPos.c, clears: 0 };
+    } else {
+      for (let r = 0; r <= GRID_SIZE - piece.rows; r += 1) {
+        for (let c = 0; c <= GRID_SIZE - piece.cols; c += 1) {
+          if (!canPlaceOnBoard(state.board, piece, r, c)) continue;
+          const prev = getPreviewClears(state.board, piece, r, c);
+          const clears = prev.rows.length + prev.cols.length;
+          if (!best || clears > best.clears) {
+            best = { r, c, clears };
+          }
+        }
+      }
+    }
+    if (best) {
+      return {
+        trayIdx: i,
+        r: best.r,
+        c: best.c,
+        clears: best.clears,
+        piece,
+      };
+    }
+  }
+  return null;
 }

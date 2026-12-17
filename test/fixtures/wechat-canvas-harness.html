@@ -10,7 +10,7 @@
         src: url('/wechat-minigame/assets/CokeRoundX.ttf') format('truetype');
       }
       * { box-sizing: border-box; }
-      html, body { width: 100vw; height: 100vh; margin: 0; overflow: hidden; background: #3c396e; }
+      html, body { width: 100vw; height: 100vh; margin: 0; overflow: hidden; background: #3c5ce0; }
       canvas { display: block; width: 100vw; height: 100vh; touch-action: none; }
     </style>
   </head>
@@ -21,20 +21,23 @@
       const windowWidth = Number(parameters.get('width')) || window.innerWidth || 390;
       const windowHeight = Number(parameters.get('height')) || window.innerHeight || 844;
       const pixelRatio = Number(parameters.get('dpr')) || 1;
+      const safeTop = Number(parameters.get('safeTop')) || 24;
       canvas.style.width = `${windowWidth}px`;
       canvas.style.height = `${windowHeight}px`;
       document.body.appendChild(canvas);
-      window.__nativeDateNow = Date.now.bind(Date);
+
       window.__miniRenderStats = { clearCount: 0, clearTimes: [], touchMoves: 0 };
       window.__miniDrawnText = [];
       window.__audioPlayers = [];
+      window.__wxStorage = Object.create(null);
       window.__wxTestHooks = {};
+      window.__wxEvents = { hide: [], show: [], resize: [] };
+      window.__fontReady = Promise.resolve();
+
       const nativeGetContext = canvas.getContext.bind(canvas);
       canvas.getContext = (...args) => {
         const context = nativeGetContext(...args);
         if (args[0] === '2d' && !context.__replicaProbe) {
-          const drawImage = context.drawImage.bind(context);
-          const scaleCanvas = context.scale.bind(context);
           const clearRect = context.clearRect.bind(context);
           const fillText = context.fillText.bind(context);
           context.clearRect = (...rect) => {
@@ -42,90 +45,73 @@
             window.__miniRenderStats.clearTimes.push(performance.now());
             return clearRect(...rect);
           };
-          context.fillText = (value, ...args) => {
+          context.fillText = (value, ...rest) => {
             window.__miniDrawnText.push(String(value));
-            return fillText(value, ...args);
-          };
-          window.__miniHorizontalScaleTrace = [];
-          context.drawImage = (image, ...rect) => {
-            // The flying fruit is a large fruit-asset draw; ignore the small
-            // goal icon and unrelated large UI sprites.
-            const isFruit = /(?:^|\/)(?:apple|pear|avocado|plum)\.png(?:$|[?#])/.test(String(image?.src ?? ''));
-            if (rect.length === 4 && isFruit && rect[2] >= 40 && rect[3] >= 40 && context.globalAlpha > 0.02) {
-              const matrix = context.getTransform();
-              window.__miniFruitDraw = {
-                x: matrix.e + matrix.a * (rect[0] + rect[2] / 2) + matrix.c * (rect[1] + rect[3] / 2),
-                y: matrix.f + matrix.b * (rect[0] + rect[2] / 2) + matrix.d * (rect[1] + rect[3] / 2),
-                width: matrix.a * rect[2],
-                height: matrix.d * rect[3],
-                at: performance.now(),
-                src: image?.src,
-                rect,
-              };
-            }
-            return drawImage(image, ...rect);
-          };
-          context.scale = (x, y) => {
-            if (y === 1 && x > 0.25 && x < 1.2) {
-              window.__miniHorizontalScale = x;
-              window.__miniHorizontalScaleAt = performance.now();
-              window.__miniHorizontalScaleTrace.push({ x, date: Date.now(), at: performance.now() });
-            }
-            return scaleCanvas(x, y);
+            return fillText(value, ...rest);
           };
           context.__replicaProbe = true;
         }
         return context;
       };
 
-      const noop = () => {};
-      window.__wxImages = [];
-      window.__wxEvents = {};
-      window.__fontReady = Promise.resolve();
-      const fontAllowed = new URLSearchParams(location.search).get('font') !== 'fallback';
+      const fontAllowed = parameters.get('font') !== 'fallback';
+      const viewportInfo = () => ({
+        windowWidth,
+        windowHeight,
+        pixelRatio,
+        statusBarHeight: safeTop,
+        safeArea: {
+          top: safeTop,
+          left: 0,
+          right: windowWidth,
+          bottom: windowHeight - 20,
+          width: windowWidth,
+          height: windowHeight - safeTop - 20,
+        },
+      });
+
       window.wx = {
         createCanvas: () => canvas,
-        createImage: () => {
-          const image = new Image();
-          window.__wxImages.push(image);
-          return image;
-        },
         __BLOCK_CRUSH_TEST_HOOKS__: window.__wxTestHooks,
-        getSystemInfoSync: () => ({ windowWidth, windowHeight, pixelRatio }),
+        getSystemInfoSync: viewportInfo,
+        getWindowInfo: viewportInfo,
+        getMenuButtonBoundingClientRect: () => ({
+          top: safeTop + 4,
+          bottom: safeTop + 36,
+          left: windowWidth - 96,
+          right: windowWidth - 10,
+          width: 86,
+          height: 32,
+        }),
         loadFont: () => {
           if (!fontAllowed) return null;
-          window.__fontReady = document.fonts.load('bold 16px "CokeRoundX"');
+          window.__fontReady = document.fonts.load('bold 16px "CokeRoundX"').catch(() => {});
           return 'CokeRoundX';
-        },
-        createOffscreenCanvas: ({ width, height }) => {
-          const offscreen = document.createElement('canvas');
-          offscreen.width = width;
-          offscreen.height = height;
-          return offscreen;
         },
         createInnerAudioContext: () => {
           const player = { src: '', loop: false, volume: 1, plays: 0, pauses: 0, stops: 0 };
           player.play = () => { player.plays += 1; };
           player.pause = () => { player.pauses += 1; };
           player.stop = () => { player.stops += 1; };
-          player.destroy = noop;
+          player.destroy = () => {};
           window.__audioPlayers.push(player);
           return player;
         },
-        getStorageSync: () => '',
-        setStorageSync: noop,
-        onHide: noop,
-        onShow: noop,
-        onWindowResize: (callback) => { window.__wxEvents.resize = callback; },
-        onTouchStart: (callback) => { window.__wxEvents.start = callback; },
-        onTouchMove: (callback) => {
+        createWebAudioContext: () => (typeof AudioContext !== 'undefined' ? new AudioContext() : null),
+        getStorageSync: (key) => (key in window.__wxStorage ? window.__wxStorage[key] : ''),
+        setStorageSync: (key, value) => { window.__wxStorage[key] = value; },
+        onHide: (cb) => { window.__wxEvents.hide.push(cb); },
+        onShow: (cb) => { window.__wxEvents.show.push(cb); },
+        onWindowResize: (cb) => { window.__wxEvents.resize.push(cb); },
+        onTouchStart: (cb) => { window.__wxEvents.start = cb; },
+        onTouchMove: (cb) => {
           window.__wxEvents.move = (event) => {
             window.__miniRenderStats.touchMoves += 1;
-            callback(event);
+            cb(event);
           };
         },
-        onTouchEnd: (callback) => { window.__wxEvents.end = callback; },
-        onTouchCancel: (callback) => { window.__wxEvents.cancel = callback; },
+        onTouchEnd: (cb) => { window.__wxEvents.end = cb; },
+        onTouchCancel: (cb) => { window.__wxEvents.cancel = cb; },
         requestAnimationFrame: window.requestAnimationFrame.bind(window),
         cancelAnimationFrame: window.cancelAnimationFrame.bind(window),
       };
@@ -136,23 +122,15 @@
       }
 
       canvas.addEventListener('pointerdown', (event) => {
-        canvas.setPointerCapture(event.pointerId);
-        window.__wxEvents.start(asTouch(event));
+        try { canvas.setPointerCapture(event.pointerId); } catch {}
+        window.__wxEvents.start?.(asTouch(event));
       });
       canvas.addEventListener('pointermove', (event) => {
-        if (event.buttons) window.__wxEvents.move(asTouch(event));
+        if (event.buttons) window.__wxEvents.move?.(asTouch(event));
       });
-      canvas.addEventListener('pointerup', (event) => window.__wxEvents.end(asTouch(event)));
-      window.addEventListener('pointercancel', () => window.__wxEvents.cancel());
+      canvas.addEventListener('pointerup', (event) => window.__wxEvents.end?.(asTouch(event)));
+      window.addEventListener('pointercancel', () => window.__wxEvents.cancel?.());
     </script>
     <script src="/wechat-minigame/game.js"></script>
-    <script>
-      const miniTouchEnd = window.__wxEvents.end;
-      window.__wxEvents.end = (event) => {
-        miniTouchEnd(event);
-        window.__miniTouchEndAt = performance.now();
-        window.__miniTouchEndDate = Date.now();
-      };
-    </script>
   </body>
 </html>

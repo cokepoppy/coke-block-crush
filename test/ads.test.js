@@ -12,8 +12,8 @@ function fakeAd() {
     offError: (fn) => listeners.error.delete(fn),
     show: async () => {},
     load: async () => {},
-    close(result) { for (const fn of listeners.close) fn(result); },
-    error(error) { for (const fn of listeners.error) fn(error); },
+    close(result) { for (const fn of [...listeners.close]) fn(result); },
+    error(error) { for (const fn of [...listeners.error]) fn(error); },
   };
 }
 
@@ -32,6 +32,29 @@ test('reward is granted only after the video is watched to completion', async ()
   assert.equal(await result, false);
   assert.equal(ad.listeners.close.size, 0);
   assert.equal(createCalls, 1);
+});
+
+test('undefined close payload and onError both resolve false without granting reward', async () => {
+  const ad = fakeAd();
+  const player = createRewardedAdPlayer({ createRewardedVideoAd: () => ad }, 'adunit-test');
+  const p1 = player.show();
+  ad.close(undefined);
+  assert.equal(await p1, false);
+
+  const p2 = player.show();
+  ad.error(new Error('network fail'));
+  assert.equal(await p2, false);
+});
+
+test('re-entrant show calls while pending are rejected immediately', async () => {
+  const ad = fakeAd();
+  const player = createRewardedAdPlayer({ createRewardedVideoAd: () => ad }, 'adunit-test');
+  const first = player.show();
+  assert.equal(player.isPending(), true);
+  assert.equal(await player.show(), false);
+  ad.close({ isEnded: true });
+  assert.equal(await first, true);
+  assert.equal(player.isPending(), false);
 });
 
 test('completed playback resolves true and retries loading when initial show fails', async () => {
