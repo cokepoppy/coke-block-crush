@@ -41,6 +41,23 @@ async function nextFrames(page, count = 2) {
   }), count);
 }
 
+async function tapGamePoint(page, point) {
+  await page.evaluate(({ x, y }) => {
+    const touch = { clientX: x, clientY: y };
+    const event = { changedTouches: [touch], touches: [touch] };
+    window.__wxEvents.start(event);
+    window.__wxEvents.end(event);
+  }, point);
+  await nextFrames(page, 2);
+}
+
+async function assertCanvasTextIsChinese(page, label, expectedText) {
+  const captured = await page.evaluate(() => window.__miniDrawnText);
+  assert.doesNotMatch(captured.join(''), /[A-Za-z]/, `${label}: rendered Canvas copy must not contain Latin letters`);
+  assert.ok(captured.join('').includes(expectedText),
+    `${label}: Canvas must render “${expectedText}”; captured ${JSON.stringify(captured)}`);
+}
+
 for (const device of [
   { name: 'reference-390x844', width: 390, height: 844, dpr: 1 },
   { name: 'tall-phone-dpr3', width: 393, height: 873, dpr: 3 },
@@ -52,6 +69,10 @@ for (const device of [
   });
   const source = clientPoint({ x: 80, y: 624 });
   const target = clientPoint({ x: 44.5, y: 237.5 });
+
+  await page.evaluate(() => { window.__miniDrawnText.length = 0; window.__wxEvents.resize?.(); });
+  await nextFrames(page, 2);
+  await assertCanvasTextIsChinese(page, `${device.name} opening screen`, '第 1 关');
 
   await page.mouse.move(source.x, source.y);
   await page.mouse.down();
@@ -99,6 +120,25 @@ for (const device of [
   assert.equal(placed.state.drag, null, `${device.name}: drag state should clear after release`);
   assert.ok(placed.placePlayers.some((player) => player.plays > 0), `${device.name}: placement should trigger its sound cue`);
   assert.equal(placed.state.pixelRatio, Math.min(device.dpr, 2), `${device.name}: backing store should cap at 2x`);
+
+  await page.evaluate(() => { window.__miniDrawnText.length = 0; });
+  await tapGamePoint(page, clientPoint({ x: 60, y: 85 }));
+  await page.waitForTimeout(360);
+  await assertCanvasTextIsChinese(page, `${device.name} settings`, '背景音乐');
+  assert.ok((await page.evaluate(() => window.__miniDrawnText.join(''))).includes('重新开始本关'));
+  await tapGamePoint(page, clientPoint({ x: 322, y: 321.5 }));
+
+  await page.evaluate(() => { window.__miniDrawnText.length = 0; });
+  await tapGamePoint(page, clientPoint({ x: 260, y: 69 }));
+  await page.waitForTimeout(360);
+  await assertCanvasTextIsChinese(page, `${device.name} chest panel`, '宝箱进度');
+  await tapGamePoint(page, clientPoint({ x: 322, y: 296 }));
+
+  await page.evaluate(() => { window.__miniDrawnText.length = 0; });
+  await tapGamePoint(page, clientPoint({ x: 303, y: 712 }));
+  await page.waitForTimeout(360);
+  await assertCanvasTextIsChinese(page, `${device.name} village panel`, '帮助村庄不断成长');
+  await tapGamePoint(page, clientPoint({ x: 322, y: 279.5 }));
 
   const corners = await page.evaluate(() => {
     const canvas = document.querySelector('canvas');

@@ -45,7 +45,12 @@ async function walkFiles(directory, prefix = '') {
 }
 
 async function hashFiles(directory) {
-  const files = await walkFiles(directory);
+  // WeChat DevTools creates project.private.config.json beside the release
+  // files. It contains local editor choices (such as the simulator base
+  // library) and is excluded from uploads, so it must not invalidate a
+  // checksummed release snapshot. node_modules is likewise excluded at upload.
+  const files = (await walkFiles(directory)).filter(({ relative }) =>
+    relative !== 'project.private.config.json' && !relative.startsWith('node_modules/'));
   return Object.fromEntries(await Promise.all(files.map(async ({ absolute, relative }) => {
     const bytes = await readFile(absolute);
     return [relative, createHash('sha256').update(bytes).digest('hex')];

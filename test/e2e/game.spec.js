@@ -45,7 +45,7 @@ test.beforeEach(async ({ page }) => {
 test('Level 1 has the observed opening structure and a stable visual baseline', async ({ page }, testInfo) => {
   const issues = watchRuntime(page);
   await openGame(page);
-  await expect(page.locator('#level-label')).toHaveText('Level 1');
+  await expect(page.locator('#level-label')).toHaveText('第 1 关');
   await expect(page.getByRole('gridcell')).toHaveCount(64);
   await expect(page.locator('.goal-item')).toContainText('0/3');
 
@@ -97,20 +97,20 @@ test('Level 1 has the observed opening structure and a stable visual baseline', 
 test('sampled Level 4 plum and Level 7 post-clear frames render their recorded states', async ({ page }) => {
   const issues = watchRuntime(page);
   await openGame(page, '/?studyLevel=4');
-  await expect(page.locator('#level-label')).toHaveText('Level 4');
+  await expect(page.locator('#level-label')).toHaveText('第 4 关');
   await expect(page.locator('.goal-item')).toContainText('0/2');
   await expect(page.locator('#chest-count')).toHaveText('947/1500');
-  await expect(page.getByRole('button', { name: 'blue bar piece, 3 blocks' })).toBeVisible();
+  await expect(page.getByRole('button', { name: '蓝色条形方块，3格' })).toBeVisible();
   const levelFour = await page.evaluate(() => window.blockCrushStudy.snapshot);
   assert.equal(levelFour.objectives[0].kind, 'plum');
   await expect(page.locator('#game')).toHaveScreenshot('level-four.png');
 
   await openGame(page, '/?studyLevel=7&studyFrame=pear-complete');
-  await expect(page.locator('#level-label')).toHaveText('Level 7');
+  await expect(page.locator('#level-label')).toHaveText('第 7 关');
   await expect(page.locator('.goal-item').nth(0)).toContainText('2/2');
   await expect(page.locator('.goal-item').nth(1)).toContainText('2/3');
   await expect(page.locator('#chest-count')).toHaveText('2275/3000');
-  await expect(page.getByRole('button', { name: 'blue long bar piece, 4 blocks' })).toBeVisible();
+  await expect(page.getByRole('button', { name: '蓝色长条方块，4格' })).toBeVisible();
   const levelSeven = await page.evaluate(() => window.blockCrushStudy.snapshot);
   assert.equal(levelSeven.board.filter((cell) => cell?.fruit === 'apple').length, 2);
   assert.equal(levelSeven.objectives[0].collected, 2);
@@ -121,8 +121,8 @@ test('sampled Level 4 plum and Level 7 post-clear frames render their recorded s
 test('real clicks place a block, reject an overlap, and restart without stale state', async ({ page }, testInfo) => {
   const issues = watchRuntime(page);
   await openGame(page);
-  await page.getByRole('gridcell', { name: 'Row 1, column 1: empty' }).click();
-  await expect(page.getByRole('gridcell', { name: 'Row 1, column 1: green block with apple' })).toBeVisible();
+  await page.getByRole('gridcell', { name: '第1行第1列：空格' }).click();
+  await expect(page.getByRole('gridcell', { name: '第1行第1列：绿色方块，含苹果' })).toBeVisible();
   await expect(page.locator('#chest-count')).toHaveText('3/500');
 
   const afterPlace = await page.evaluate(() => window.blockCrushStudy.snapshot);
@@ -132,9 +132,9 @@ test('real clicks place a block, reject an overlap, and restart without stale st
   const screenshotPath = testInfo.outputPath('level-one-after-place.png');
   await page.locator('#game').screenshot({ path: screenshotPath, animations: 'disabled' });
 
-  await page.getByRole('button', { name: /piece,/ }).first().click();
-  await page.getByRole('gridcell', { name: 'Row 1, column 1: green block with apple' }).click();
-  await expect(page.getByRole('status')).toContainText('That block does not fit.');
+  await page.getByRole('button', { name: /方块，/ }).first().click();
+  await page.getByRole('gridcell', { name: '第1行第1列：绿色方块，含苹果' }).click();
+  await expect(page.getByRole('status')).toContainText('这个位置放不下该方块');
   const afterInvalid = await page.evaluate(() => window.blockCrushStudy.snapshot);
   assert.deepEqual(afterInvalid.board, afterPlace.board);
   assert.equal(afterInvalid.moves, afterPlace.moves);
@@ -158,7 +158,7 @@ test('touch dragging from a piece bottom cell keeps that cell under the finger a
   assert.deepEqual(grabbedCell, [0, 3]);
   assert.ok(canPlace(starting.board, piece, anchor.x, anchor.y));
 
-  const pieceButton = page.getByRole('button', { name: 'blue long bar piece, 4 blocks' });
+  const pieceButton = page.getByRole('button', { name: '蓝色长条方块，4格' });
   const grabbedTile = pieceButton.locator('.tile').nth(3);
   const source = await grabbedTile.boundingBox();
   const board = await page.locator('#board').boundingBox();
@@ -262,7 +262,7 @@ test('touch release just beyond the board magnetically snaps a legal placement i
   assert.deepEqual(grabbedCell, [0, 3]);
   assert.ok(canPlace(starting.board, piece, anchor.x, anchor.y));
 
-  const pieceButton = page.getByRole('button', { name: 'blue long bar piece, 4 blocks' });
+  const pieceButton = page.getByRole('button', { name: '蓝色长条方块，4格' });
   const source = await pieceButton.locator('.tile').nth(3).boundingBox();
   const board = await page.locator('#board').boundingBox();
   assert.ok(source && board);
@@ -297,9 +297,9 @@ test('mouse dragging follows a tray piece through the centered desktop layout', 
   await openGame(page);
   await page.setViewportSize({ width: 854, height: 1328 });
 
-  const pieceTile = page.getByRole('button', { name: /green single piece,/ }).locator('.tile').first();
+  const pieceTile = page.getByRole('button', { name: /绿色单格方块，/ }).locator('.tile').first();
   const source = await pieceTile.boundingBox();
-  const target = await page.getByRole('gridcell', { name: 'Row 1, column 1: empty' }).boundingBox();
+  const target = await page.getByRole('gridcell', { name: '第1行第1列：空格' }).boundingBox();
   const game = await page.locator('#game').boundingBox();
   assert.ok(source && target && game);
   const sourcePoint = { x: source.x + source.width / 2, y: source.y + source.height / 2 };
@@ -317,7 +317,7 @@ test('mouse dragging follows a tray piece through the centered desktop layout', 
 
   await page.mouse.move(targetPoint.x, targetPoint.y, { steps: 14 });
   await page.mouse.up();
-  await expect(page.getByRole('gridcell', { name: 'Row 1, column 1: green block with apple' })).toBeVisible();
+  await expect(page.getByRole('gridcell', { name: '第1行第1列：绿色方块，含苹果' })).toBeVisible();
   const placed = await page.evaluate(() => window.blockCrushStudy.snapshot);
   assert.equal(placed.moves, 1);
   assert.deepEqual(issues, []);
@@ -329,13 +329,13 @@ test('a legal input sequence clears a row, collects a fruit, and runs the feedba
 
   // Fixed opening seed: the starter apple plus the following domino, domino,
   // and three-cell bar complete the first row using ordinary UI clicks.
-  await page.getByRole('gridcell', { name: 'Row 1, column 1: empty' }).click();
-  await page.getByRole('button', { name: 'yellow domino piece, 2 blocks' }).click();
-  await page.getByRole('gridcell', { name: 'Row 1, column 2: empty' }).click();
-  await page.getByRole('button', { name: 'green domino piece, 2 blocks' }).click();
-  await page.getByRole('gridcell', { name: 'Row 1, column 4: empty' }).click();
-  await page.getByRole('button', { name: 'green bar piece, 3 blocks' }).click();
-  await page.getByRole('gridcell', { name: 'Row 1, column 6: empty' }).click();
+  await page.getByRole('gridcell', { name: '第1行第1列：空格' }).click();
+  await page.getByRole('button', { name: '黄色双格方块，2格' }).click();
+  await page.getByRole('gridcell', { name: '第1行第2列：空格' }).click();
+  await page.getByRole('button', { name: '绿色双格方块，2格' }).click();
+  await page.getByRole('gridcell', { name: '第1行第4列：空格' }).click();
+  await page.getByRole('button', { name: '绿色条形方块，3格' }).click();
+  await page.getByRole('gridcell', { name: '第1行第6列：空格' }).click();
 
   await expect(page.locator('.goal-count')).toHaveText('1/3');
   await expect(page.locator('#effects .line-beam')).toHaveCount(1);
@@ -375,8 +375,8 @@ test('browser audio starts from a user gesture and honors music and effects swit
   assert.equal(idleAudio.contextState, 'not-created', 'audio must stay silent until the first user gesture');
   assert.equal(idleAudio.musicVoicesScheduled, 0);
 
-  await page.getByRole('button', { name: 'Open settings' }).click();
-  await expect(page.locator('#modal h2')).toHaveText('Settings');
+  await page.getByRole('button', { name: '打开设置' }).click();
+  await expect(page.locator('#modal h2')).toHaveText('设置');
 
   const started = await page.evaluate(() => window.blockCrushStudy.snapshot.audio);
   assert.equal(started.contextState, 'running');
@@ -388,24 +388,24 @@ test('browser audio starts from a user gesture and honors music and effects swit
   }
 
   await page.locator('[data-action="toggle-music"]').click();
-  await expect(page.locator('[data-action="toggle-music"]')).toHaveText('OFF');
+  await expect(page.locator('[data-action="toggle-music"]')).toHaveText('关闭');
   const musicOff = await page.evaluate(() => window.blockCrushStudy.snapshot.audio.musicVoicesScheduled);
   await page.waitForTimeout(360);
   assert.equal(await page.evaluate(() => window.blockCrushStudy.snapshot.audio.musicVoicesScheduled), musicOff);
 
   await page.locator('[data-action="toggle-music"]').click();
-  await expect(page.locator('[data-action="toggle-music"]')).toHaveText('ON');
+  await expect(page.locator('[data-action="toggle-music"]')).toHaveText('开启');
   await expect.poll(() => page.evaluate(() => window.blockCrushStudy.snapshot.audio.musicVoicesScheduled)).toBeGreaterThan(musicOff);
 
   const effectsBefore = await page.evaluate(() => window.blockCrushStudy.snapshot.audio.cuesPlayed.button);
   await page.locator('[data-action="toggle-effects"]').click();
-  await expect(page.locator('[data-action="toggle-effects"]')).toHaveText('OFF');
+  await expect(page.locator('[data-action="toggle-effects"]')).toHaveText('关闭');
   const effectsOff = await page.evaluate(() => window.blockCrushStudy.snapshot.audio);
   assert.equal(effectsOff.effectsEnabled, false);
   assert.equal(effectsOff.cuesPlayed.button, effectsBefore, 'turning effects off should not emit another button cue');
 
   await page.locator('[data-action="toggle-effects"]').click();
-  await expect(page.locator('[data-action="toggle-effects"]')).toHaveText('ON');
+  await expect(page.locator('[data-action="toggle-effects"]')).toHaveText('开启');
   const effectsOn = await page.evaluate(() => window.blockCrushStudy.snapshot.audio);
   assert.equal(effectsOn.effectsEnabled, true);
   assert.ok(effectsOn.cuesPlayed.button > effectsOff.cuesPlayed.button);
@@ -435,8 +435,8 @@ test('browser keeps the first sound cue while audio context resume is pending', 
     };
   });
   await openGame(page);
-  await page.getByRole('button', { name: 'Open settings' }).click();
-  await expect(page.locator('#modal h2')).toHaveText('Settings');
+  await page.getByRole('button', { name: '打开设置' }).click();
+  await expect(page.locator('#modal h2')).toHaveText('设置');
   await expect.poll(() => page.evaluate(() => window.blockCrushStudy.snapshot.audio.contextState)).toBe('running');
   await expect.poll(() => page.evaluate(() => window.blockCrushStudy.snapshot.audio.cuesPlayed.button ?? 0)).toBeGreaterThan(0);
   const audio = await page.evaluate(() => window.blockCrushStudy.snapshot.audio);

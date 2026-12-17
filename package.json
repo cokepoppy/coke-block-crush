@@ -14,6 +14,7 @@
     "compare:reference": "node scripts/compare-reference.mjs",
     "test:wechat-visual": "npm run build:wechat && node scripts/compare-wechat-render.mjs",
     "test:wechat-runtime": "node scripts/test-wechat-runtime.mjs",
+    "test:wechat:simulator": "node scripts/test-wechat-devtools-simulator.mjs",
     "test:wechat": "npm run build:wechat && npm run test:wechat-runtime && node scripts/compare-wechat-render.mjs",
     "wechat:release": "node scripts/release-wechat.mjs"
   },

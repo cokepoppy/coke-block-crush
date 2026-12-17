@@ -12,6 +12,7 @@ import {
   switchPieceColor,
 } from './engine.js';
 import { AudioEngine } from './audio.js';
+import { ZH } from './locale-zh.js';
 
 const game = document.querySelector('#game');
 const boardElement = document.querySelector('#board');
@@ -133,7 +134,7 @@ function renderBoard(justPlaced = []) {
     button.dataset.y = y;
     button.setAttribute('role', 'gridcell');
     const fruit = cell?.fruit ?? (cell?.apple ? 'apple' : null);
-    button.setAttribute('aria-label', `Row ${y + 1}, column ${x + 1}: ${cell ? `${cell.color} block${fruit ? ` with ${fruit}` : ''}` : 'empty'}`);
+    button.setAttribute('aria-label', ZH.boardCell(y + 1, x + 1, cell ? { color: cell.color, fruit } : null));
     if (cell) button.append(tileElement(cell, false, placed.has(index)));
     fragment.append(button);
   });
@@ -158,7 +159,7 @@ function renderTray() {
       artwork.style.setProperty('--piece-rows', height);
       const fruitAt = piece.fruitAt ?? piece.appleAt;
       const fruitName = piece.fruitAt !== undefined ? piece.fruit : piece.appleAt !== undefined ? 'apple' : null;
-      button.setAttribute('aria-label', `${piece.color} ${piece.name} piece, ${piece.cells.length} blocks${fruitAt !== undefined ? `, with ${fruitName}` : ''}`);
+      button.setAttribute('aria-label', ZH.piece(piece, fruitAt !== undefined ? fruitName : null));
       piece.cells.forEach(([x, y], index) => {
         const fruit = piece.fruitAt === index ? piece.fruit : piece.appleAt === index ? 'apple' : null;
         const tile = tileElement({ color: piece.color, apple: fruit === 'apple', fruit }, true);
@@ -177,7 +178,7 @@ function renderTray() {
 }
 
 function renderHeader() {
-  levelLabel.textContent = `Level ${state.level}`;
+  levelLabel.textContent = ZH.level(state.level);
   const objectives = state.objectives ?? [{ kind: 'apple', collected: state.apples, target: state.target }];
   goalCard.classList.toggle('multi-goal', objectives.length > 1);
   goalContainer.replaceChildren(...objectives.map((objective) => {
@@ -187,7 +188,7 @@ function renderHeader() {
     const image = document.createElement('img');
     image.src = art[objective.kind] ?? art.apple;
     image.dataset.art = objective.kind;
-    image.alt = { pear: 'Pears', avocado: 'Avocados', apple: 'Apples', plum: 'Plums' }[objective.kind] ?? 'Fruit';
+    image.alt = ZH.fruit(objective.kind);
     const count = document.createElement('span');
     count.className = 'goal-count';
     count.textContent = `${objective.collected}/${objective.target}`;
@@ -204,7 +205,7 @@ function renderHeader() {
     const unlocked = state.level >= required;
     button.classList.toggle('unlocked', unlocked);
     button.classList.toggle('active', activeTool === button.dataset.tool);
-    button.setAttribute('aria-label', unlocked ? `${button.dataset.tool} tool` : `${button.dataset.tool} tool, unlock at level ${required}`);
+    button.setAttribute('aria-label', ZH.toolLabel(button.dataset.tool, unlocked, required));
   });
 }
 
@@ -329,22 +330,23 @@ function addClearBanner(event) {
     mascot.textContent = '•ᴗ•';
     const ribbon = document.createElement('span');
     ribbon.className = 'progress-ribbon';
-    ribbon.textContent = `${percent}% DONE`;
+    ribbon.textContent = ZH.winRibbon(percent);
     banner.append(mascot, ribbon);
   } else {
     banner.className = 'clear-banner';
     if (event.combo > 1) {
       const combo = document.createElement('span');
       combo.className = 'combo';
-      combo.append(document.createTextNode('Combo '));
+      combo.append(document.createTextNode(ZH.combo + ' '));
       const number = document.createElement('em');
       number.textContent = String(event.combo);
       combo.append(number);
       banner.append(combo);
     }
-    const praise = event.cells.length >= 16 ? 'Perfect!' : 'Good!';
+    const perfect = event.cells.length >= 16;
+    const praise = ZH.praise(perfect);
     const praiseElement = document.createElement('span');
-    praiseElement.className = `praise${praise === 'Good!' ? ' good' : ''}`;
+    praiseElement.className = 'praise' + (perfect ? '' : ' good');
     praiseElement.textContent = praise;
     banner.append(praiseElement);
   }
@@ -422,7 +424,7 @@ function playEffects(events) {
         if (fruit) flyFruit(fruit, x, y);
       }
     }
-    if (event.type === 'shuffle') showToast('Blocks shuffled!');
+    if (event.type === 'shuffle') showToast(ZH.toast.shuffled);
     if (event.type === 'won') {
       for (let i = 0; i < 30; i += 1) {
         later(i * 30, () => addSpark(35 + ((i * 71) % 320), 95 + ((i * 47) % 520), -Math.PI / 2 + (i % 7) * .35, 60 + (i % 5) * 16, ['#ffdf6e', '#ff79d2', '#66e9ff', '#7dff80'][i % 4]));
@@ -436,7 +438,7 @@ function playEffects(events) {
 function applyResult(result) {
   if (result.state === state && result.events[0]?.type === 'invalid') {
     audio.playEvent(result.events[0]);
-    showToast('That block does not fit.');
+    showToast(ZH.toast.invalid);
     return;
   }
   if (result.state !== state && result.events.some((event) => ['placed', 'hammer', 'rainbow', 'shuffle', 'switcher'].includes(event.type))) {
@@ -470,7 +472,7 @@ function handleBoardClick(event) {
   if (activeTool === 'lighting') return applyResult(removeColor(state, x, y));
   if (selectedPieceId !== null) return applyResult(placePiece(state, selectedPieceId, x, y));
   if (state.tray.length === 1 && !state.board[y * BOARD_SIZE + x]) return applyResult(placePiece(state, state.tray[0].id, x, y));
-  if (state.board[y * BOARD_SIZE + x]) showToast('Select a block from the tray.');
+  if (state.board[y * BOARD_SIZE + x]) showToast(ZH.toast.selectPiece);
 }
 boardElement.addEventListener('click', handleBoardClick);
 
@@ -630,7 +632,7 @@ function endDrag(event) {
   clearDragFeedback(current);
   if (current.moved) {
     if (anchor) applyResult(placePiece(state, current.piece.id, anchor.x, anchor.y));
-    else showToast('Drop a block on the board.');
+    else showToast(ZH.toast.dropPiece);
   } else {
     selectedPieceId = selectedPieceId === current.piece.id ? null : current.piece.id;
     activeTool = null;
@@ -680,19 +682,19 @@ document.querySelectorAll('.booster').forEach((button) => button.addEventListene
   const required = TOOL_UNLOCK[tool];
   if (state.level < required) {
     audio.play('invalid');
-    showToast(`Unlocks at Level ${required}`);
+    showToast(ZH.toast.unlock(required));
     return;
   }
   audio.play('button');
   if (tool === 'rewind') {
     const previous = history.pop();
-    if (!previous) return showToast('No move to rewind.');
+    if (!previous) return showToast(ZH.toast.noUndo);
     clearEffects();
     state = previous;
     selectedPieceId = null;
     activeTool = null;
     render();
-    showToast('Move rewound!');
+    showToast(ZH.toast.undone);
     return;
   }
   if (tool === 'shuffle') return applyResult(shuffleTray(state));
@@ -700,24 +702,24 @@ document.querySelectorAll('.booster').forEach((button) => button.addEventListene
   selectedPieceId = null;
   renderHeader();
   renderTray();
-  showToast(activeTool ? `Tap a block to use ${tool}.` : 'Tool cancelled.');
+  showToast(activeTool ? ZH.toast.useTool(tool) : ZH.toast.toolCancelled);
 }));
 
 function showModal(kind) {
   modalElement.dataset.kind = kind;
   let body;
   if (kind === 'settings') {
-    body = `<div class="panel"><button class="close" data-action="close" aria-label="Close">×</button><h2>Settings</h2><div class="switch-row">Music <button data-action="toggle-music" class="${audio.musicEnabled ? '' : 'off'}">${audio.musicEnabled ? 'ON' : 'OFF'}</button></div><div class="switch-row">Sounds <button data-action="toggle-effects" class="${audio.effectsEnabled ? '' : 'off'}">${audio.effectsEnabled ? 'ON' : 'OFF'}</button></div><button class="panel-button secondary" data-action="restart">Restart Level</button></div>`;
+    body = `<div class="panel"><button class="close" data-action="close" aria-label="${ZH.close}">×</button><h2>${ZH.settings}</h2><div class="switch-row">${ZH.music} <button data-action="toggle-music" class="${audio.musicEnabled ? '' : 'off'}">${audio.musicEnabled ? ZH.enabled : ZH.disabled}</button></div><div class="switch-row">${ZH.sounds} <button data-action="toggle-effects" class="${audio.effectsEnabled ? '' : 'off'}">${audio.effectsEnabled ? ZH.enabled : ZH.disabled}</button></div><button class="panel-button secondary" data-action="restart">${ZH.restart}</button></div>`;
   } else if (kind === 'chest') {
-    body = `<div class="panel"><button class="close" data-action="close" aria-label="Close">×</button><h2>Treasure Chest</h2><img src="${art.chest}" data-art="chest" alt="" style="width:100px;height:85px"><p>${state.chestProgress}/500 blocks toward your next treasure.</p><button class="panel-button" data-action="close">Keep Playing</button></div>`;
+    body = `<div class="panel"><button class="close" data-action="close" aria-label="${ZH.close}">×</button><h2>${ZH.chest}</h2><img src="${art.chest}" data-art="chest" alt="" style="width:100px;height:85px"><p>${ZH.chestProgress(state.chestProgress)}<br>${ZH.nextTreasure}</p><button class="panel-button" data-action="close">${ZH.keepPlaying}</button></div>`;
   } else if (kind === 'village') {
-    body = `<div class="panel"><button class="close" data-action="close" aria-label="Close">×</button><h2>Village</h2><div class="village-map" aria-hidden="true"><span>🌲</span><span>🏡</span><span>🍄</span></div><p>Collect apples and clear levels to help the village grow.</p><button class="panel-button" data-action="close">Back to Puzzle</button></div>`;
+    body = `<div class="panel"><button class="close" data-action="close" aria-label="${ZH.close}">×</button><h2>${ZH.village}</h2><div class="village-map" aria-hidden="true"><span>🌲</span><span>🏡</span><span>🍄</span></div><p>${ZH.villageLine1}<br>${ZH.villageLine2}</p><button class="panel-button" data-action="close">${ZH.backToPuzzle}</button></div>`;
   } else if (kind === 'won') {
-    const collected = state.objectives.map((item) => `${item.collected}/${item.target} ${{ pear: 'pears', avocado: 'avocados', apple: 'apples', plum: 'plums' }[item.kind] ?? 'fruit'}`).join(' · ');
-    body = `<div class="panel"><h2>Level Complete!</h2><div class="reward-fruits">${state.objectives.map((item) => `<img src="${art[item.kind] ?? art.apple}" data-art="${item.kind}" alt="" />`).join('')}</div><p>${collected}<br>Score ${state.score}</p><button class="panel-button" data-action="next">Next Level</button></div>`;
+    const collected = state.objectives.map((item) => ZH.objective(item)).join(' · ');
+    body = `<div class="panel"><h2>${ZH.won}</h2><div class="reward-fruits">${state.objectives.map((item) => `<img src="${art[item.kind] ?? art.apple}" data-art="${item.kind}" alt="" />`).join('')}</div><p>${collected}<br>${ZH.score(state.score)}</p><button class="panel-button" data-action="next">${ZH.nextLevel}</button></div>`;
   } else {
-    const remaining = state.objectives.map((item) => `${item.target - item.collected} ${{ pear: 'pears', avocado: 'avocados', apple: 'apples', plum: 'plums' }[item.kind] ?? 'fruit'}`).join(' and ');
-    body = `<div class="panel"><h2>No More Moves</h2><p>Try another route to collect ${remaining}.</p><button class="panel-button" data-action="restart">Retry Level</button></div>`;
+    const remaining = state.objectives.map((item) => ZH.remainingObjective(item)).join('、');
+    body = `<div class="panel"><h2>${ZH.lost}</h2><p>还需收集：${remaining}</p><button class="panel-button" data-action="restart">${ZH.retryLevel}</button></div>`;
   }
   modalElement.innerHTML = body;
   modalElement.classList.remove('hidden');
@@ -764,7 +766,7 @@ document.querySelector('#village').addEventListener('click', () => { audio.start
 document.addEventListener('keydown', (event) => {
   if (event.key === 'Escape') closeModal();
   if (event.key.toLowerCase() === 'r' && !event.repeat) resetLevel();
-  if (event.key.toLowerCase() === 'm' && !event.repeat) { audio.start(); audio.setMusicEnabled(!audio.musicEnabled); showToast(`Music ${audio.musicEnabled ? 'on' : 'off'}`); }
+  if (event.key.toLowerCase() === 'm' && !event.repeat) { audio.start(); audio.setMusicEnabled(!audio.musicEnabled); showToast(ZH.toast.music(audio.musicEnabled)); }
 });
 
 render();

@@ -119,9 +119,9 @@ async function playRowClear(web, mini) {
     miniTap(44.5, 237.5),
   ]);
   for (const [pieceName, slotX, boardColumn] of [
-    ['yellow domino piece, 2 blocks', 80, 1],
-    ['green domino piece, 2 blocks', 195, 3],
-    ['green bar piece, 3 blocks', 310, 5],
+    ['黄色双格方块，2格', 80, 1],
+    ['绿色双格方块，2格', 195, 3],
+    ['绿色条形方块，3格', 310, 5],
   ]) {
     await Promise.all([
       web.getByRole('button', { name: pieceName }).click(),

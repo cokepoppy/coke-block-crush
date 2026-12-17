@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="zh-CN">
   <head>
     <base href="/wechat-minigame/">
     <meta charset="UTF-8">
@@ -26,6 +26,7 @@
       document.body.appendChild(canvas);
       window.__nativeDateNow = Date.now.bind(Date);
       window.__miniRenderStats = { clearCount: 0, clearTimes: [], touchMoves: 0 };
+      window.__miniDrawnText = [];
       window.__audioPlayers = [];
       window.__wxTestHooks = {};
       const nativeGetContext = canvas.getContext.bind(canvas);
@@ -35,10 +36,15 @@
           const drawImage = context.drawImage.bind(context);
           const scaleCanvas = context.scale.bind(context);
           const clearRect = context.clearRect.bind(context);
+          const fillText = context.fillText.bind(context);
           context.clearRect = (...rect) => {
             window.__miniRenderStats.clearCount += 1;
             window.__miniRenderStats.clearTimes.push(performance.now());
             return clearRect(...rect);
+          };
+          context.fillText = (value, ...args) => {
+            window.__miniDrawnText.push(String(value));
+            return fillText(value, ...args);
           };
           window.__miniHorizontalScaleTrace = [];
           context.drawImage = (image, ...rect) => {

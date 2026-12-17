@@ -1,0 +1,50 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createRewardedAdPlayer } from '../wechat-minigame/src/ads.js';
+
+function fakeAd() {
+  const listeners = { close: new Set(), error: new Set() };
+  return {
+    listeners,
+    onClose: (fn) => listeners.close.add(fn),
+    offClose: (fn) => listeners.close.delete(fn),
+    onError: (fn) => listeners.error.add(fn),
+    offError: (fn) => listeners.error.delete(fn),
+    show: async () => {},
+    load: async () => {},
+    close(result) { for (const fn of listeners.close) fn(result); },
+    error(error) { for (const fn of listeners.error) fn(error); },
+  };
+}
+
+test('rewarded video is disabled without a configured placement ID', async () => {
+  const player = createRewardedAdPlayer({ createRewardedVideoAd() { throw new Error('must not create'); } }, '');
+  assert.equal(player.isConfigured(), false);
+  assert.equal(await player.show(), false);
+});
+
+test('reward is granted only after the video is watched to completion', async () => {
+  const ad = fakeAd();
+  let createCalls = 0;
+  const player = createRewardedAdPlayer({ createRewardedVideoAd: () => { createCalls += 1; return ad; } }, 'adunit-test');
+  const result = player.show();
+  ad.close({ isEnded: false });
+  assert.equal(await result, false);
+  assert.equal(ad.listeners.close.size, 0);
+  assert.equal(createCalls, 1);
+});
+
+test('completed playback resolves true and retries loading when initial show fails', async () => {
+  const ad = fakeAd();
+  let showCalls = 0;
+  let loadCalls = 0;
+  ad.show = async () => { showCalls += 1; if (showCalls === 1) throw new Error('not loaded'); };
+  ad.load = async () => { loadCalls += 1; };
+  const player = createRewardedAdPlayer({ createRewardedVideoAd: () => ad }, 'adunit-test');
+  const result = player.show();
+  await new Promise((resolve) => setImmediate(resolve));
+  ad.close({ isEnded: true });
+  assert.equal(await result, true);
+  assert.equal(loadCalls, 1);
+  assert.equal(showCalls, 2);
+});

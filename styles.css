@@ -4,7 +4,7 @@
   font-display: swap;
 }
 
-:root { font-family: 'Lilita One', system-ui, sans-serif; color: #fff; background: #050506; }
+:root { font-family: 'Lilita One', 'PingFang SC', system-ui, sans-serif; color: #fff; background: #050506; }
 * { box-sizing: border-box; }
 html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; }
 button { font: inherit; cursor: pointer; -webkit-tap-highlight-color: transparent; }
@@ -48,7 +48,7 @@ button:focus-visible { outline: 3px solid #fff8b7; outline-offset: 3px; }
 .goal-card.bump { animation: goal-bump .42s ease-out; }
 .moves-card { position: absolute; z-index: 2; top: 146px; right: 19px; width: 69px; height: 56px; border-radius: 7px; background: #35346dbb; display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 20px; text-shadow: 0 2px 1px #232052; }
 .moves-card.hidden { display: none; }
-.moves-card span { font-size: 14px; letter-spacing: .5px; }
+.moves-card span { font-size: 11px; letter-spacing: 0; }
 .moves-card strong { color: #fff6b2; font-size: 24px; font-weight: normal; }
 
 .board-frame { position: absolute; left: 18px; top: 211px; width: 354px; height: 354px; padding: 4px; border-radius: 3px; background: #625f9f; box-shadow: 0 2px 1px #272550aa, 0 0 0 1px #4a4884; }

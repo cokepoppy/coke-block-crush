@@ -13,6 +13,9 @@ import {
   switchPieceColor,
 } from '../../src/engine.js';
 import { audioSettings, playSound, toggleEffects, toggleMusic, unlockAudio } from './audio.js';
+import { REWARDED_VIDEO_AD_UNIT_ID } from './ad-config.js';
+import { createRewardedAdPlayer } from './ads.js';
+import { ZH } from '../../src/locale-zh.js';
 
 const DESIGN_W = 390;
 const DESIGN_H = 844;
@@ -31,19 +34,19 @@ const COLORS = {
   blue: [['#76c6ff', 0], ['#318ef0', 0.4], ['#2670d9', 0.75], ['#194ea6', 1]],
   yellow: [['#fff17b', 0], ['#f8c92e', 0.4], ['#e6a821', 0.75], ['#bf7518', 1]],
 };
-const FRUIT_NAMES = { apple: 'Apples', pear: 'Pears', avocado: 'Avocados', plum: 'Plums' };
 const TOOL_UNLOCK = { hammer: 2, rewind: 3, shuffle: 4, switcher: 5, lighting: 6 };
 const TOOL_ICON = { hammer: '⚒', rewind: '↶', shuffle: '✦', switcher: '↻', lighting: '✺' };
 const MODAL_LAYOUTS = {
-  settings: { x: 37.5, y: 291, w: 315, h: 262, titleY: 335.5, closeY: 306, button: { x: 63.5, y: 476, w: 263, h: 50, label: 'Restart Level', action: 'secondary' } },
-  chest: { x: 37.5, y: 265.5, w: 315, h: 313, titleY: 310, closeY: 280.5, button: { x: 63.5, y: 501.5, w: 263, h: 50, label: 'Keep Playing', action: 'primary' } },
-  village: { x: 37.5, y: 248.5, w: 315, h: 347, titleY: 293, closeY: 263.5, button: { x: 63.5, y: 518.5, w: 263, h: 50, label: 'Back to Puzzle', action: 'primary' } },
-  won: { x: 37.5, y: 277, w: 315, h: 290, titleY: 321.5, button: { x: 63.5, y: 490, w: 263, h: 50, label: 'Next Level', action: 'primary' } },
-  lost: { x: 37.5, y: 326, w: 315, h: 192, titleY: 370.5, button: { x: 63.5, y: 441, w: 263, h: 50, label: 'Retry Level', action: 'primary' } },
+  settings: { x: 37.5, y: 291, w: 315, h: 262, titleY: 335.5, closeY: 306, button: { x: 63.5, y: 476, w: 263, h: 50, label: ZH.restart, action: 'secondary' } },
+  chest: { x: 37.5, y: 265.5, w: 315, h: 313, titleY: 310, closeY: 280.5, button: { x: 63.5, y: 501.5, w: 263, h: 50, label: ZH.keepPlaying, action: 'primary' } },
+  village: { x: 37.5, y: 248.5, w: 315, h: 347, titleY: 293, closeY: 263.5, button: { x: 63.5, y: 518.5, w: 263, h: 50, label: ZH.backToPuzzle, action: 'primary' } },
+  won: { x: 37.5, y: 277, w: 315, h: 290, titleY: 321.5, button: { x: 63.5, y: 490, w: 263, h: 50, label: ZH.nextLevel, action: 'primary' } },
+  lost: { x: 37.5, y: 326, w: 315, h: 192, titleY: 370.5, button: { x: 63.5, y: 441, w: 263, h: 50, label: ZH.retryLevel, action: 'primary' } },
 };
 
 const canvas = wx.createCanvas();
 const ctx = canvas.getContext('2d');
+const rewardedAd = createRewardedAdPlayer(wx, REWARDED_VIDEO_AD_UNIT_ID);
 const assets = {};
 const USE_LOCAL_REFERENCE = __WECHAT_REFERENCE_ASSETS__;
 for (const name of ['apple', 'pear', 'avocado', 'plum', 'cat-avatar', 'chest']) {
@@ -73,6 +76,7 @@ if (USE_LOCAL_REFERENCE) {
 let state = createInitialState(1);
 let selectedPieceId = null;
 let activeTool = null;
+const adUnlockedTools = new Set();
 let drag = null;
 let history = [];
 let modal = null;
@@ -130,7 +134,7 @@ function roundedRect(x, y, w, h, r, fill, stroke, lineWidth = 1) {
 
 function text(value, x, y, size, color = '#fff', align = 'center', outline = null, style = {}) {
   const weight = style.weight ?? 'normal';
-  const family = style.family ? `"${style.family}", sans-serif` : `"${customFont}", system-ui, sans-serif`;
+  const family = style.family ? `"${style.family}", "PingFang SC", system-ui, sans-serif` : `"${customFont}", "PingFang SC", system-ui, sans-serif`;
   ctx.font = `${weight} ${size}px ${family}`;
   ctx.textAlign = align;
   ctx.textBaseline = 'middle';
@@ -293,7 +297,7 @@ function drawHeader() {
     shadows: [{ x: 1, y: 2, blur: 1, color: '#625278' }],
   });
   image('chest', 234, 54, 35, 28, { color: '#30215488', blur: 2, y: 3 });
-  text(`Level ${state.level}`, 195, 108, 27, '#ffebfa', 'center', '#c6a7ed', {
+  text(ZH.level(state.level), 195, 108, 27, '#ffebfa', 'center', '#c6a7ed', {
     weight: 'bold',
     outlineWidth: 0.7,
     letterSpacing: 0.3,
@@ -346,7 +350,7 @@ function drawHeader() {
   ctx.restore();
   if (state.movesLeft !== null) {
     roundedRect(297, 146, 68, 56, 7, '#35346ddd');
-    text('MOVES', 331, 160, 13, '#fff', 'center', null, { letterSpacing: 0.5 });
+    text(ZH.moves, 331, 160, 10.5, '#fff', 'center');
     text(state.movesLeft, 331, 183, 24, '#fff6b2');
   }
 }
@@ -519,7 +523,7 @@ function drawFooter() {
   ctx.save();
   ctx.translate(303.5, 712);
   ctx.rotate(-Math.PI / 180);
-  text('Village', 0, 1, 23, '#e2d6f2', 'center', '#8f75b7', {
+  text(ZH.village, 0, 1, 23, '#e2d6f2', 'center', '#8f75b7', {
     outlineWidth: 1,
     shadows: [{ x: 1, y: 2, color: '#8a61a5' }, { y: 3, blur: 3, color: '#67435b' }],
   });
@@ -689,7 +693,7 @@ function playEffects(events) {
         if (fruit) queueEffect({ type: 'fruit-flight', x, y, fruit, destination: objectivePoint(fruit) }, 0, 720);
       }
     }
-    if (event.type === 'shuffle') showToast('Blocks shuffled!');
+    if (event.type === 'shuffle') showToast(ZH.toast.shuffled);
     if (event.type === 'won') {
       for (let i = 0; i < 30; i += 1) {
         queueEffect({ type: 'spark', x: 35 + ((i * 71) % 320), y: 95 + ((i * 47) % 520), angle: -Math.PI / 2 + (i % 7) * 0.35, distance: 60 + (i % 5) * 16, color: ['#ffdf6e', '#ff79d2', '#66e9ff', '#7dff80'][i % 4] }, i * 30, 700);
@@ -897,10 +901,10 @@ function drawEffects(now) {
         ribbon.addColorStop(0, '#ffe45a'); ribbon.addColorStop(0.65, '#ffb719'); ribbon.addColorStop(1, '#f07d13');
         ctx.fillStyle = ribbon;
         ctx.beginPath(); ctx.moveTo(-67, -15); ctx.lineTo(116, -15); ctx.lineTo(91, 3); ctx.lineTo(116, 21); ctx.lineTo(-67, 21); ctx.closePath(); ctx.fill();
-        text(`${Math.round((done / total) * 100)}% DONE`, 17, 4, 23, '#8df547', 'center', '#526222');
+        text(ZH.winRibbon(Math.round((done / total) * 100)), 17, 4, 21, '#8df547', 'center', '#526222');
       } else {
         if (effect.combo > 1) {
-          text('Combo', -7, -27, 30, '#87ccff', 'right', '#fff', {
+          text(ZH.combo, -7, -27, 27, '#87ccff', 'right', '#fff', {
             outlineWidth: 1.5,
             shadows: [{ x: 2, y: 4, blur: 1, color: '#2c4d9a' }, { blur: 7, color: '#8dd9ff' }],
           });
@@ -910,7 +914,7 @@ function drawEffects(now) {
           });
         }
         const praiseY = effect.combo > 1 ? 9 : -27;
-        const praise = effect.count >= 16 ? 'Perfect!' : 'Good!';
+        const praise = ZH.praise(effect.count >= 16);
         const textShadow = effect.count >= 16 ? '#8e284e' : '#2052a3';
         text(praise, 0, praiseY, 31, effect.count >= 16 ? '#ff615d' : '#62d8ff', 'center', '#fff', {
           outlineWidth: 1.4,
@@ -1006,7 +1010,7 @@ function drawModal(now = Date.now()) {
   ctx.fillRect(layout.x + 5, layout.y + layout.h - 11, layout.w - 10, 6);
   ctx.restore();
 
-  const title = { settings: 'Settings', chest: 'Treasure Chest', village: 'Village', won: 'Level Complete!', lost: 'No More Moves' }[modal];
+  const title = { settings: ZH.settings, chest: ZH.chest, village: ZH.village, won: ZH.won, lost: ZH.lost }[modal];
   text(title, 195, layout.titleY, 31, '#fff7d2', 'center', '#a45c71', {
     weight: 'bold',
     outlineWidth: 1,
@@ -1015,8 +1019,8 @@ function drawModal(now = Date.now()) {
   if (modal === 'settings') {
     const settings = audioSettings();
     const settingsRows = [
-      { label: 'Music', enabled: settings.musicEnabled, y: 366 },
-      { label: 'Sounds', enabled: settings.effectsEnabled, y: 421 },
+      { label: ZH.music, enabled: settings.musicEnabled, y: 366 },
+      { label: ZH.sounds, enabled: settings.effectsEnabled, y: 421 },
     ];
     for (const row of settingsRows) {
       roundedRect(63.5, row.y, 263, 43, 10, '#302b66aa');
@@ -1025,13 +1029,13 @@ function drawModal(now = Date.now()) {
       toggleFill.addColorStop(0, row.enabled ? '#64dc80' : '#a19ab8');
       toggleFill.addColorStop(1, row.enabled ? '#36b95b' : '#7d7599');
       roundedRect(258.5, row.y + 8, 58, 27, 12, toggleFill, '#e7d6fb', 2);
-      text(row.enabled ? 'ON' : 'OFF', 287.5, row.y + 21.5, 15, '#fff');
+      text(row.enabled ? ZH.enabled : ZH.disabled, 287.5, row.y + 21.5, 12.5, '#fff');
     }
     button(layout.button.label, layout.button.x, layout.button.y, layout.button.w, layout.button.h, layout.button.action);
   } else if (modal === 'chest') {
     image('chest', 145, 340.5, 100, 85);
-    text(`${state.chestProgress}/500 blocks toward`, 195, 450, 17, '#f9f3ff');
-    text('your next treasure.', 195, 473, 17, '#f9f3ff');
+    text(ZH.chestProgress(state.chestProgress), 195, 450, 17, '#f9f3ff');
+    text(ZH.nextTreasure, 195, 473, 17, '#f9f3ff');
     button(layout.button.label, layout.button.x, layout.button.y, layout.button.w, layout.button.h, layout.button.action);
   } else if (modal === 'village') {
     const map = ctx.createLinearGradient(0, 324.5, 0, 439.5);
@@ -1043,15 +1047,15 @@ function drawModal(now = Date.now()) {
     text('🌲', 111, 408, 55, '#ffffff');
     text('🏡', 195, 408, 55, '#ffffff');
     text('🍄', 279, 408, 55, '#ffffff');
-    text('Collect apples and clear levels', 195, 467, 17, '#f9f3ff');
-    text('to help the village grow.', 195, 490, 17, '#f9f3ff');
+    text(ZH.villageLine1, 195, 467, 17, '#f9f3ff');
+    text(ZH.villageLine2, 195, 490, 17, '#f9f3ff');
     button(layout.button.label, layout.button.x, layout.button.y, layout.button.w, layout.button.h, layout.button.action);
   } else if (modal === 'won') {
-    const collected = state.objectives.map((item) => `${item.collected}/${item.target} ${FRUIT_NAMES[item.kind] ?? 'fruit'}`).join(' · ');
+    const collected = state.objectives.map((item) => ZH.objective(item)).join(' · ');
     const fruits = state.objectives;
     const totalWidth = fruits.length * 58 + Math.max(0, fruits.length - 1) * 12;
     fruits.forEach((item, index) => imageContained(item.kind, (DESIGN_W - totalWidth) / 2 + index * 70, 352, 58, 66));
-    const copyLines = fruits.length > 1 ? [collected] : [collected, `Score ${state.score}`];
+    const copyLines = fruits.length > 1 ? [collected] : [collected, ZH.score(state.score)];
     if (copyLines.length === 1) text(copyLines[0], 195, 450, 15, '#f9f3ff');
     else {
       text(copyLines[0], 195, 439, 15, '#f9f3ff');
@@ -1059,8 +1063,8 @@ function drawModal(now = Date.now()) {
     }
     button(layout.button.label, layout.button.x, layout.button.y, layout.button.w, layout.button.h, layout.button.action);
   } else {
-    const remaining = state.objectives.map((item) => `${item.target - item.collected} ${FRUIT_NAMES[item.kind] ?? 'fruit'}`).join(' and ');
-    text(`Try another route to collect ${remaining}.`, 195, 412.5, 17, '#f9f3ff');
+    const remaining = state.objectives.map((item) => ZH.remainingObjective(item)).join('、');
+    text('还需收集：' + remaining, 195, 412.5, 17, '#f9f3ff');
     button(layout.button.label, layout.button.x, layout.button.y, layout.button.w, layout.button.h, layout.button.action);
   }
   if (layout.closeY !== undefined) drawModalClose(322, layout.closeY + 15.5);
@@ -1253,7 +1257,7 @@ function clearEffects() {
 function applyResult(result) {
   if (result.events?.[0]?.type === 'invalid' && result.state === state) {
     playSound('invalid');
-    showToast('That block does not fit.');
+    showToast(ZH.toast.invalid);
     return;
   }
   if (result.state !== state && ['placed', 'hammer', 'rainbow', 'shuffle', 'switcher'].includes(result.events[0]?.type)) {
@@ -1356,7 +1360,7 @@ function endDrag(point) {
     return;
   }
   if (moved) {
-    showToast('Drop a block on the board.');
+    showToast(ZH.toast.dropPiece);
     return;
   }
   if (activeTool === 'switcher') {
@@ -1387,11 +1391,36 @@ function handleTap(point) {
     const index = Math.max(0, Math.min(4, Math.floor((point.x - 26) / 70)));
     const tool = Object.keys(TOOL_UNLOCK)[index];
     const required = TOOL_UNLOCK[tool];
-    if (state.level < required) { showToast(`Unlocks at Level ${required}`); playSound('invalid'); return; }
+    if (state.level < required && !adUnlockedTools.has(tool)) {
+      if (rewardedAd.isConfigured()) {
+        wx.showModal({
+          title: '临时解锁道具',
+          content: `完整观看一段视频，可临时使用一次${ZH.toolName(tool)}。`,
+          confirmText: '观看视频',
+          cancelText: '暂不观看',
+          success: async ({ confirm }) => {
+            if (!confirm) return;
+            const completed = await rewardedAd.show();
+            if (!completed) {
+              showToast('视频未完整播放，暂未解锁道具');
+              playSound('invalid');
+              return;
+            }
+            adUnlockedTools.add(tool);
+            showToast(`${ZH.toolName(tool)}已临时解锁`);
+            handleTap(point);
+          },
+        });
+      } else {
+        showToast(ZH.toast.unlock(required));
+        playSound('invalid');
+      }
+      return;
+    }
     playSound('button');
     if (tool === 'rewind') {
       const previous = history.pop();
-      if (!previous) return showToast('No move to rewind.');
+      if (!previous) return showToast(ZH.toast.noUndo);
       clearEffects();
       state = previous;
       selectedPieceId = null;
@@ -1401,6 +1430,7 @@ function handleTap(point) {
     }
     if (tool === 'shuffle') return applyResult(shuffleTray(state));
     activeTool = activeTool === tool ? null : tool;
+    if (adUnlockedTools.has(tool)) adUnlockedTools.delete(tool);
     selectedPieceId = null;
     render();
     return;
@@ -1415,7 +1445,7 @@ function handleTap(point) {
     if (activeTool === 'lighting') return applyResult(removeColor(state, cell.x, cell.y));
     if (selectedPieceId !== null) return applyResult(placePiece(state, selectedPieceId, cell.x, cell.y));
     if (state.tray.length === 1 && !state.board[index]) return applyResult(placePiece(state, state.tray[0].id, cell.x, cell.y));
-    if (state.board[index]) showToast('Select a block from the tray.');
+    if (state.board[index]) showToast(ZH.toast.selectPiece);
   }
 }
 
