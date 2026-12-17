@@ -31,6 +31,34 @@ function getViewport() {
   };
 }
 
+function createHtmlInnerAudioContext() {
+  const audio = new Audio();
+  audio.preload = 'auto';
+  const ctxObj = {
+    get src() { return audio.getAttribute('src') || ''; },
+    set src(value) { audio.src = value; },
+    get loop() { return audio.loop; },
+    set loop(value) { audio.loop = Boolean(value); },
+    get volume() { return audio.volume; },
+    set volume(value) { audio.volume = Math.max(0, Math.min(1, Number(value) || 0)); },
+    play: () => audio.play(),
+    pause: () => audio.pause(),
+    stop: () => {
+      audio.pause();
+      try { audio.currentTime = 0; } catch {}
+    },
+    destroy: () => {
+      audio.pause();
+      audio.src = '';
+    },
+    onPlay: (cb) => audio.addEventListener('play', cb),
+    onPause: (cb) => audio.addEventListener('pause', cb),
+    onStop: (cb) => audio.addEventListener('ended', cb),
+    onError: (cb) => audio.addEventListener('error', cb),
+  };
+  return ctxObj;
+}
+
 if (typeof window.wx === 'undefined') {
   window.wx = {
     createCanvas: () => canvas,
@@ -42,7 +70,7 @@ if (typeof window.wx === 'undefined') {
     setStorageSync: (key, value) => {
       try { window.localStorage.setItem(key, typeof value === 'string' ? value : JSON.stringify(value)); } catch {}
     },
-    createWebAudioContext: () => (typeof AudioContext !== 'undefined' ? new AudioContext() : null),
+    createInnerAudioContext: createHtmlInnerAudioContext,
     onTouchStart: (cb) => listeners.start.push(cb),
     onTouchMove: (cb) => listeners.move.push(cb),
     onTouchEnd: (cb) => listeners.end.push(cb),

@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   GRID_SIZE,
-  LEVEL2_MIN_PROTECTED_MOVES,
+  PROTECTED_ACTIVE_MS,
+  PROTECTED_MIN_MOVES,
   SHAPES,
   advanceActivePlayTime,
   advanceToNextLevel,
@@ -55,67 +56,69 @@ test('Level 1 completes smoothly without any engineered ad deadlock', () => {
   assert.ok(s.levelScore >= s.levelTarget);
 });
 
-test('Level 2 protects first 9-12 valid placements or ~30s active play (never deadlocks at 5-6 moves)', () => {
-  let s = createInitialState(2);
-  for (let step = 0; step < LEVEL2_MIN_PROTECTED_MOVES; step += 1) {
-    assert.equal(isChokepointProtected(s), true, `Level 2 move ${step} must be protected`);
-    const hint = findInteractiveHint(s);
-    assert.ok(hint, `Level 2 must have valid placement at move ${step + 1}`);
-    s = advanceActivePlayTime(s, 2000);
-    s = placePiece(s, hint.trayIdx, hint.r, hint.c).state;
-    assert.notEqual(s.status, 'lost', `Level 2 must never deadlock at move ${step + 1}`);
+test('Level 2 and Level 3 protect at least first 18 valid placements OR 30s active play (whichever comes later)', () => {
+  assert.equal(PROTECTED_MIN_MOVES, 18);
+  assert.equal(PROTECTED_ACTIVE_MS, 30000);
+
+  for (const level of [2, 3]) {
+    const base = createInitialState(level, { seed: 404 });
+    // Even if 45s elapsed, < 18 moves must stay protected
+    assert.equal(isChokepointProtected({ ...base, levelValidMoves: 17, activePlayMs: 45000 }), true);
+    // Even if 22 moves elapsed, < 30s active play must stay protected
+    assert.equal(isChokepointProtected({ ...base, levelValidMoves: 22, activePlayMs: 29999 }), true);
+    // Only when BOTH >= 18 moves AND >= 30s active play does protection lift
+    assert.equal(isChokepointProtected({ ...base, levelValidMoves: 18, activePlayMs: 30000 }), false);
   }
-  assert.equal(s.levelValidMoves, LEVEL2_MIN_PROTECTED_MOVES);
-
-  // Even after 9 moves, if activePlayMs < 30s and moves < 12, still protected
-  assert.equal(isChokepointProtected(s), true);
-
-  // Once activePlayMs >= 30s after 9+ moves, protection lifts cleanly
-  const after30s = advanceActivePlayTime(s, 1000);
-  const timed = { ...after30s, activePlayMs: 30000 };
-  assert.equal(isChokepointProtected(timed), false);
 });
 
-test('Level 2 post-protection can reach a genuine live-board deadlock and rescue mutates board + tray', () => {
-  let s = createInitialState(2);
-  let guard = 0;
-  while (s.status === 'playing' && guard < 60) {
-    const hint = findInteractiveHint(s, { preferRecommended: true });
-    if (!hint) break;
-    s = advanceActivePlayTime(s, 3000);
-    s = placePiece(s, hint.trayIdx, hint.r, hint.c).state;
-    guard += 1;
+test('Level 2 and Level 3 stay free of early deadlocks across 10 fresh seeds each', () => {
+  const seeds = [101, 202, 303, 404, 505, 606, 707, 808, 909, 1010];
+  for (const level of [1, 2, 3]) {
+    for (const seed of seeds) {
+      let s = createInitialState(level, { seed });
+      let guard = 0;
+      while (s.status === 'playing' && guard < 80) {
+        const hint = findInteractiveHint(s);
+        if (!hint) break;
+        s = advanceActivePlayTime(s, 1000);
+        s = advanceActivePlayTime(s, 1000);
+        s = placePiece(s, hint.trayIdx, hint.r, hint.c).state;
+        guard += 1;
+      }
+      if (s.status === 'lost') {
+        assert.ok(
+          s.levelValidMoves >= PROTECTED_MIN_MOVES && s.activePlayMs >= PROTECTED_ACTIVE_MS,
+          `Level ${level} seed ${seed} deadlocked too early at move ${s.levelValidMoves} (${s.activePlayMs}ms)`,
+        );
+      }
+    }
   }
-  // If this seed happened to win Level 2, construct a verified real tight board to test live scan & rescue
-  let lostState = s;
-  if (lostState.status !== 'lost') {
-    const tightBoard = Array.from({ length: 8 }, (_, r) =>
-      Array.from({ length: 8 }, (_, c) => ((r + c) % 2 === 0 ? (r % 7) : -1)));
-    const bigPieces = [
-      makePiece(SHAPES[12], 0, 101), // 3x3
-      makePiece(SHAPES[17], 1, 102), // 5-cell L
-      null,
-    ];
-    const scan = scanBoardDeadlock(tightBoard, bigPieces);
-    assert.equal(scan.isDeadlock, true);
-    lostState = {
-      ...createInitialState(2),
-      board: tightBoard,
-      tray: bigPieces,
-      status: 'lost',
-      deadlockReport: scan,
-    };
-  }
+});
 
-  // Verify truthful live-board scan: every remaining piece truly has NO legal placement
-  const remaining = lostState.tray.filter(Boolean);
-  assert.ok(remaining.length > 0);
-  for (const p of remaining) {
+test('truthful live-board deadlock scan and rescue mutate center 4x4 + 3 placeable pieces', () => {
+  const tightBoard = Array.from({ length: 8 }, (_, r) =>
+    Array.from({ length: 8 }, (_, c) => ((r + c) % 2 === 0 ? (r % 7) : -1)));
+  const bigPieces = [
+    makePiece(SHAPES[12], 0, 101), // 3x3
+    makePiece(SHAPES[17], 1, 102), // 5-cell L
+    null,
+  ];
+  const scan = scanBoardDeadlock(tightBoard, bigPieces);
+  assert.equal(scan.isDeadlock, true);
+  assert.ok(scan.reasonText.includes('均无合法位置'));
+
+  const lostState = {
+    ...createInitialState(2),
+    board: tightBoard,
+    tray: bigPieces,
+    status: 'lost',
+    deadlockReport: scan,
+  };
+
+  for (const p of lostState.tray.filter(Boolean)) {
     assert.equal(hasAnyPlacement(lostState.board, p), false, 'deadlock piece must genuinely have zero legal placements');
   }
-  assert.ok(lostState.deadlockReport?.reasonText.includes('均无合法位置'));
 
-  // Verify rescue mutation clears center 4x4 and deals 3 guaranteed-placeable pieces
   const rescued = applyRescue(lostState);
   assert.equal(rescued.state.status, 'playing');
   assert.equal(rescued.state.reviveCount, lostState.reviveCount + 1);

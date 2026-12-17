@@ -22,6 +22,8 @@
       const windowHeight = Number(parameters.get('height')) || window.innerHeight || 844;
       const pixelRatio = Number(parameters.get('dpr')) || 1;
       const safeTop = Number(parameters.get('safeTop')) || 24;
+      const blockAutoplayUntilGesture = parameters.get('autoplay') === 'blocked';
+      const persistKey = parameters.get('storageScope') || '';
       canvas.style.width = `${windowWidth}px`;
       canvas.style.height = `${windowHeight}px`;
       document.body.appendChild(canvas);
@@ -30,9 +32,16 @@
       window.__miniDrawnText = [];
       window.__audioPlayers = [];
       window.__wxStorage = Object.create(null);
+      if (persistKey) {
+        try {
+          const saved = window.localStorage.getItem(`wx_harness_${persistKey}`);
+          if (saved) Object.assign(window.__wxStorage, JSON.parse(saved));
+        } catch {}
+      }
       window.__wxTestHooks = {};
       window.__wxEvents = { hide: [], show: [], resize: [] };
       window.__fontReady = Promise.resolve();
+      window.__userGestureReceived = false;
 
       const nativeGetContext = canvas.getContext.bind(canvas);
       canvas.getContext = (...args) => {
@@ -89,17 +98,79 @@
           return 'CokeRoundX';
         },
         createInnerAudioContext: () => {
-          const player = { src: '', loop: false, volume: 1, plays: 0, pauses: 0, stops: 0 };
-          player.play = () => { player.plays += 1; };
-          player.pause = () => { player.pauses += 1; };
-          player.stop = () => { player.stops += 1; };
-          player.destroy = () => {};
+          const el = new Audio();
+          el.preload = 'auto';
+          const listeners = { play: [], pause: [], stop: [], error: [] };
+          const player = {
+            _src: '',
+            loop: false,
+            volume: 1,
+            plays: 0,
+            pauses: 0,
+            stops: 0,
+            blockedAttempts: 0,
+            playing: false,
+            __autoplayBlocked: false,
+            get src() { return this._src; },
+            set src(v) {
+              this._src = v;
+              if (location.protocol.startsWith('http')) el.src = v;
+            },
+            onPlay: (cb) => listeners.play.push(cb),
+            onPause: (cb) => listeners.pause.push(cb),
+            onStop: (cb) => listeners.stop.push(cb),
+            onError: (cb) => listeners.error.push(cb),
+          };
+          player.play = () => {
+            el.loop = Boolean(player.loop);
+            el.volume = Math.max(0, Math.min(1, Number(player.volume) || 0));
+            if (blockAutoplayUntilGesture && !window.__userGestureReceived) {
+              player.blockedAttempts += 1;
+              player.playing = false;
+              player.__autoplayBlocked = true;
+              return Promise.reject(new DOMException('Autoplay blocked before gesture', 'NotAllowedError'));
+            }
+            player.__autoplayBlocked = false;
+            player.plays += 1;
+            player.playing = true;
+            for (const cb of listeners.play) cb();
+            const res = el.play();
+            if (res && typeof res.catch === 'function') {
+              return res.catch(() => {
+                // Headless Chromium may resolve/reject depending on media flags; keep telemetry honest.
+              });
+            }
+            return Promise.resolve();
+          };
+          player.pause = () => {
+            player.pauses += 1;
+            player.playing = false;
+            try { el.pause(); } catch {}
+            for (const cb of listeners.pause) cb();
+          };
+          player.stop = () => {
+            player.stops += 1;
+            player.playing = false;
+            try {
+              el.pause();
+              el.currentTime = 0;
+            } catch {}
+            for (const cb of listeners.stop) cb();
+          };
+          player.destroy = () => {
+            player.playing = false;
+            try { el.pause(); el.src = ''; } catch {}
+          };
           window.__audioPlayers.push(player);
           return player;
         },
-        createWebAudioContext: () => (typeof AudioContext !== 'undefined' ? new AudioContext() : null),
         getStorageSync: (key) => (key in window.__wxStorage ? window.__wxStorage[key] : ''),
-        setStorageSync: (key, value) => { window.__wxStorage[key] = value; },
+        setStorageSync: (key, value) => {
+          window.__wxStorage[key] = value;
+          if (persistKey) {
+            try { window.localStorage.setItem(`wx_harness_${persistKey}`, JSON.stringify(window.__wxStorage)); } catch {}
+          }
+        },
         onHide: (cb) => { window.__wxEvents.hide.push(cb); },
         onShow: (cb) => { window.__wxEvents.show.push(cb); },
         onWindowResize: (cb) => { window.__wxEvents.resize.push(cb); },
@@ -122,13 +193,20 @@
       }
 
       canvas.addEventListener('pointerdown', (event) => {
+        window.__userGestureReceived = true;
         try { canvas.setPointerCapture(event.pointerId); } catch {}
         window.__wxEvents.start?.(asTouch(event));
       });
       canvas.addEventListener('pointermove', (event) => {
-        if (event.buttons) window.__wxEvents.move?.(asTouch(event));
+        if (event.buttons) {
+          window.__userGestureReceived = true;
+          window.__wxEvents.move?.(asTouch(event));
+        }
       });
-      canvas.addEventListener('pointerup', (event) => window.__wxEvents.end?.(asTouch(event)));
+      canvas.addEventListener('pointerup', (event) => {
+        window.__userGestureReceived = true;
+        window.__wxEvents.end?.(asTouch(event));
+      });
       window.addEventListener('pointercancel', () => window.__wxEvents.cancel?.());
     </script>
     <script src="/wechat-minigame/game.js"></script>

@@ -16,41 +16,55 @@ export const PALETTE = Object.freeze([
 
 // Exact 29 valid shapes from accepted GameCity #01, with Chinese labels for truthful failure display
 export const SHAPES = Object.freeze([
-  { id: 0, label: '单格', cells: [[0, 0]], weight: 4 },
-  { id: 1, label: '横二格', cells: [[0, 0], [0, 1]], weight: 8 },
-  { id: 2, label: '竖二格', cells: [[0, 0], [1, 0]], weight: 8 },
+  { id: 0, label: '单格', cells: [[0, 0]], weight: 5 },
+  { id: 1, label: '横二格', cells: [[0, 0], [0, 1]], weight: 9 },
+  { id: 2, label: '竖二格', cells: [[0, 0], [1, 0]], weight: 9 },
   { id: 3, label: '横三格', cells: [[0, 0], [0, 1], [0, 2]], weight: 10 },
   { id: 4, label: '竖三格', cells: [[0, 0], [1, 0], [2, 0]], weight: 10 },
-  { id: 5, label: '横四格', cells: [[0, 0], [0, 1], [0, 2], [0, 3]], weight: 8 },
-  { id: 6, label: '竖四格', cells: [[0, 0], [1, 0], [2, 0], [3, 0]], weight: 8 },
-  { id: 7, label: '横五格', cells: [[0, 0], [0, 1], [0, 2], [0, 3], [0, 4]], weight: 5 },
-  { id: 8, label: '竖五格', cells: [[0, 0], [1, 0], [2, 0], [3, 0], [4, 0]], weight: 5 },
+  { id: 5, label: '横四格', cells: [[0, 0], [0, 1], [0, 2], [0, 3]], weight: 7 },
+  { id: 6, label: '竖四格', cells: [[0, 0], [1, 0], [2, 0], [3, 0]], weight: 7 },
+  { id: 7, label: '横五格', cells: [[0, 0], [0, 1], [0, 2], [0, 3], [0, 4]], weight: 4 },
+  { id: 8, label: '竖五格', cells: [[0, 0], [1, 0], [2, 0], [3, 0], [4, 0]], weight: 4 },
   { id: 9, label: '二乘二方块', cells: [[0, 0], [0, 1], [1, 0], [1, 1]], weight: 12 },
-  { id: 10, label: '二乘三矩形', cells: [[0, 0], [0, 1], [0, 2], [1, 0], [1, 1], [1, 2]], weight: 6 },
-  { id: 11, label: '三乘二矩形', cells: [[0, 0], [0, 1], [1, 0], [1, 1], [2, 0], [2, 1]], weight: 6 },
-  { id: 12, label: '三乘三大块', cells: [[0, 0], [0, 1], [0, 2], [1, 0], [1, 1], [1, 2], [2, 0], [2, 1], [2, 2]], weight: 6 },
-  { id: 13, label: '三格折角', cells: [[0, 0], [1, 0], [1, 1]], weight: 8 },
-  { id: 14, label: '三格折角', cells: [[0, 1], [1, 0], [1, 1]], weight: 8 },
-  { id: 15, label: '三格折角', cells: [[0, 0], [0, 1], [1, 0]], weight: 8 },
-  { id: 16, label: '三格折角', cells: [[0, 0], [0, 1], [1, 1]], weight: 8 },
-  { id: 17, label: '五格大折角', cells: [[0, 0], [1, 0], [2, 0], [2, 1], [2, 2]], weight: 5 },
-  { id: 18, label: '五格大折角', cells: [[0, 2], [1, 2], [2, 0], [2, 1], [2, 2]], weight: 5 },
-  { id: 19, label: '五格大折角', cells: [[0, 0], [0, 1], [0, 2], [1, 0], [2, 0]], weight: 5 },
-  { id: 20, label: '五格大折角', cells: [[0, 0], [0, 1], [0, 2], [1, 2], [2, 2]], weight: 5 },
-  { id: 21, label: '四格折角', cells: [[0, 0], [1, 0], [2, 0], [2, 1]], weight: 7 },
-  { id: 22, label: '四格折角', cells: [[0, 1], [1, 1], [2, 1], [2, 0]], weight: 7 },
-  { id: 23, label: '四格折角', cells: [[0, 0], [0, 1], [0, 2], [1, 0]], weight: 7 },
-  { id: 24, label: '四格折角', cells: [[0, 0], [0, 1], [0, 2], [1, 2]], weight: 7 },
-  { id: 25, label: '丁字方块', cells: [[0, 0], [0, 1], [0, 2], [1, 1]], weight: 7 },
-  { id: 26, label: '倒丁字方块', cells: [[1, 0], [1, 1], [1, 2], [0, 1]], weight: 7 },
-  { id: 27, label: '曲折方块', cells: [[0, 1], [0, 2], [1, 0], [1, 1]], weight: 6 },
-  { id: 28, label: '曲折方块', cells: [[0, 0], [0, 1], [1, 1], [1, 2]], weight: 6 },
+  { id: 10, label: '二乘三矩形', cells: [[0, 0], [0, 1], [0, 2], [1, 0], [1, 1], [1, 2]], weight: 5 },
+  { id: 11, label: '三乘二矩形', cells: [[0, 0], [0, 1], [1, 0], [1, 1], [2, 0], [2, 1]], weight: 5 },
+  { id: 12, label: '三乘三大块', cells: [[0, 0], [0, 1], [0, 2], [1, 0], [1, 1], [1, 2], [2, 0], [2, 1], [2, 2]], weight: 4 },
+  { id: 13, label: '三格折角', cells: [[0, 0], [1, 0], [1, 1]], weight: 9 },
+  { id: 14, label: '三格折角', cells: [[0, 1], [1, 0], [1, 1]], weight: 9 },
+  { id: 15, label: '三格折角', cells: [[0, 0], [0, 1], [1, 0]], weight: 9 },
+  { id: 16, label: '三格折角', cells: [[0, 0], [0, 1], [1, 1]], weight: 9 },
+  { id: 17, label: '五格大折角', cells: [[0, 0], [1, 0], [2, 0], [2, 1], [2, 2]], weight: 3 },
+  { id: 18, label: '五格大折角', cells: [[0, 2], [1, 2], [2, 0], [2, 1], [2, 2]], weight: 3 },
+  { id: 19, label: '五格大折角', cells: [[0, 0], [0, 1], [0, 2], [1, 0], [2, 0]], weight: 3 },
+  { id: 20, label: '五格大折角', cells: [[0, 0], [0, 1], [0, 2], [1, 2], [2, 2]], weight: 3 },
+  { id: 21, label: '四格折角', cells: [[0, 0], [1, 0], [2, 0], [2, 1]], weight: 6 },
+  { id: 22, label: '四格折角', cells: [[0, 1], [1, 1], [2, 1], [2, 0]], weight: 6 },
+  { id: 23, label: '四格折角', cells: [[0, 0], [0, 1], [0, 2], [1, 0]], weight: 6 },
+  { id: 24, label: '四格折角', cells: [[0, 0], [0, 1], [0, 2], [1, 2]], weight: 6 },
+  { id: 25, label: '丁字方块', cells: [[0, 0], [0, 1], [0, 2], [1, 1]], weight: 6 },
+  { id: 26, label: '倒丁字方块', cells: [[1, 0], [1, 1], [1, 2], [0, 1]], weight: 6 },
+  { id: 27, label: '曲折方块', cells: [[0, 1], [0, 2], [1, 0], [1, 1]], weight: 5 },
+  { id: 28, label: '曲折方块', cells: [[0, 0], [0, 1], [1, 1], [1, 2]], weight: 5 },
 ]);
 
-export const LEVEL_TARGETS = Object.freeze([600, 1400, 2200, 3200, 4400, 5800]);
-export const LEVEL2_MIN_PROTECTED_MOVES = 9;
-export const LEVEL2_FULL_PROTECTED_MOVES = 12;
-export const LEVEL2_PROTECTED_ACTIVE_MS = 30000;
+// Progressive level ladder with distinct readable goals and gentle ramp
+export const LEVEL_CONFIGS = Object.freeze([
+  { level: 1, title: '新手连消', target: 600, largeWeightScale: 0.0, mediumWeightScale: 1.0, openingFill: 39 },
+  { level: 2, title: '畅快进阶', target: 1100, largeWeightScale: 0.45, mediumWeightScale: 1.0, openingFill: 25 },
+  { level: 3, title: '节奏布局', target: 1650, largeWeightScale: 0.75, mediumWeightScale: 1.1, openingFill: 22 },
+  { level: 4, title: '技巧挑战', target: 2300, largeWeightScale: 1.0, mediumWeightScale: 1.15, openingFill: 24 },
+  { level: 5, title: '空间大师', target: 3000, largeWeightScale: 1.2, mediumWeightScale: 1.2, openingFill: 26 },
+  { level: 6, title: '巅峰消除', target: 3800, largeWeightScale: 1.35, mediumWeightScale: 1.25, openingFill: 27 },
+]);
+
+export const LEVEL_TARGETS = Object.freeze(LEVEL_CONFIGS.map((cfg) => cfg.target));
+
+// Protection floor: at least first 18 valid placements OR 30 seconds of active play (whichever comes later).
+export const PROTECTED_MIN_MOVES = 18;
+export const PROTECTED_ACTIVE_MS = 30000;
+export const LEVEL2_MIN_PROTECTED_MOVES = PROTECTED_MIN_MOVES;
+export const LEVEL2_FULL_PROTECTED_MOVES = PROTECTED_MIN_MOVES;
+export const LEVEL2_PROTECTED_ACTIVE_MS = PROTECTED_ACTIVE_MS;
 
 function nextSeed(seed) {
   return (Math.imul(seed >>> 0, 1664525) + 1013904223) >>> 0;
@@ -72,10 +86,24 @@ function shuffleArray(list, rng) {
   return arr;
 }
 
+export function getLevelConfig(level) {
+  const safeLevel = Math.max(1, Math.floor(Number(level) || 1));
+  if (safeLevel <= LEVEL_CONFIGS.length) {
+    return LEVEL_CONFIGS[safeLevel - 1];
+  }
+  const extra = safeLevel - LEVEL_CONFIGS.length;
+  return {
+    level: safeLevel,
+    title: '无尽挑战',
+    target: LEVEL_CONFIGS[LEVEL_CONFIGS.length - 1].target + extra * 850,
+    largeWeightScale: Math.min(1.65, 1.35 + extra * 0.1),
+    mediumWeightScale: 1.25,
+    openingFill: Math.min(28, 26 + Math.floor(extra / 2)),
+  };
+}
+
 export function targetForLevel(level) {
-  const idx = Math.max(0, level - 1);
-  if (idx < LEVEL_TARGETS.length) return LEVEL_TARGETS[idx];
-  return LEVEL_TARGETS[LEVEL_TARGETS.length - 1] + (idx - LEVEL_TARGETS.length + 1) * 1600;
+  return getLevelConfig(level).target;
 }
 
 export function cloneBoard(src) {
@@ -96,36 +124,37 @@ export function seedLevel1Board() {
   ];
 }
 
-// Level 2 opening: ~44% occupancy with a clean Row 3 & Col 4 immediate clear opportunity
+// Level 2 opening: ~39% occupancy with an inviting Row 3 & Col 4 immediate cross-clear at (3,4)
 export function seedLevel2Board() {
   return [
-    [-1, 2, -1, 4, 5, -1, 1, -1],
-    [3, -1, 5, -1, 2, 6, -1, 4],
-    [-1, 1, -1, 6, 3, -1, 2, -1],
+    [-1, 2, -1, -1, 5, -1, 1, -1],
+    [3, -1, -1, -1, 2, 6, -1, -1],
+    [-1, 1, -1, 6, 3, -1, -1, -1],
     [5, 4, 2, 1, -1, 3, 6, 0],
     [-1, -1, 3, -1, 4, -1, -1, 2],
-    [6, 2, -1, -1, 1, -1, 5, -1],
-    [-1, -1, 4, 5, 0, 2, -1, 3],
-    [1, -1, -1, 2, 6, -1, 4, -1],
+    [-1, 2, -1, -1, 1, -1, 5, -1],
+    [-1, -1, 4, -1, 0, 2, -1, -1],
+    [1, -1, -1, 2, 6, -1, -1, -1],
   ];
 }
 
-// Level 3+ deterministic varied opening (~38% occupancy)
+// Level 3+ deterministic varied opening (~34-42% occupancy) with clean open lanes
 export function seedHigherLevelBoard(level, rng) {
+  const cfg = getLevelConfig(level);
   const board = Array.from({ length: GRID_SIZE }, () => Array(GRID_SIZE).fill(-1));
-  const targetFilled = Math.min(30, 20 + level * 2);
+  const targetFilled = cfg.openingFill;
   let filled = 0;
   let guard = 0;
-  while (filled < targetFilled && guard < 300) {
+  while (filled < targetFilled && guard < 360) {
     guard += 1;
     const r = Math.floor(randFloat(rng) * GRID_SIZE);
     const c = Math.floor(randFloat(rng) * GRID_SIZE);
     if (board[r][c] !== -1) continue;
-    // Keep rows and cols from starting pre-filled
+    // Keep rows and cols from starting overly crowded
     const rowCount = board[r].filter((v) => v !== -1).length;
     let colCount = 0;
     for (let rr = 0; rr < GRID_SIZE; rr += 1) if (board[rr][c] !== -1) colCount += 1;
-    if (rowCount >= 6 || colCount >= 6) continue;
+    if (rowCount >= 5 || colCount >= 5) continue;
     board[r][c] = Math.floor(randFloat(rng) * PALETTE.length);
     filled += 1;
   }
@@ -260,21 +289,16 @@ function evaluateMaxLineFill(testBoard) {
   return best;
 }
 
-function findBestFriendlyPlacement(simBoard, piece, preferClear, preserveDensity) {
+function findBestFriendlyPlacement(simBoard, piece, preferClear) {
   let best = null;
   for (let r = 0; r <= GRID_SIZE - piece.rows; r += 1) {
     for (let c = 0; c <= GRID_SIZE - piece.cols; c += 1) {
       if (!canPlaceOnBoard(simBoard, piece, r, c)) continue;
       const sim = simulatePlacement(simBoard, piece, r, c);
       const maxFill = evaluateMaxLineFill(sim.board);
-      let rank = 0;
-      if (preferClear) {
-        rank = sim.clears === 1 ? 1000 : sim.clears >= 2 ? 940 : maxFill * 14;
-      } else if (preserveDensity) {
-        rank = (sim.clears === 0 ? 500 : 140) + piece.cells.length * 18 + maxFill * 8;
-      } else {
-        rank = (sim.clears > 0 ? 340 : 170) + maxFill * 14 + piece.cells.length * 8;
-      }
+      const rank = preferClear
+        ? (sim.clears >= 2 ? 1100 : sim.clears === 1 ? 1000 : maxFill * 16 + piece.cells.length * 4)
+        : ((sim.clears > 0 ? 480 : 180) + maxFill * 14 + piece.cells.length * 6);
       if (!best || rank > best.rank) {
         best = { r, c, clears: sim.clears, board: sim.board, rank };
       }
@@ -284,42 +308,58 @@ function findBestFriendlyPlacement(simBoard, piece, preferClear, preserveDensity
 }
 
 /**
- * Determines whether the current level is still inside its fair onboarding / protection window.
- * - Level 1: ALWAYS protected (no engineered ad deadlock in Level 1).
- * - Level 2: Protected for at least the first 9 valid placements (Waves 1-3), and up to
- *   12 valid placements unless >= 30s of active play has already elapsed after move 9.
- * - Level 3+: Protected for the first 6 valid placements of the level.
+ * Determines whether the current level is still inside its fair protection window:
+ * - Level 1: ALWAYS protected (generous tutorial, zero engineered deadlocks).
+ * - Level 2+: Protected for at least the first 18 valid placements OR 30 seconds
+ *   of active play (whichever comes later).
  */
 export function isChokepointProtected(state) {
   if (state.level <= 1) return true;
-  if (state.level === 2) {
-    if (state.levelValidMoves < LEVEL2_MIN_PROTECTED_MOVES) return true;
-    if (state.levelValidMoves < LEVEL2_FULL_PROTECTED_MOVES && state.activePlayMs < LEVEL2_PROTECTED_ACTIVE_MS) {
-      return true;
-    }
-    return false;
-  }
-  return state.levelValidMoves < 6;
+  return state.levelValidMoves < PROTECTED_MIN_MOVES || state.activePlayMs < PROTECTED_ACTIVE_MS;
 }
 
-function dealFriendlyWave(board, colors, nextPieceId, rng, options = {}) {
-  const { allowDensityBuild = false } = options;
-  const helperPool = [3, 4, 1, 2, 0, 9, 13, 14, 15, 16, 5, 6, 21, 22, 23, 24, 25, 26];
-  const mediumPool = [9, 13, 14, 15, 16, 3, 4, 21, 22, 23, 24, 25, 26, 1, 2, 5, 6, 0];
+function countPlacements(board, piece, cap = 6) {
+  if (!piece) return 0;
+  let count = 0;
+  for (let r = 0; r <= GRID_SIZE - piece.rows; r += 1) {
+    for (let c = 0; c <= GRID_SIZE - piece.cols; c += 1) {
+      if (canPlaceOnBoard(board, piece, r, c)) {
+        count += 1;
+        if (count >= cap) return count;
+      }
+    }
+  }
+  return count;
+}
+
+function dealFriendlyWave(board, colors, nextPieceId, rng, level) {
+  const occ = getBoardOccupancy(board);
+  const compactPool = [1, 2, 3, 4, 9, 13, 14, 15, 16, 0];
+  const helperPool = occ >= 0.48
+    ? [0, 1, 2, 3, 4, 13, 14, 15, 16, 9]
+    : [3, 4, 1, 2, 0, 9, 13, 14, 15, 16, 5, 6];
+  const slotPool = occ >= 0.45
+    ? compactPool
+    : level <= 1
+      ? [3, 4, 1, 2, 9, 13, 14, 15, 16, 0]
+      : [9, 13, 14, 15, 16, 3, 4, 1, 2, 21, 22, 23, 24, 0];
+  const minRoom = occ >= 0.50 ? 4 : 3;
   const usedShapeIdx = new Set();
   const chosen = [];
   let simBoard = cloneBoard(board);
   let idCursor = nextPieceId;
 
-  // Slot 0: prioritize a helpful clearing or near-clearing piece
-  const wantClearSlot0 = !(allowDensityBuild && getBoardOccupancy(simBoard) <= 0.42);
+  // Slot 0: prioritize a helpful clearing or roomy piece
   let slot0Pick = null;
   for (const sIdx of helperPool) {
     const cand = makePiece(SHAPES[sIdx], colors[0], idCursor);
-    if (!hasAnyPlacement(board, cand) || !hasAnyPlacement(simBoard, cand)) continue;
-    const evalRes = findBestFriendlyPlacement(simBoard, cand, wantClearSlot0, !wantClearSlot0);
-    if (evalRes && (!slot0Pick || evalRes.rank > slot0Pick.evalRes.rank)) {
-      slot0Pick = { sIdx, piece: cand, evalRes };
+    const room = countPlacements(board, cand, 5);
+    if (room === 0 || !hasAnyPlacement(simBoard, cand)) continue;
+    const evalRes = findBestFriendlyPlacement(simBoard, cand, true);
+    if (!evalRes) continue;
+    const score = evalRes.rank + Math.min(room, 5) * 45;
+    if (!slot0Pick || score > slot0Pick.score) {
+      slot0Pick = { sIdx, piece: cand, evalRes, score };
     }
   }
   if (slot0Pick) {
@@ -331,23 +371,24 @@ function dealFriendlyWave(board, colors, nextPieceId, rng, options = {}) {
   }
   idCursor += 1;
 
-  // Slots 1 & 2: guaranteed placeable on both current board and sequential simBoard
+  // Slots 1 & 2: roomy, agile pieces that stay placeable even under casual/suboptimal play
   for (let slot = 1; slot < 3; slot += 1) {
-    const preserveDensity = allowDensityBuild && getBoardOccupancy(simBoard) < 0.50;
-    const ordered = shuffleArray(mediumPool, rng)
+    const ordered = shuffleArray(slotPool, rng)
       .filter((idx) => !usedShapeIdx.has(idx))
       .concat([1, 2, 0]);
     let bestPick = null;
     for (const sIdx of ordered) {
       const cand = makePiece(SHAPES[sIdx], colors[slot], idCursor);
-      if (!hasAnyPlacement(board, cand) || !hasAnyPlacement(simBoard, cand)) continue;
-      const evalRes = findBestFriendlyPlacement(simBoard, cand, false, preserveDensity);
+      const room = countPlacements(board, cand, 6);
+      if (room === 0 || !hasAnyPlacement(simBoard, cand)) continue;
+      if (occ >= 0.45 && cand.cells.length > 3 && room < minRoom) continue;
+      const evalRes = findBestFriendlyPlacement(simBoard, cand, slot === 1);
       if (!evalRes) continue;
-      if (!bestPick || evalRes.rank > bestPick.evalRes.rank) {
-        bestPick = { sIdx, piece: cand, evalRes };
+      const score = evalRes.rank + Math.min(room, 6) * 65 - (occ >= 0.50 ? cand.cells.length * 40 : 0);
+      if (!bestPick || score > bestPick.score) {
+        bestPick = { sIdx, piece: cand, evalRes, score, room };
       }
-      if (preserveDensity && evalRes.clears === 0 && cand.cells.length >= 4) break;
-      if (!preserveDensity && cand.cells.length >= 2 && cand.cells.length <= 4) break;
+      if (room >= minRoom && (evalRes.clears > 0 || (cand.cells.length >= 1 && cand.cells.length <= 3))) break;
     }
     if (bestPick) {
       usedShapeIdx.add(bestPick.sIdx);
@@ -363,72 +404,40 @@ function dealFriendlyWave(board, colors, nextPieceId, rng, options = {}) {
   return { tray: chosen, nextPieceId: idCursor };
 }
 
-function dealBoardStatePressureWave(board, colors, nextPieceId, rng, levelProgress) {
-  // Real geometric board-state pressure: only produces tight/unplaceable trays when
-  // the live board genuinely lacks room for larger shapes. Never fakes a deadlock.
-  const occ = getBoardOccupancy(board);
-  let idCursor = nextPieceId;
-
-  if (occ >= 0.36 && levelProgress >= 0.25) {
-    const largeIndices = [12, 17, 18, 19, 20, 7, 8, 10, 11];
-    const squeezeIndices = [10, 11, 9, 21, 22, 23, 24, 25, 26, 13, 14, 15, 16, 3, 4, 5, 6, 1, 2];
-    let bestSqueeze = null;
-    let bestUnfit = [];
-    let bestMetric = -1;
-
-    for (const sIdx of squeezeIndices) {
-      const cand = makePiece(SHAPES[sIdx], colors[0], idCursor);
-      for (let r = 0; r <= GRID_SIZE - cand.rows; r += 1) {
-        for (let c = 0; c <= GRID_SIZE - cand.cols; c += 1) {
-          if (!canPlaceOnBoard(board, cand, r, c)) continue;
-          const simRes = simulatePlacement(board, cand, r, c);
-          if (simRes.clears > 0) continue;
-          const deadLarge = [];
-          for (const kIdx of largeIndices) {
-            const kCand = makePiece(SHAPES[kIdx], colors[1], idCursor + 1);
-            if (!hasAnyPlacement(simRes.board, kCand)) deadLarge.push(kIdx);
-          }
-          const metric = deadLarge.length * 10 + cand.cells.length;
-          if (metric > bestMetric) {
-            bestMetric = metric;
-            bestSqueeze = { shapeIdx: sIdx, r, c };
-            bestUnfit = deadLarge;
-          }
-        }
-      }
-      if (bestUnfit.length >= 3) break;
-    }
-
-    if (bestSqueeze && bestUnfit.length >= 2) {
-      const p0 = makePiece(SHAPES[bestSqueeze.shapeIdx], colors[0], idCursor);
-      p0.recommendedPos = { r: bestSqueeze.r, c: bestSqueeze.c };
-      const p1 = makePiece(SHAPES[bestUnfit[0]], colors[1], idCursor + 1);
-      const p2 = makePiece(SHAPES[bestUnfit[1]], colors[2], idCursor + 2);
-      const ddaTray = [p0, p1, p2];
-      ddaTray.forEach((p, idx) => { p.spawnT = -idx * 0.08; });
-      return { tray: ddaTray, nextPieceId: idCursor + 3 };
-    }
-  }
-
-  // Otherwise deal weighted natural shapes biased slightly larger as progress grows
+function dealFairLevelWave(board, colors, nextPieceId, rng, level) {
+  // Fair, natural level-tuned shape distribution after the protection window.
+  // Never engineers a squeeze trap or fakes a deadlock; deadlocks arise only when
+  // the live board genuinely runs out of legal placements.
+  const cfg = getLevelConfig(level);
   const weightedPool = [];
   for (const s of SHAPES) {
-    const boost = levelProgress >= 0.45 && s.cells.length >= 4 ? 2 : 1;
-    const count = Math.max(1, Math.round(s.weight * boost));
+    const size = s.cells.length;
+    let mult = 1;
+    if (size >= 5) mult = cfg.largeWeightScale;
+    else if (size === 4) mult = cfg.mediumWeightScale;
+    const count = Math.round(s.weight * mult);
     for (let k = 0; k < count; k += 1) weightedPool.push(s.id);
   }
+  const pool = weightedPool.length > 0 ? weightedPool : [0, 1, 2, 3, 4, 9];
   const next = [];
+  let idCursor = nextPieceId;
+
   for (let i = 0; i < 3; i += 1) {
     let picked = null;
-    for (let attempt = 0; attempt < 12; attempt += 1) {
-      const sIdx = weightedPool[Math.floor(randFloat(rng) * weightedPool.length)];
+    const attempts = i === 0 ? 10 : 4;
+    for (let attempt = 0; attempt < attempts; attempt += 1) {
+      const sIdx = pool[Math.floor(randFloat(rng) * pool.length)];
       const cand = makePiece(SHAPES[sIdx], colors[i], idCursor);
-      if (hasAnyPlacement(board, cand) || i === 2) {
+      if (hasAnyPlacement(board, cand)) {
         picked = cand;
         break;
       }
+      if (attempt === attempts - 1) picked = cand;
     }
-    if (!picked) picked = makePiece(SHAPES[0], colors[i], idCursor);
+    if (!picked) {
+      const fallbackIdx = pool[Math.floor(randFloat(rng) * pool.length)];
+      picked = makePiece(SHAPES[fallbackIdx], colors[i], idCursor);
+    }
     picked.spawnT = -i * 0.08;
     next.push(picked);
     idCursor += 1;
@@ -486,16 +495,14 @@ export function dealNextTray(state) {
     return { tray: w1, wavesDealt, nextPieceId: idCursor + 3, seed: rng.seed };
   }
 
-  // Protected window: Level 1 ALWAYS, Level 2 for first 9-12 moves / ~30s, Level 3+ for first 6 moves
+  // Protected window: Level 1 ALWAYS; Level 2+ for first 18 valid moves OR 30s active play (whichever comes later)
   if (isChokepointProtected(state)) {
-    const allowDensityBuild = state.level >= 2 && wavesDealt >= 3;
-    const dealt = dealFriendlyWave(state.board, colors, idCursor, rng, { allowDensityBuild });
+    const dealt = dealFriendlyWave(state.board, colors, idCursor, rng, state.level);
     return { tray: dealt.tray, wavesDealt, nextPieceId: dealt.nextPieceId, seed: rng.seed };
   }
 
-  // Post-protection: real board-state pressure
-  const levelProgress = state.levelScore / Math.max(1, state.levelTarget);
-  const dealt = dealBoardStatePressureWave(state.board, colors, idCursor, rng, levelProgress);
+  // Post-protection: fair level-tuned natural piece distribution
+  const dealt = dealFairLevelWave(state.board, colors, idCursor, rng, state.level);
   return { tray: dealt.tray, wavesDealt, nextPieceId: dealt.nextPieceId, seed: rng.seed };
 }
 
@@ -532,6 +539,7 @@ export function scanBoardDeadlock(board, tray) {
 
 export function createInitialState(level = 1, options = {}) {
   const safeLevel = Math.max(1, Math.floor(Number(level) || 1));
+  const cfg = getLevelConfig(safeLevel);
   const seed = (options.seed ?? (0x5a17c3 + safeLevel * 7919)) >>> 0;
   const rng = { seed };
   const board = safeLevel === 1
@@ -542,6 +550,7 @@ export function createInitialState(level = 1, options = {}) {
 
   const base = {
     level: safeLevel,
+    levelTitle: cfg.title,
     board,
     tray: [null, null, null],
     wavesDealt: 0,
@@ -549,7 +558,7 @@ export function createInitialState(level = 1, options = {}) {
     seed: rng.seed,
     score: options.carryScore ?? 0,
     levelScore: 0,
-    levelTarget: targetForLevel(safeLevel),
+    levelTarget: cfg.target,
     bestScore: options.bestScore ?? 0,
     highestLevel: Math.max(options.highestLevel ?? 1, safeLevel),
     combo: 0,
@@ -798,34 +807,29 @@ export function findInteractiveHint(state, options = {}) {
   for (let i = 0; i < state.tray.length; i += 1) {
     const piece = state.tray[i];
     if (!piece || !hasAnyPlacement(state.board, piece)) continue;
-    let best = null;
-    if (
-      preferRecommended
-      && piece.recommendedPos
-      && canPlaceOnBoard(state.board, piece, piece.recommendedPos.r, piece.recommendedPos.c)
-    ) {
-      best = { r: piece.recommendedPos.r, c: piece.recommendedPos.c, clears: 0 };
-    } else {
-      for (let r = 0; r <= GRID_SIZE - piece.rows; r += 1) {
-        for (let c = 0; c <= GRID_SIZE - piece.cols; c += 1) {
-          if (!canPlaceOnBoard(state.board, piece, r, c)) continue;
-          const prev = getPreviewClears(state.board, piece, r, c);
-          const clears = prev.rows.length + prev.cols.length;
-          if (!best || clears > best.clears) {
-            best = { r, c, clears };
-          }
+    if (preferRecommended && piece.recommendedPos) {
+      const { r, c } = piece.recommendedPos;
+      if (canPlaceOnBoard(state.board, piece, r, c)) {
+        const sim = simulatePlacement(state.board, piece, r, c);
+        return { trayIdx: i, r, c, clears: sim.clears, piece };
+      }
+    }
+  }
+
+  let best = null;
+  for (let i = 0; i < state.tray.length; i += 1) {
+    const piece = state.tray[i];
+    if (!piece) continue;
+    for (let r = 0; r <= GRID_SIZE - piece.rows; r += 1) {
+      for (let c = 0; c <= GRID_SIZE - piece.cols; c += 1) {
+        if (!canPlaceOnBoard(state.board, piece, r, c)) continue;
+        const sim = simulatePlacement(state.board, piece, r, c);
+        const rank = sim.clears * 1000 + piece.cells.length * 15 - (r + c);
+        if (!best || rank > best.rank) {
+          best = { trayIdx: i, r, c, clears: sim.clears, piece, rank };
         }
       }
     }
-    if (best) {
-      return {
-        trayIdx: i,
-        r: best.r,
-        c: best.c,
-        clears: best.clears,
-        piece,
-      };
-    }
   }
-  return null;
+  return best;
 }

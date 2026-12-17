@@ -14,6 +14,7 @@ import {
   restartLevel,
 } from '../../src/engine.js';
 import {
+  attemptAutoStartMusic,
   audioSettings,
   getAudioAudit,
   playBlast,
@@ -116,7 +117,9 @@ let toastUntil = 0;
 let dangerBanner = '';
 
 let particles = [];
+let confetti = [];
 let shockRings = [];
+let winStarsEarned = 3;
 let floatingTexts = [];
 let clearBeams = [];
 let placePops = [];
@@ -377,6 +380,42 @@ function spawnBurst(x, y, count = 20, colors = ['#fef08a', '#facc15', '#f59e0b',
   animEvents += 1;
 }
 
+function spawnWinConfetti(count = 46) {
+  const paletteColors = PALETTE.map((c) => c.base).concat(['#fef08a', '#ffffff']);
+  for (let i = 0; i < count; i += 1) {
+    const angle = -Math.PI / 2 + ((i / count) - 0.5) * 1.9;
+    const speed = 150 + ((i * 67) % 210);
+    confetti.push({
+      x: DESIGN_W / 2 + (((i * 29) % 140) - 70),
+      y: 250 + (((i * 19) % 40) - 20),
+      vx: Math.cos(angle) * speed,
+      vy: Math.sin(angle) * speed - 60,
+      w: 7 + (i % 4) * 2,
+      h: 4 + (i % 3) * 1.5,
+      color: paletteColors[i % paletteColors.length],
+      rot: i * 0.65,
+      vrot: (i % 2 === 0 ? 1 : -1) * (4.5 + (i % 5)),
+      swayPhase: i * 0.8,
+      life: 0,
+      maxLife: 1.9 + (i % 5) * 0.25,
+    });
+  }
+  animEvents += 2;
+}
+
+function drawStarShape(cx, cy, outerR, innerR, points = 5) {
+  ctx.beginPath();
+  for (let i = 0; i < points * 2; i += 1) {
+    const r = i % 2 === 0 ? outerR : innerR;
+    const angle = (i * Math.PI) / points - Math.PI / 2;
+    const x = cx + Math.cos(angle) * r;
+    const y = cy + Math.sin(angle) * r;
+    if (i === 0) ctx.moveTo(x, y);
+    else ctx.lineTo(x, y);
+  }
+  ctx.closePath();
+}
+
 function showToast(msg, durationMs = 2000) {
   toast = String(msg);
   toastUntil = Date.now() + durationMs;
@@ -390,6 +429,7 @@ function clearTimers() {
 
 function clearEffects() {
   particles = [];
+  confetti = [];
   shockRings = [];
   floatingTexts = [];
   clearBeams = [];
@@ -411,11 +451,12 @@ function needsAnimation(now) {
   if (displayScore < state.score) return true;
   if (state.status === 'lost' && gameOverWave < GRID_SIZE + 2) return true;
   if (state.tray.some((p) => p && p.spawnT < 1)) return true;
-  if (particles.length || shockRings.length || floatingTexts.length || clearBeams.length || placePops.length) return true;
+  if (particles.length || confetti.length || shockRings.length || floatingTexts.length || clearBeams.length || placePops.length) return true;
   if (shakeMag > 0.2) return true;
   if (toast && now < toastUntil) return true;
+  if (modal === 'won') return true;
   if (modal === 'sim_ad' && simAdState) return true;
-  if (modal && now - modalOpenedAt < 340) return true;
+  if (modal && now - modalOpenedAt < 380) return true;
   if (state.combo >= 2 && state.status === 'playing' && !modal) return true;
   if (state.status === 'playing' && !modal) return true; // tracks activePlayMs smoothly
   return false;
@@ -476,6 +517,15 @@ function update(dt, now) {
     }
     return p.life < p.maxLife;
   });
+  confetti = confetti.filter((c) => {
+    c.life += dt;
+    c.x += (c.vx + Math.sin(c.life * 6 + c.swayPhase) * 28) * dt;
+    c.y += c.vy * dt;
+    c.vy += 320 * dt;
+    c.vx *= Math.pow(0.985, dt * 60);
+    c.rot += c.vrot * dt;
+    return c.life < c.maxLife;
+  });
   floatingTexts = floatingTexts.filter((ft) => { ft.t += dt; return ft.t < ft.dur; });
 
   if (modal === 'sim_ad' && simAdState) {
@@ -527,6 +577,7 @@ function hitRect(pt, rect) {
 
 // ==================== Gameplay Actions ====================
 function handlePlacementEvents(events) {
+  const hasWon = events.some((e) => e.type === 'won');
   for (const ev of events) {
     if (ev.type === 'placed') {
       playPlace();
@@ -551,7 +602,7 @@ function handlePlacementEvents(events) {
       for (const r of ev.rows) clearBeams.push({ type: 'row', idx: r, color: ev.pieceColor, t: 0 });
       for (const c of ev.cols) clearBeams.push({ type: 'col', idx: c, color: ev.pieceColor, t: 0 });
       for (const cell of ev.cells) spawnTileShatter(cell.r, cell.c, cell.color);
-      playClear(ev.lines, ev.combo);
+      if (!hasWon) playClear(ev.lines, ev.combo);
       shakeMag = Math.max(shakeMag, ev.lines >= 2 ? 7 : 4);
       const centerPx = cellToPixel(ev.centerR, ev.centerC);
       spawnBurst(centerPx.x + 20, centerPx.y + 20, ev.lines >= 2 ? 26 : 16);
@@ -587,7 +638,9 @@ function handlePlacementEvents(events) {
       animEvents += 3;
     } else if (ev.type === 'won') {
       playWin();
-      spawnBurst(DESIGN_W / 2, 240, 28);
+      winStarsEarned = state.reviveCount === 0 && (state.maxCombo >= 2 || state.level === 1) ? 3 : 2;
+      spawnBurst(DESIGN_W / 2, 250, 32);
+      spawnWinConfetti(48);
       floatingTexts.push({
         kind: 'praise',
         x: DESIGN_W / 2,
@@ -603,7 +656,10 @@ function handlePlacementEvents(events) {
       });
       clearTimers();
       winTimer = setTimeout(() => {
-        if (state.status === 'won') openModal('won');
+        if (state.status === 'won') {
+          spawnWinConfetti(42);
+          openModal('won');
+        }
       }, 650);
     } else if (ev.type === 'lost') {
       playFail();
@@ -696,7 +752,6 @@ function executeRescueSuccess() {
     }
   }
   shakeMag = 9;
-  playBlast();
   playRevive();
   spawnBurst(DESIGN_W / 2, 360, 34);
   floatingTexts.push({
@@ -1433,43 +1488,157 @@ function renderModal(now) {
   }
 
   if (modal === 'won') {
-    const card = { x: 28, y: 230, w: 334, h: 334 };
+    const elapsed = Math.max(0, now - modalOpenedAt);
+    const card = { x: 24, y: 196, w: 342, h: 394 };
+    const cx = DESIGN_W / 2;
+    const cy = card.y + card.h / 2;
+
+    // Rotating golden celebration sunburst behind card
+    ctx.save();
+    ctx.translate(cx, card.y + 70);
+    ctx.rotate(elapsed * 0.00055);
+    const rayCount = 12;
+    for (let i = 0; i < rayCount; i += 1) {
+      const a0 = (Math.PI * 2 * i) / rayCount;
+      const a1 = a0 + Math.PI / rayCount * 0.55;
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.arc(0, 0, 210, a0, a1);
+      ctx.closePath();
+      ctx.fillStyle = i % 2 === 0 ? 'rgba(253, 224, 71, 0.14)' : 'rgba(147, 197, 253, 0.09)';
+      ctx.fill();
+    }
+    ctx.restore();
+
+    // Spring-bounce modal entrance (0.74 -> 1.05 -> 1.0 over 340ms)
+    let popScale = 1;
+    if (elapsed < 220) {
+      const p = elapsed / 220;
+      const easeOut = 1 - Math.pow(1 - p, 3);
+      popScale = 0.74 + easeOut * 0.31;
+    } else if (elapsed < 360) {
+      const p = (elapsed - 220) / 140;
+      popScale = 1.05 - p * 0.05;
+    }
+
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.scale(popScale, popScale);
+    ctx.translate(-cx, -cy);
+
     const grad = ctx.createLinearGradient(card.x, card.y, card.x, card.y + card.h);
     grad.addColorStop(0, '#3b4aa8');
-    grad.addColorStop(1, '#1e2560');
-    roundRectPath(card.x, card.y, card.w, card.h, 22);
+    grad.addColorStop(0.55, '#293482');
+    grad.addColorStop(1, '#181e54');
+    roundRectPath(card.x, card.y, card.w, card.h, 24);
     ctx.fillStyle = grad;
     ctx.fill();
-    ctx.lineWidth = 3.2;
+    ctx.lineWidth = 3.5;
     ctx.strokeStyle = '#fde047';
     ctx.stroke();
 
-    drawOutlinedText(ZH.levelClear(state.level), DESIGN_W / 2, card.y + 44, {
+    // Inner subtle highlight rim
+    roundRectPath(card.x + 5, card.y + 5, card.w - 10, card.h - 10, 19);
+    ctx.lineWidth = 1.5;
+    ctx.strokeStyle = 'rgba(254, 240, 138, 0.28)';
+    ctx.stroke();
+
+    // Animated 3-star reveal arc
+    const starPositions = [
+      { x: cx - 58, y: card.y + 46, r: 21, delay: 180 },
+      { x: cx, y: card.y + 34, r: 26, delay: 340 },
+      { x: cx + 58, y: card.y + 46, r: 21, delay: 500 },
+    ];
+    for (let i = 0; i < starPositions.length; i += 1) {
+      const sp = starPositions[i];
+      const earned = i < winStarsEarned;
+      // Base star socket
+      ctx.save();
+      drawStarShape(sp.x, sp.y, sp.r, sp.r * 0.48);
+      ctx.fillStyle = 'rgba(15, 23, 54, 0.55)';
+      ctx.fill();
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = 'rgba(148, 163, 184, 0.45)';
+      ctx.stroke();
+      ctx.restore();
+
+      if (earned && elapsed >= sp.delay) {
+        const dtStar = elapsed - sp.delay;
+        let sScale = 1;
+        if (dtStar < 180) {
+          const p = dtStar / 180;
+          sScale = 0.25 + (1 - Math.pow(1 - p, 3)) * 1.03;
+        } else if (dtStar < 300) {
+          const p = (dtStar - 180) / 120;
+          sScale = 1.28 - p * 0.28;
+        } else {
+          sScale = 1 + Math.sin((elapsed - sp.delay) * 0.005 + i) * 0.04;
+        }
+        ctx.save();
+        ctx.translate(sp.x, sp.y);
+        ctx.scale(sScale, sScale);
+        drawStarShape(0, 0, sp.r, sp.r * 0.48);
+        const sg = ctx.createLinearGradient(0, -sp.r, 0, sp.r);
+        sg.addColorStop(0, '#fef08a');
+        sg.addColorStop(0.55, '#facc15');
+        sg.addColorStop(1, '#f59e0b');
+        ctx.fillStyle = sg;
+        ctx.fill();
+        ctx.lineWidth = 2.4;
+        ctx.strokeStyle = INK;
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
+
+    drawOutlinedText(ZH.levelClear(state.level), cx, card.y + 92, {
       font: fontSpec('900', 28),
       fill: '#fef08a',
       stroke: INK,
       lineWidth: 5,
     });
 
-    drawOutlinedText(ZH.score(state.score), DESIGN_W / 2, card.y + 98, {
-      font: fontSpec('900', 22),
-      fill: '#ffffff',
-      stroke: INK,
-      lineWidth: 4,
-    });
-
-    ctx.fillStyle = '#e0e7ff';
-    ctx.font = fontSpec('800', 13.5);
+    // Goal achieved pill (kept strictly inside card)
+    const goalBadgeText = `${state.levelTitle || ZH.level(state.level)} · ${ZH.goalAchieved(state.levelTarget)}`;
+    roundRectPath(card.x + 28, card.y + 114, card.w - 56, 26, 13);
+    ctx.fillStyle = 'rgba(34, 197, 94, 0.24)';
+    ctx.fill();
+    ctx.lineWidth = 1.5;
+    ctx.strokeStyle = '#86efac';
+    ctx.stroke();
+    ctx.fillStyle = '#dcfce7';
+    ctx.font = fontSpec('800', 12.5);
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(ZH.statsSummary(state.levelScore, state.totalLines, state.maxCombo), DESIGN_W / 2, card.y + 138);
+    ctx.fillText(goalBadgeText, cx, card.y + 127);
+
+    // Animated score count-up reveal
+    const scoreProgress = Math.min(1, elapsed / 650);
+    const scoreEase = 1 - Math.pow(1 - scoreProgress, 3);
+    const shownScore = Math.round(state.score * scoreEase);
+    drawOutlinedText(ZH.score(shownScore), cx, card.y + 170, {
+      font: fontSpec('900', 25),
+      fill: '#ffffff',
+      stroke: INK,
+      lineWidth: 4.5,
+    });
+
+    const summaryText = ZH.statsSummary(state.levelScore, state.totalLines, state.maxCombo);
+    const summaryLines = wrapLines(summaryText, card.w - 44, fontSpec('800', 13)).slice(0, 2);
+    ctx.fillStyle = '#e0e7ff';
+    ctx.font = fontSpec('800', 13);
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    summaryLines.forEach((line, idx) => {
+      ctx.fillText(line, cx, card.y + 204 + idx * 18);
+    });
 
     ctx.fillStyle = '#fde68a';
     ctx.font = fontSpec('800', 13.5);
-    ctx.fillText(`🏆 ${ZH.bestScore(state.bestScore)}`, DESIGN_W / 2, card.y + 168);
+    ctx.fillText(`🏆 ${ZH.bestScore(state.bestScore)}`, cx, card.y + 236);
 
-    const nextBtn = { x: card.x + 26, y: card.y + 200, w: card.w - 52, h: 54 };
-    const replayBtn = { x: card.x + 26, y: card.y + 266, w: card.w - 52, h: 46 };
+    const nextBtn = { x: card.x + 26, y: card.y + 262, w: card.w - 52, h: 54 };
+    const replayBtn = { x: card.x + 26, y: card.y + 328, w: card.w - 52, h: 46 };
     buttonRects.nextLevel = nextBtn;
     buttonRects.replayLevel = replayBtn;
 
@@ -1490,6 +1659,20 @@ function renderModal(now) {
       textColor: INK,
       font: fontSpec('900', 15),
     });
+
+    ctx.restore();
+
+    // Celebratory confetti ribbons rendered over the celebration card
+    for (const c of confetti) {
+      const alpha = Math.max(0, 1 - Math.max(0, c.life - c.maxLife * 0.65) / (c.maxLife * 0.35));
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.translate(c.x, c.y);
+      ctx.rotate(c.rot);
+      ctx.fillStyle = c.color;
+      ctx.fillRect(-c.w / 2, -c.h / 2, c.w, c.h);
+      ctx.restore();
+    }
   }
 }
 
@@ -1629,6 +1812,7 @@ wx.onTouchStart?.((event) => {
 });
 
 wx.onTouchMove?.((event) => {
+  unlockAudio();
   if (!dragging) return;
   const touch = event?.changedTouches?.[0] ?? event?.touches?.[0];
   if (!touch) return;
@@ -1640,6 +1824,7 @@ wx.onTouchMove?.((event) => {
 });
 
 wx.onTouchEnd?.(() => {
+  unlockAudio();
   if (!dragging) return;
   const current = dragging;
   dragging = null;
@@ -1680,6 +1865,7 @@ wx.onShow?.(() => {
 
 wx.onWindowResize?.(resize);
 resize();
+attemptAutoStartMusic();
 scheduleLoop();
 
 // ==================== Test Hooks (read-only telemetry + coordinate helper) ====================
@@ -1704,6 +1890,9 @@ if (wx.__BLOCK_CRUSH_TEST_HOOKS__) {
     }
     return {
       level: state.level,
+      levelTitle: state.levelTitle,
+      winStarsEarned,
+      confettiActive: confetti.length,
       score: state.score,
       displayScore,
       levelScore: state.levelScore,
