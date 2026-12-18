@@ -11,7 +11,15 @@ import {
 
 function assertLayoutInvariants(layout, label) {
   assert.equal(layout.hudOverlapsCapsule, false, `${label}: HUD must never overlap WeChat capsule`);
+  assert.equal(layout.gameClubOverlapsCapsule, false, `${label}: Game Club button must never overlap WeChat capsule`);
+  assert.equal(layout.gameClubOverlapsHud, false, `${label}: Game Club button must never overlap HUD`);
   assert.equal(layout.restartOverlapsBanner, false, `${label}: restart button must never overlap Banner Ad`);
+
+  assert.ok(layout.gameClubRectClient.left >= 12, `${label}: Game Club left must stay inside safe margin`);
+  assert.ok(
+    layout.gameClubRectClient.right <= layout.menuRectClient.left - 16,
+    `${label}: Game Club right must stay well left of WeChat capsule`,
+  );
 
   for (const [name, rect] of Object.entries(layout.hudRectsClient)) {
     assert.equal(

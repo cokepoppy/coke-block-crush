@@ -49,6 +49,7 @@ import {
   createInterstitialAdPlayer,
   createRewardedAdPlayer,
 } from './ads.js';
+import { createGameClubController } from './game-club.js';
 import {
   DESIGN_H,
   DESIGN_W,
@@ -81,6 +82,10 @@ const bannerAd = createBannerAdPlayer(wx, BANNER_AD_UNIT_ID, {
       resize();
     }
   },
+});
+const gameClub = createGameClubController(wx, {
+  icon: 'white',
+  rect: LAYOUT.gameClubRectClient,
 });
 const interstitialOffers = [];
 
@@ -635,10 +640,15 @@ function resize() {
     windowHeight,
     safeBottomInset: LAYOUT.safeBottomInsetPx,
   });
+  gameClub.updatePosition(LAYOUT.gameClubRectClient);
 
   canvas.width = Math.round(windowWidth * pixelRatio);
   canvas.height = Math.round(windowHeight * pixelRatio);
   render(Date.now());
+}
+
+function syncGameClubVisibility() {
+  gameClub.syncVisibility({ modalOpen: Boolean(modal), appHidden });
 }
 
 function toLogicalPoint(touch) {
@@ -767,6 +777,7 @@ function openModal(kind) {
   modalOpenedAt = Date.now();
   if (kind === 'settings') setAudioPaused(true);
   if (kind === 'sim_ad') bannerAd.hide();
+  syncGameClubVisibility();
   scheduleLoop();
   render(Date.now());
 }
@@ -777,6 +788,7 @@ function closeModal() {
   modalOpenedAt = 0;
   if (prev === 'settings') setAudioPaused(false);
   if (!appHidden) bannerAd.show();
+  syncGameClubVisibility();
   scheduleLoop();
   render(Date.now());
 }
@@ -791,6 +803,7 @@ function doRestartCurrentLevel() {
   setAudioPaused(false);
   setAdAudioPaused(false);
   if (!appHidden) bannerAd.show();
+  syncGameClubVisibility();
   state = restartLevel(state);
   displayScore = state.score;
   playClick();
@@ -829,6 +842,7 @@ async function doAdvanceNextLevel() {
   setAudioPaused(false);
   setAdAudioPaused(false);
   if (!appHidden) bannerAd.show();
+  syncGameClubVisibility();
   state = advanceToNextLevel(state);
   displayScore = state.score;
   saveProgress({
@@ -847,6 +861,7 @@ function executeRescueSuccess() {
   state = res.state;
   modal = null;
   simAdState = null;
+  syncGameClubVisibility();
   dangerBanner = '';
   gameOverWave = 0;
   const rescuedEv = res.events.find((e) => e.type === 'rescued');
@@ -917,6 +932,7 @@ function finishSimulatedAd(completed) {
   } else {
     modal = 'lost';
     modalOpenedAt = Date.now();
+    syncGameClubVisibility();
     playWarn();
     showToast(ZH.rescueCancelToast, 2200);
     scheduleLoop();
@@ -1999,6 +2015,7 @@ wx.onTouchCancel?.(() => {
 wx.onHide?.(() => {
   appHidden = true;
   bannerAd.hide();
+  syncGameClubVisibility();
   if (frameHandle !== null) {
     if (typeof cancelAnimationFrame === 'function') cancelAnimationFrame(frameHandle);
     else if (typeof wx.cancelAnimationFrame === 'function') wx.cancelAnimationFrame(frameHandle);
@@ -2011,12 +2028,14 @@ wx.onShow?.(() => {
   appHidden = false;
   lastFrameTs = Date.now();
   if (modal !== 'sim_ad') bannerAd.show();
+  syncGameClubVisibility();
   scheduleLoop();
 });
 
 wx.onWindowResize?.(resize);
 resize();
 bannerAd.show();
+syncGameClubVisibility();
 attemptAutoStartMusic();
 scheduleLoop();
 
@@ -2053,6 +2072,11 @@ if (wx.__BLOCK_CRUSH_TEST_HOOKS__) {
       bannerConfigured: bannerAd.isConfigured(),
       bannerVisible: bannerAd.isVisible(),
       bannerHeightPx,
+      gameClub: {
+        supported: gameClub.isSupported(),
+        visible: gameClub.isVisible(),
+        rect: gameClub.getRect(),
+      },
       winStarsEarned,
       confettiActive: confetti.length,
       score: state.score,
@@ -2112,8 +2136,11 @@ if (wx.__BLOCK_CRUSH_TEST_HOOKS__) {
       hudRectsLogical: LAYOUT.hudRectsLogical,
       hudRectsClient: LAYOUT.hudRectsClient,
       menuRectClient: LAYOUT.menuRectClient,
+      gameClubRectClient: LAYOUT.gameClubRectClient,
       bannerRectClient: LAYOUT.bannerRectClient,
       hudOverlapsCapsule: LAYOUT.hudOverlapsCapsule,
+      gameClubOverlapsCapsule: LAYOUT.gameClubOverlapsCapsule,
+      gameClubOverlapsHud: LAYOUT.gameClubOverlapsHud,
       restartOverlapsBanner: LAYOUT.restartOverlapsBanner,
       scale,
       offsetX,

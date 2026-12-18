@@ -40,6 +40,7 @@
       }
       window.__wxTestHooks = {};
       window.__wxEvents = { hide: [], show: [], resize: [] };
+      window.__wxGameClubButtons = [];
       window.__fontReady = Promise.resolve();
       window.__userGestureReceived = false;
 
@@ -174,6 +175,21 @@
           return 'CokeRoundX';
         },
         createWebAudioContext: createWechatWebAudioContext,
+        createGameClubButton: (opts = {}) => {
+          const record = {
+            icon: opts.icon || 'white',
+            style: { ...(opts.style || {}) },
+            visible: true,
+            showCalls: 0,
+            hideCalls: 0,
+            destroyed: false,
+            show() { record.visible = true; record.showCalls += 1; },
+            hide() { record.visible = false; record.hideCalls += 1; },
+            destroy() { record.visible = false; record.destroyed = true; },
+          };
+          window.__wxGameClubButtons.push(record);
+          return record;
+        },
         getStorageSync: (key) => (key in window.__wxStorage ? window.__wxStorage[key] : ''),
         setStorageSync: (key, value) => {
           window.__wxStorage[key] = value;

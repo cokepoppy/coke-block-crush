@@ -122,7 +122,32 @@ export function computeWeChatLayout({
   const safeTopPx = Number.isFinite(safeArea?.top)
     ? safeArea.top
     : (Number.isFinite(statusBarHeight) ? statusBarHeight : 20);
-  const hudMinClientTopPx = Math.max(safeTopPx + CAPSULE_CLEARANCE_PX, resolvedMenu.bottom + CAPSULE_CLEARANCE_PX);
+
+  // Place WeChat built-in Game Club button in the top-left safe area, vertically aligned
+  // with the top-right WeChat capsule so it never collides with the capsule, Dynamic Island,
+  // HUD row, board, tray, or bottom buttons.
+  const gameClubSize = 32;
+  const preferredClubLeft = Math.round(offsetX + 16 * scale);
+  const maxClubLeft = Math.max(12, Math.floor(resolvedMenu.left - gameClubSize - 16));
+  const gameClubLeft = Math.max(12, Math.min(preferredClubLeft, maxClubLeft));
+  const gameClubTop = Math.max(
+    Math.round(safeTopPx),
+    Math.round(resolvedMenu.top + (resolvedMenu.height - gameClubSize) / 2),
+  );
+  const gameClubRectClient = {
+    left: gameClubLeft,
+    top: gameClubTop,
+    right: gameClubLeft + gameClubSize,
+    bottom: gameClubTop + gameClubSize,
+    width: gameClubSize,
+    height: gameClubSize,
+  };
+
+  const hudMinClientTopPx = Math.max(
+    safeTopPx + CAPSULE_CLEARANCE_PX,
+    resolvedMenu.bottom + CAPSULE_CLEARANCE_PX,
+    gameClubRectClient.bottom + CAPSULE_CLEARANCE_PX,
+  );
   const hudY = Math.max(44, Math.ceil((hudMinClientTopPx - offsetY) / Math.max(0.25, scale)));
 
   const safeBottomInsetPx = safeArea && Number.isFinite(safeArea.bottom)
@@ -233,6 +258,8 @@ export function computeWeChatLayout({
   };
 
   const hudOverlapsCapsule = Object.values(hudRectsClient).some((rect) => rectsOverlap(rect, resolvedMenu));
+  const gameClubOverlapsCapsule = rectsOverlap(gameClubRectClient, resolvedMenu);
+  const gameClubOverlapsHud = Object.values(hudRectsClient).some((rect) => rectsOverlap(rect, gameClubRectClient));
   const restartClientRect = toClientRect(restartBtn);
   const bannerRectClient = activeBannerPx > 0
     ? {
@@ -277,8 +304,11 @@ export function computeWeChatLayout({
     hudRectsLogical,
     hudRectsClient,
     menuRectClient: resolvedMenu,
+    gameClubRectClient,
     bannerRectClient,
     hudOverlapsCapsule,
+    gameClubOverlapsCapsule,
+    gameClubOverlapsHud,
     restartOverlapsBanner,
   };
 }

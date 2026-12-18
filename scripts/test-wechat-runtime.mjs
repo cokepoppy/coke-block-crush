@@ -295,6 +295,10 @@ async function runDeviceSuite(device, captureMedia) {
   assert.equal(initial.interstitialConfigured, false);
   assert.equal(initial.bannerConfigured, false);
   assert.equal(initial.hudOverlapsCapsule, false, `${device.name}: HUD must NOT overlap WeChat capsule`);
+  assert.equal(initial.gameClubOverlapsCapsule, false, `${device.name}: Game Club button must NOT overlap WeChat capsule`);
+  assert.equal(initial.gameClubOverlapsHud, false, `${device.name}: Game Club button must NOT overlap HUD`);
+  assert.equal(initial.gameClub.supported, true, `${device.name}: harness must expose Game Club support`);
+  assert.equal(initial.gameClub.visible, true, `${device.name}: Game Club button must be visible on main gameplay screen`);
   assert.equal(initial.restartOverlapsBanner, false, `${device.name}: restartBtn must NOT overlap Banner Ad`);
   for (const [hudKey, hudRect] of Object.entries(initial.hudRectsClient)) {
     assert.ok(
@@ -342,6 +346,7 @@ async function runDeviceSuite(device, captureMedia) {
   await page.waitForTimeout(800);
   snap = await getSnap(page);
   assert.equal(snap.modal, 'won');
+  assert.equal(snap.gameClub.visible, false, `${device.name}: Game Club button must hide when won modal is open`);
   if (captureMedia) {
     await page.screenshot({ path: path.join(evidenceDir, '03-l1-won.png') });
   }
@@ -351,6 +356,7 @@ async function runDeviceSuite(device, captureMedia) {
   await page.waitForTimeout(160);
   snap = await getSnap(page);
   assert.equal(snap.level, 2);
+  assert.equal(snap.gameClub.visible, true, `${device.name}: Game Club button must restore after closing won modal`);
   assert.equal(snap.goalType, 'collect');
   assert.equal(snap.collectProgress.totalTarget, 6);
   assert.equal(snap.evidenceStatus, 'observed_exact');
@@ -421,23 +427,27 @@ async function runDeviceSuite(device, captureMedia) {
   await page.waitForTimeout(100);
   snap = await getSnap(page);
   assert.equal(snap.modal, 'settings');
+  assert.equal(snap.gameClub.visible, false, `${device.name}: Game Club button must hide when settings modal is open`);
   assert.equal(snap.audio.paused, true);
   assert.equal(snap.audio.bgmActive, false);
   await visibleTap(page, snap, rectCenter(snap.buttonRects.modalClose));
   await page.waitForTimeout(180);
   snap = await getSnap(page);
   assert.equal(snap.modal, null);
+  assert.equal(snap.gameClub.visible, true, `${device.name}: Game Club button must restore after closing settings modal`);
   assert.equal(snap.audio.bgmActive, true);
 
   await page.evaluate(() => { for (const cb of window.__wxEvents.hide) cb(); });
   await page.waitForTimeout(80);
   snap = await getSnap(page);
   assert.equal(snap.audio.hidden, true);
+  assert.equal(snap.gameClub.visible, false, `${device.name}: Game Club button must hide on app hide`);
   assert.equal(snap.audio.bgmActive, false);
   await page.evaluate(() => { for (const cb of window.__wxEvents.show) cb(); });
   await page.waitForTimeout(180);
   snap = await getSnap(page);
   assert.equal(snap.audio.hidden, false);
+  assert.equal(snap.gameClub.visible, true, `${device.name}: Game Club button must restore on app show`);
   assert.equal(snap.audio.bgmActive, true);
 
   const webAudioCtxCount = await page.evaluate(() => window.__webAudioContexts.length);
@@ -592,6 +602,7 @@ async function runRealDeadlockAndSimulatedAdSuite() {
   await page.waitForTimeout(750);
   snap = await getSnap(page);
   assert.equal(snap.modal, 'lost');
+  assert.equal(snap.gameClub.visible, false, 'Game Club button must hide when deadlock rescue modal is open');
   await page.screenshot({ path: path.join(evidenceDir, '05-true-deadlock.png') });
 
   // Cancel / early-close simulated rewarded ad -> board/tray/score/reviveCount unchanged
@@ -629,6 +640,7 @@ async function runRealDeadlockAndSimulatedAdSuite() {
   snap = await getSnap(page);
   assert.equal(snap.status, 'playing');
   assert.equal(snap.modal, null);
+  assert.equal(snap.gameClub.visible, true, 'Game Club button must restore after successful ad rescue');
   assert.equal(snap.reviveCount, 1);
   assert.ok((snap.audio.byType.blast || 0) >= 1, 'rescue must play GameCity playBlast');
   assert.ok((snap.audio.byType.revive || 0) >= 1, 'rescue must play GameCity playRevive');
