@@ -52,3 +52,52 @@ export function createRewardedAdPlayer(wxApi, adUnitId) {
     },
   };
 }
+
+export function createInterstitialAdPlayer(wxApi, adUnitId, {
+  startLevel = 3,
+  cadence = 3,
+  minCooldownMs = 90000,
+} = {}) {
+  let ad = null;
+  let createError = null;
+  let pending = false;
+  let lastShownAt = -Infinity;
+
+  function getAd() {
+    if (ad || createError) return ad;
+    if (!adUnitId || typeof wxApi?.createInterstitialAd !== 'function') return null;
+    try {
+      ad = wxApi.createInterstitialAd({ adUnitId });
+      if (!ad) createError = new Error('Interstitial ad is unavailable.');
+    } catch (error) {
+      createError = error;
+    }
+    return ad;
+  }
+
+  return {
+    isConfigured() {
+      return Boolean(adUnitId && typeof wxApi?.createInterstitialAd === 'function');
+    },
+    shouldOfferAfterLevel(clearedLevel, now = Date.now()) {
+      if (clearedLevel < startLevel) return false;
+      if ((clearedLevel - startLevel) % Math.max(1, cadence) !== 0) return false;
+      return now - lastShownAt >= minCooldownMs;
+    },
+    async showBetweenLevels(clearedLevel, now = Date.now()) {
+      if (pending || !this.shouldOfferAfterLevel(clearedLevel, now)) return false;
+      const instance = getAd();
+      if (!instance) return false;
+      pending = true;
+      try {
+        await instance.show();
+        lastShownAt = now;
+        return true;
+      } catch {
+        return false;
+      } finally {
+        pending = false;
+      }
+    },
+  };
+}

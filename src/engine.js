@@ -14,57 +14,360 @@ export const PALETTE = Object.freeze([
   { name: 'purple', base: '#9D4DFF', top: '#CF9EFF', left: '#B675FF', right: '#762AD6', bottom: '#5819AD' },
 ]);
 
-// Exact 29 valid shapes from accepted GameCity #01, with Chinese labels for truthful failure display
+export const GEM_STYLES = Object.freeze({
+  diamond: { id: 'diamond', name: '蓝钻', fill: '#38bdf8', light: '#e0f2fe', dark: '#0284c7', tileBase: '#d4a373' },
+  pentagon: { id: 'pentagon', name: '橙晶', fill: '#fb923c', light: '#ffedd5', dark: '#c2410c', tileBase: '#d4a373' },
+  star: { id: 'star', name: '金星', fill: '#facc15', light: '#fef9c3', dark: '#ca8a04', tileBase: '#d4a373' },
+  ruby: { id: 'ruby', name: '红宝', fill: '#f43f5e', light: '#ffe4e6', dark: '#be123c', tileBase: '#d4a373' },
+  spike: { id: 'spike', name: '紫晶', fill: '#e879f9', light: '#fae8ff', dark: '#a21caf', tileBase: '#d4a373' },
+  emerald: { id: 'emerald', name: '绿钻', fill: '#4ade80', light: '#dcfce7', dark: '#15803d', tileBase: '#d4a373' },
+});
+
+// Exact 29 shapes with weights calibrated to observed FILGA 2024-01 Adventure trays:
+// ~1% 1-cell, ~7% 2-cell, ~24% 3-cell, ~40% 4-cell, ~18% 5-cell, ~4% 6-cell, ~6% 3x3 (9-cell).
+// Tiny 1x1/1x2 pieces NEVER dominate the tray.
 export const SHAPES = Object.freeze([
-  { id: 0, label: '单格', cells: [[0, 0]], weight: 5 },
-  { id: 1, label: '横二格', cells: [[0, 0], [0, 1]], weight: 9 },
-  { id: 2, label: '竖二格', cells: [[0, 0], [1, 0]], weight: 9 },
-  { id: 3, label: '横三格', cells: [[0, 0], [0, 1], [0, 2]], weight: 10 },
-  { id: 4, label: '竖三格', cells: [[0, 0], [1, 0], [2, 0]], weight: 10 },
-  { id: 5, label: '横四格', cells: [[0, 0], [0, 1], [0, 2], [0, 3]], weight: 7 },
-  { id: 6, label: '竖四格', cells: [[0, 0], [1, 0], [2, 0], [3, 0]], weight: 7 },
-  { id: 7, label: '横五格', cells: [[0, 0], [0, 1], [0, 2], [0, 3], [0, 4]], weight: 4 },
-  { id: 8, label: '竖五格', cells: [[0, 0], [1, 0], [2, 0], [3, 0], [4, 0]], weight: 4 },
-  { id: 9, label: '二乘二方块', cells: [[0, 0], [0, 1], [1, 0], [1, 1]], weight: 12 },
-  { id: 10, label: '二乘三矩形', cells: [[0, 0], [0, 1], [0, 2], [1, 0], [1, 1], [1, 2]], weight: 5 },
-  { id: 11, label: '三乘二矩形', cells: [[0, 0], [0, 1], [1, 0], [1, 1], [2, 0], [2, 1]], weight: 5 },
-  { id: 12, label: '三乘三大块', cells: [[0, 0], [0, 1], [0, 2], [1, 0], [1, 1], [1, 2], [2, 0], [2, 1], [2, 2]], weight: 4 },
-  { id: 13, label: '三格折角', cells: [[0, 0], [1, 0], [1, 1]], weight: 9 },
-  { id: 14, label: '三格折角', cells: [[0, 1], [1, 0], [1, 1]], weight: 9 },
-  { id: 15, label: '三格折角', cells: [[0, 0], [0, 1], [1, 0]], weight: 9 },
-  { id: 16, label: '三格折角', cells: [[0, 0], [0, 1], [1, 1]], weight: 9 },
-  { id: 17, label: '五格大折角', cells: [[0, 0], [1, 0], [2, 0], [2, 1], [2, 2]], weight: 3 },
-  { id: 18, label: '五格大折角', cells: [[0, 2], [1, 2], [2, 0], [2, 1], [2, 2]], weight: 3 },
-  { id: 19, label: '五格大折角', cells: [[0, 0], [0, 1], [0, 2], [1, 0], [2, 0]], weight: 3 },
-  { id: 20, label: '五格大折角', cells: [[0, 0], [0, 1], [0, 2], [1, 2], [2, 2]], weight: 3 },
-  { id: 21, label: '四格折角', cells: [[0, 0], [1, 0], [2, 0], [2, 1]], weight: 6 },
-  { id: 22, label: '四格折角', cells: [[0, 1], [1, 1], [2, 1], [2, 0]], weight: 6 },
-  { id: 23, label: '四格折角', cells: [[0, 0], [0, 1], [0, 2], [1, 0]], weight: 6 },
-  { id: 24, label: '四格折角', cells: [[0, 0], [0, 1], [0, 2], [1, 2]], weight: 6 },
-  { id: 25, label: '丁字方块', cells: [[0, 0], [0, 1], [0, 2], [1, 1]], weight: 6 },
-  { id: 26, label: '倒丁字方块', cells: [[1, 0], [1, 1], [1, 2], [0, 1]], weight: 6 },
+  { id: 0, label: '单格', cells: [[0, 0]], weight: 1 },
+  { id: 1, label: '横二格', cells: [[0, 0], [0, 1]], weight: 5 },
+  { id: 2, label: '竖二格', cells: [[0, 0], [1, 0]], weight: 5 },
+  { id: 3, label: '横三格', cells: [[0, 0], [0, 1], [0, 2]], weight: 8 },
+  { id: 4, label: '竖三格', cells: [[0, 0], [1, 0], [2, 0]], weight: 8 },
+  { id: 5, label: '横四格', cells: [[0, 0], [0, 1], [0, 2], [0, 3]], weight: 8 },
+  { id: 6, label: '竖四格', cells: [[0, 0], [1, 0], [2, 0], [3, 0]], weight: 8 },
+  { id: 7, label: '横五格', cells: [[0, 0], [0, 1], [0, 2], [0, 3], [0, 4]], weight: 6 },
+  { id: 8, label: '竖五格', cells: [[0, 0], [1, 0], [2, 0], [3, 0], [4, 0]], weight: 6 },
+  { id: 9, label: '二乘二方块', cells: [[0, 0], [0, 1], [1, 0], [1, 1]], weight: 11 },
+  { id: 10, label: '二乘三矩形', cells: [[0, 0], [0, 1], [0, 2], [1, 0], [1, 1], [1, 2]], weight: 3 },
+  { id: 11, label: '三乘二矩形', cells: [[0, 0], [0, 1], [1, 0], [1, 1], [2, 0], [2, 1]], weight: 3 },
+  { id: 12, label: '三乘三大块', cells: [[0, 0], [0, 1], [0, 2], [1, 0], [1, 1], [1, 2], [2, 0], [2, 1], [2, 2]], weight: 8 },
+  { id: 13, label: '三格折角', cells: [[0, 0], [1, 0], [1, 1]], weight: 7 },
+  { id: 14, label: '三格折角', cells: [[0, 1], [1, 0], [1, 1]], weight: 7 },
+  { id: 15, label: '三格折角', cells: [[0, 0], [0, 1], [1, 0]], weight: 7 },
+  { id: 16, label: '三格折角', cells: [[0, 0], [0, 1], [1, 1]], weight: 7 },
+  { id: 17, label: '五格大折角', cells: [[0, 0], [1, 0], [2, 0], [2, 1], [2, 2]], weight: 5 },
+  { id: 18, label: '五格大折角', cells: [[0, 2], [1, 2], [2, 0], [2, 1], [2, 2]], weight: 5 },
+  { id: 19, label: '五格大折角', cells: [[0, 0], [0, 1], [0, 2], [1, 0], [2, 0]], weight: 5 },
+  { id: 20, label: '五格大折角', cells: [[0, 0], [0, 1], [0, 2], [1, 2], [2, 2]], weight: 5 },
+  { id: 21, label: '四格折角', cells: [[0, 0], [1, 0], [2, 0], [2, 1]], weight: 7 },
+  { id: 22, label: '四格折角', cells: [[0, 1], [1, 1], [2, 1], [2, 0]], weight: 7 },
+  { id: 23, label: '四格折角', cells: [[0, 0], [0, 1], [0, 2], [1, 0]], weight: 7 },
+  { id: 24, label: '四格折角', cells: [[0, 0], [0, 1], [0, 2], [1, 2]], weight: 7 },
+  { id: 25, label: '丁字方块', cells: [[0, 0], [0, 1], [0, 2], [1, 1]], weight: 7 },
+  { id: 26, label: '倒丁字方块', cells: [[1, 0], [1, 1], [1, 2], [0, 1]], weight: 7 },
   { id: 27, label: '曲折方块', cells: [[0, 1], [0, 2], [1, 0], [1, 1]], weight: 5 },
   { id: 28, label: '曲折方块', cells: [[0, 0], [0, 1], [1, 1], [1, 2]], weight: 5 },
 ]);
 
-// Progressive level ladder with distinct readable goals and gentle ramp
-export const LEVEL_CONFIGS = Object.freeze([
-  { level: 1, title: '新手连消', target: 600, largeWeightScale: 0.0, mediumWeightScale: 1.0, openingFill: 39 },
-  { level: 2, title: '畅快进阶', target: 1100, largeWeightScale: 0.45, mediumWeightScale: 1.0, openingFill: 25 },
-  { level: 3, title: '节奏布局', target: 1650, largeWeightScale: 0.75, mediumWeightScale: 1.1, openingFill: 22 },
-  { level: 4, title: '技巧挑战', target: 2300, largeWeightScale: 1.0, mediumWeightScale: 1.15, openingFill: 24 },
-  { level: 5, title: '空间大师', target: 3000, largeWeightScale: 1.2, mediumWeightScale: 1.2, openingFill: 26 },
-  { level: 6, title: '巅峰消除', target: 3800, largeWeightScale: 1.35, mediumWeightScale: 1.25, openingFill: 27 },
+// Helper to build 8x8 board + gem matrix from coordinate specs
+function buildBoardSpec(blocks = [], gems = []) {
+  const board = Array.from({ length: GRID_SIZE }, () => Array(GRID_SIZE).fill(-1));
+  const gemGrid = Array.from({ length: GRID_SIZE }, () => Array(GRID_SIZE).fill(null));
+  for (const [r, c, color] of blocks) {
+    if (r >= 0 && r < GRID_SIZE && c >= 0 && c < GRID_SIZE) {
+      board[r][c] = color;
+    }
+  }
+  for (const [r, c, gemType] of gems) {
+    if (r >= 0 && r < GRID_SIZE && c >= 0 && c < GRID_SIZE) {
+      board[r][c] = 2; // golden gem host block
+      gemGrid[r][c] = gemType;
+    }
+  }
+  return { board, gemGrid };
+}
+
+/**
+ * Evidence-anchored Adventure Level Table (Levels 1–18 directly observed from
+ * FILGA 2024-01-16 fXc_7xwqIt4 and 2024-01-25 5GBg429vOqM Android builds).
+ * Levels 19+ are explicitly marked provisional extensions.
+ */
+export const ADVENTURE_LEVELS = Object.freeze([
+  {
+    level: 1,
+    title: '冒险启程',
+    goalType: 'score',
+    target: 128,
+    evidenceStatus: 'observed',
+    evidenceRef: 'FILGA fXc_7xwqIt4 00:00-00:40 (Android 2024-01-16)',
+    // Sparse 7-block green opening from 00:02
+    blocks: [[0, 1, 3], [0, 6, 3], [2, 0, 3], [4, 1, 3], [4, 6, 3], [6, 3, 3], [6, 4, 3]],
+    gems: [],
+    solvableAssist: true,
+  },
+  {
+    level: 2,
+    title: '蓝钻初探',
+    goalType: 'collect',
+    target: 6,
+    collectTargets: { diamond: 6 },
+    evidenceStatus: 'observed',
+    evidenceRef: 'FILGA fXc_7xwqIt4 00:42-01:02 (Android 2024-01-16)',
+    blocks: [],
+    gems: [[1, 2, 'diamond'], [1, 5, 'diamond'], [3, 3, 'diamond'], [3, 4, 'diamond']],
+    solvableAssist: true,
+  },
+  {
+    level: 3,
+    title: '双晶辉映',
+    goalType: 'collect',
+    target: 8,
+    collectTargets: { diamond: 4, pentagon: 4 },
+    evidenceStatus: 'observed',
+    evidenceRef: 'FILGA fXc_7xwqIt4 01:06-01:43 (Android 2024-01-16; interstitial observed after clear @ 01:43)',
+    blocks: [],
+    gems: [
+      [1, 3, 'pentagon'], [1, 4, 'pentagon'],
+      [2, 4, 'diamond'],
+      [4, 1, 'diamond'], [4, 6, 'diamond'],
+      [5, 3, 'pentagon'], [5, 4, 'pentagon'],
+    ],
+    solvableAssist: true,
+  },
+  {
+    level: 4,
+    title: '三色星阵',
+    goalType: 'collect',
+    target: 12,
+    collectTargets: { diamond: 4, pentagon: 4, star: 4 },
+    evidenceStatus: 'observed',
+    evidenceRef: 'FILGA fXc_7xwqIt4 01:46-02:26 (Android 2024-01-16)',
+    blocks: [],
+    gems: [
+      [3, 2, 'star'], [3, 5, 'star'],
+      [5, 3, 'diamond'], [5, 4, 'diamond'],
+      [7, 1, 'star'], [7, 2, 'pentagon'], [7, 3, 'diamond'], [7, 4, 'diamond'], [7, 5, 'pentagon'], [7, 6, 'star'],
+    ],
+    solvableAssist: false,
+  },
+  {
+    level: 5,
+    title: '对角红宝',
+    goalType: 'collect',
+    target: 4,
+    collectTargets: { ruby: 4 },
+    evidenceStatus: 'observed',
+    evidenceRef: 'FILGA fXc_7xwqIt4 02:28-03:20 (Android 2024-01-16)',
+    blocks: [],
+    gems: [[0, 0, 'ruby'], [7, 7, 'ruby']],
+    solvableAssist: false,
+  },
+  {
+    level: 6,
+    title: '拱桥聚宝',
+    goalType: 'collect',
+    target: 18,
+    collectTargets: { diamond: 6, ruby: 6, star: 6 },
+    evidenceStatus: 'observed',
+    evidenceRef: 'FILGA fXc_7xwqIt4 03:24-04:04 (Android 2024-01-16)',
+    blocks: [],
+    gems: [
+      [0, 3, 'star'], [0, 4, 'star'],
+      [1, 2, 'ruby'], [1, 5, 'ruby'],
+      [2, 1, 'diamond'], [2, 6, 'diamond'],
+      [4, 3, 'star'], [4, 4, 'star'],
+    ],
+    solvableAssist: false,
+  },
+  {
+    level: 7,
+    title: '紫垣宝塔',
+    goalType: 'collect',
+    target: 21,
+    collectTargets: { diamond: 7, ruby: 7, star: 7 },
+    evidenceStatus: 'observed',
+    evidenceRef: 'FILGA fXc_7xwqIt4 04:05-05:10 (Android 2024-01-16)',
+    blocks: [[5, 1, 6], [5, 3, 6], [5, 4, 6], [5, 5, 6]],
+    gems: [
+      [4, 3, 'star'], [4, 4, 'star'],
+      [5, 0, 'diamond'], [5, 2, 'ruby'], [5, 7, 'diamond'],
+      [6, 1, 'ruby'], [6, 3, 'star'], [6, 4, 'star'], [6, 6, 'ruby'],
+    ],
+    solvableAssist: false,
+  },
+  {
+    level: 8,
+    title: '紫晶迷城',
+    goalType: 'collect',
+    target: 22,
+    collectTargets: { diamond: 7, ruby: 7, spike: 8 },
+    evidenceStatus: 'observed',
+    evidenceRef: 'FILGA fXc_7xwqIt4 05:15-06:00 (Android 2024-01-16)',
+    blocks: [[0, 6, 1], [1, 5, 1], [1, 7, 1]],
+    gems: [
+      [0, 0, 'spike'], [0, 2, 'ruby'], [0, 5, 'ruby'], [0, 7, 'spike'],
+      [1, 3, 'diamond'], [1, 4, 'diamond'], [1, 6, 'ruby'],
+      [6, 3, 'diamond'], [6, 4, 'diamond'],
+    ],
+    solvableAssist: false,
+  },
+  {
+    level: 9,
+    title: '红宝轻歌',
+    goalType: 'collect',
+    target: 3,
+    collectTargets: { ruby: 3 },
+    evidenceStatus: 'observed',
+    evidenceRef: 'FILGA fXc_7xwqIt4 06:03-06:20 (Android 2024-01-16; breather/relief beat)',
+    blocks: [[0, 3, 5], [1, 4, 5], [3, 6, 4], [4, 6, 2], [5, 3, 1], [7, 4, 3]],
+    gems: [[3, 3, 'ruby'], [5, 4, 'ruby']],
+    solvableAssist: true,
+  },
+  {
+    level: 10,
+    title: '十晶试炼',
+    goalType: 'collect',
+    target: 30,
+    collectTargets: { diamond: 10, pentagon: 10, spike: 10 },
+    evidenceStatus: 'observed',
+    evidenceRef: 'FILGA fXc_7xwqIt4 06:23-07:41 (Android 2024-01-16)',
+    blocks: [],
+    gems: [
+      [0, 1, 'diamond'], [0, 6, 'diamond'],
+      [1, 4, 'diamond'],
+      [2, 0, 'pentagon'], [2, 7, 'pentagon'],
+      [3, 1, 'spike'], [3, 6, 'spike'],
+    ],
+    solvableAssist: false,
+  },
+  {
+    level: 11,
+    title: '双垒齐消',
+    goalType: 'collect',
+    target: 36,
+    collectTargets: { diamond: 12, pentagon: 12, spike: 12 },
+    evidenceStatus: 'observed',
+    evidenceRef: 'FILGA fXc_7xwqIt4 07:46-09:10 (Android 2024-01-16)',
+    blocks: [[5, 1, 1], [6, 0, 1], [6, 2, 1], [7, 1, 1], [5, 6, 6], [6, 5, 6], [7, 6, 6]],
+    gems: [
+      [5, 2, 'pentagon'], [6, 1, 'spike'], [7, 2, 'diamond'],
+      [5, 5, 'diamond'], [6, 6, 'spike'], [7, 5, 'pentagon'],
+    ],
+    solvableAssist: false,
+  },
+  {
+    level: 12,
+    title: '方阵核心',
+    goalType: 'collect',
+    target: 36,
+    collectTargets: { diamond: 12, pentagon: 12, ruby: 12 },
+    evidenceStatus: 'observed',
+    evidenceRef: 'FILGA 5GBg429vOqM 00:00-02:16 (Android 2024-01-25)',
+    blocks: [],
+    gems: [
+      [0, 2, 'ruby'], [0, 5, 'ruby'],
+      [3, 3, 'diamond'], [3, 4, 'diamond'], [4, 3, 'diamond'], [4, 4, 'diamond'],
+      [7, 0, 'pentagon'], [7, 7, 'pentagon'],
+    ],
+    solvableAssist: false,
+  },
+  {
+    level: 13,
+    title: '海蓝弧阵',
+    goalType: 'score',
+    target: 340,
+    evidenceStatus: 'observed',
+    evidenceRef: 'FILGA 5GBg429vOqM 02:17-04:09 (Android 2024-01-25)',
+    blocks: [
+      [2, 0, 4], [2, 7, 4],
+      [3, 1, 5], [3, 2, 5], [3, 3, 5], [3, 4, 5], [3, 5, 5], [3, 6, 5],
+      [4, 2, 5], [4, 3, 5], [4, 4, 5], [4, 5, 5],
+      [5, 1, 4], [5, 6, 4],
+      [6, 2, 4], [6, 5, 4],
+      [7, 3, 4], [7, 4, 4],
+    ],
+    gems: [],
+    solvableAssist: false,
+  },
+  {
+    level: 14,
+    title: '对称棋局',
+    goalType: 'score',
+    target: 400,
+    evidenceStatus: 'observed',
+    evidenceRef: 'FILGA 5GBg429vOqM 04:10-06:05 (Android 2024-01-25)',
+    blocks: [
+      [0, 0, 3], [0, 2, 3], [0, 5, 3], [0, 7, 3],
+      [1, 3, 1], [1, 4, 1],
+      [3, 3, 1], [3, 4, 1],
+      [4, 1, 3], [4, 6, 3],
+      [5, 0, 3], [5, 7, 3],
+      [7, 0, 3], [7, 7, 3],
+    ],
+    gems: [],
+    solvableAssist: false,
+  },
+  {
+    level: 15,
+    title: '星舰高分',
+    goalType: 'score',
+    target: 470,
+    evidenceStatus: 'observed',
+    evidenceRef: 'FILGA 5GBg429vOqM 06:14-08:14 (Android 2024-01-25)',
+    blocks: [
+      [2, 1, 5], [2, 2, 6], [2, 3, 6], [2, 4, 1], [2, 5, 1], [2, 6, 1],
+      [3, 0, 4], [3, 1, 5], [3, 2, 5], [3, 4, 0], [3, 5, 1], [3, 6, 2], [3, 7, 2],
+      [4, 1, 4], [4, 2, 4], [4, 4, 0], [4, 5, 2], [4, 6, 2],
+      [5, 3, 0], [5, 4, 0],
+      [6, 3, 0], [6, 4, 0],
+      [7, 0, 5], [7, 2, 5], [7, 5, 5], [7, 7, 5],
+    ],
+    gems: [],
+    solvableAssist: false,
+  },
+  {
+    level: 16,
+    title: '翠钻舒缓',
+    goalType: 'collect',
+    target: 8,
+    collectTargets: { emerald: 8 },
+    evidenceStatus: 'observed',
+    evidenceRef: 'FILGA 5GBg429vOqM 08:15-08:52 (Android 2024-01-25; breather/relief beat)',
+    blocks: [[0, 0, 1], [0, 1, 1], [0, 2, 1], [0, 3, 1]],
+    gems: [[2, 4, 'emerald'], [3, 4, 'emerald'], [5, 2, 'emerald'], [5, 5, 'emerald']],
+    solvableAssist: true,
+  },
+  {
+    level: 17,
+    title: '双翼高压',
+    goalType: 'score',
+    target: 530,
+    evidenceStatus: 'observed',
+    evidenceRef: 'FILGA 5GBg429vOqM 08:53-12:02 (Android 2024-01-25)',
+    blocks: [
+      [0, 2, 1], [0, 5, 1],
+      [2, 1, 5], [2, 6, 5],
+      [3, 0, 5], [3, 2, 5], [3, 5, 5], [3, 7, 5],
+      [4, 0, 5], [4, 7, 5],
+      [5, 1, 5], [5, 2, 5], [5, 5, 5], [5, 6, 5],
+      [6, 0, 5], [6, 1, 5], [6, 6, 5], [6, 7, 5],
+    ],
+    gems: [],
+    solvableAssist: false,
+  },
+  {
+    level: 18,
+    title: '深蓝要塞',
+    goalType: 'score',
+    target: 580,
+    evidenceStatus: 'observed',
+    evidenceRef: 'FILGA 5GBg429vOqM 12:05-13:58 (Android 2024-01-25; high spatial pressure observed @ 396/580)',
+    blocks: [
+      [0, 1, 5], [0, 2, 5], [0, 5, 5], [0, 6, 5],
+      [1, 3, 4], [1, 4, 4],
+      [2, 1, 4], [2, 6, 4],
+      [3, 1, 4], [3, 6, 4],
+      [4, 0, 5], [4, 2, 4], [4, 3, 4], [4, 4, 4], [4, 5, 4], [4, 6, 4], [4, 7, 5],
+      [5, 5, 4], [5, 6, 4],
+      [6, 1, 5], [6, 3, 5], [6, 4, 5], [6, 5, 4], [6, 6, 5],
+      [7, 0, 5], [7, 1, 5], [7, 3, 5], [7, 4, 5], [7, 7, 5],
+    ],
+    gems: [],
+    solvableAssist: false,
+  },
 ]);
 
-export const LEVEL_TARGETS = Object.freeze(LEVEL_CONFIGS.map((cfg) => cfg.target));
-
-// Protection floor: at least first 18 valid placements OR 30 seconds of active play (whichever comes later).
-export const PROTECTED_MIN_MOVES = 18;
-export const PROTECTED_ACTIVE_MS = 30000;
-export const LEVEL2_MIN_PROTECTED_MOVES = PROTECTED_MIN_MOVES;
-export const LEVEL2_FULL_PROTECTED_MOVES = PROTECTED_MIN_MOVES;
-export const LEVEL2_PROTECTED_ACTIVE_MS = PROTECTED_ACTIVE_MS;
+export const LEVEL_CONFIGS = ADVENTURE_LEVELS;
+export const LEVEL_TARGETS = Object.freeze(ADVENTURE_LEVELS.map((cfg) => cfg.target));
 
 function nextSeed(seed) {
   return (Math.imul(seed >>> 0, 1664525) + 1013904223) >>> 0;
@@ -88,17 +391,41 @@ function shuffleArray(list, rng) {
 
 export function getLevelConfig(level) {
   const safeLevel = Math.max(1, Math.floor(Number(level) || 1));
-  if (safeLevel <= LEVEL_CONFIGS.length) {
-    return LEVEL_CONFIGS[safeLevel - 1];
+  if (safeLevel <= ADVENTURE_LEVELS.length) {
+    return ADVENTURE_LEVELS[safeLevel - 1];
   }
-  const extra = safeLevel - LEVEL_CONFIGS.length;
+  // Explicitly marked provisional extension beyond directly observed FILGA L1-18
+  const extra = safeLevel - ADVENTURE_LEVELS.length;
+  const isScore = extra % 3 === 0;
+  if (isScore) {
+    return {
+      level: safeLevel,
+      title: '无尽高分',
+      goalType: 'score',
+      target: 580 + extra * 50,
+      evidenceStatus: 'provisional',
+      evidenceRef: 'Provisional extension beyond observed FILGA L1-L18',
+      blocks: [],
+      gems: [],
+      solvableAssist: false,
+    };
+  }
+  const perGem = Math.min(18, 12 + Math.floor(extra / 2));
   return {
     level: safeLevel,
-    title: '无尽挑战',
-    target: LEVEL_CONFIGS[LEVEL_CONFIGS.length - 1].target + extra * 850,
-    largeWeightScale: Math.min(1.65, 1.35 + extra * 0.1),
-    mediumWeightScale: 1.25,
-    openingFill: Math.min(28, 26 + Math.floor(extra / 2)),
+    title: '无尽收集',
+    goalType: 'collect',
+    target: perGem * 3,
+    collectTargets: { diamond: perGem, star: perGem, ruby: perGem },
+    evidenceStatus: 'provisional',
+    evidenceRef: 'Provisional extension beyond observed FILGA L1-L18',
+    blocks: [],
+    gems: [
+      [1, 1, 'diamond'], [1, 6, 'diamond'],
+      [3, 3, 'star'], [3, 4, 'star'],
+      [6, 1, 'ruby'], [6, 6, 'ruby'],
+    ],
+    solvableAssist: false,
   };
 }
 
@@ -110,55 +437,8 @@ export function cloneBoard(src) {
   return src.map((row) => row.slice());
 }
 
-// Level 1 opening: GameCity #01 proven commercial opening (Move 1 Cross-Clear, Move 2 Row Clear Combo x2)
-export function seedLevel1Board() {
-  return [
-    [1, -1, 2, 3, -1, 4, 5, -1],
-    [-1, 3, 4, 5, 6, -1, 1, 2],
-    [4, 5, 6, -1, 1, 2, 3, 4],
-    [2, -1, 1, 6, 2, -1, 4, 5],
-    [5, -1, -1, 3, -1, 1, 2, -1],
-    [1, -1, -1, 4, 5, 6, 2, 3],
-    [-1, 2, 3, 1, -1, -1, -1, 6],
-    [3, 4, -1, 2, 5, -1, 1, -1],
-  ];
-}
-
-// Level 2 opening: ~39% occupancy with an inviting Row 3 & Col 4 immediate cross-clear at (3,4)
-export function seedLevel2Board() {
-  return [
-    [-1, 2, -1, -1, 5, -1, 1, -1],
-    [3, -1, -1, -1, 2, 6, -1, -1],
-    [-1, 1, -1, 6, 3, -1, -1, -1],
-    [5, 4, 2, 1, -1, 3, 6, 0],
-    [-1, -1, 3, -1, 4, -1, -1, 2],
-    [-1, 2, -1, -1, 1, -1, 5, -1],
-    [-1, -1, 4, -1, 0, 2, -1, -1],
-    [1, -1, -1, 2, 6, -1, -1, -1],
-  ];
-}
-
-// Level 3+ deterministic varied opening (~34-42% occupancy) with clean open lanes
-export function seedHigherLevelBoard(level, rng) {
-  const cfg = getLevelConfig(level);
-  const board = Array.from({ length: GRID_SIZE }, () => Array(GRID_SIZE).fill(-1));
-  const targetFilled = cfg.openingFill;
-  let filled = 0;
-  let guard = 0;
-  while (filled < targetFilled && guard < 360) {
-    guard += 1;
-    const r = Math.floor(randFloat(rng) * GRID_SIZE);
-    const c = Math.floor(randFloat(rng) * GRID_SIZE);
-    if (board[r][c] !== -1) continue;
-    // Keep rows and cols from starting overly crowded
-    const rowCount = board[r].filter((v) => v !== -1).length;
-    let colCount = 0;
-    for (let rr = 0; rr < GRID_SIZE; rr += 1) if (board[rr][c] !== -1) colCount += 1;
-    if (rowCount >= 5 || colCount >= 5) continue;
-    board[r][c] = Math.floor(randFloat(rng) * PALETTE.length);
-    filled += 1;
-  }
-  return board;
+export function cloneGems(src) {
+  return src.map((row) => row.slice());
 }
 
 export function normalizeShape(cells) {
@@ -179,13 +459,15 @@ export function normalizeShape(cells) {
   };
 }
 
-export function makePiece(shapeDef, colorIdx, id) {
+export function makePiece(shapeDef, colorIdx, id, gemCellIndex = -1, gemType = null) {
   const norm = normalizeShape(shapeDef.cells);
+  const cellGems = norm.cells.map((_, idx) => (idx === gemCellIndex && gemType ? gemType : null));
   return {
     id,
     shapeId: shapeDef.id,
     label: shapeDef.label,
     cells: norm.cells,
+    cellGems,
     rows: norm.rows,
     cols: norm.cols,
     color: ((colorIdx % PALETTE.length) + PALETTE.length) % PALETTE.length,
@@ -274,236 +556,201 @@ export function simulatePlacement(srcBoard, piece, r0, c0) {
   return { board: sim, clears: fullR.length + fullC.length };
 }
 
-function evaluateMaxLineFill(testBoard) {
-  let best = 0;
-  for (let r = 0; r < GRID_SIZE; r += 1) {
-    let cnt = 0;
-    for (let c = 0; c < GRID_SIZE; c += 1) if (testBoard[r][c] !== -1) cnt += 1;
-    if (cnt > best) best = cnt;
-  }
-  for (let c = 0; c < GRID_SIZE; c += 1) {
-    let cnt = 0;
-    for (let r = 0; r < GRID_SIZE; r += 1) if (testBoard[r][c] !== -1) cnt += 1;
-    if (cnt > best) best = cnt;
-  }
-  return best;
-}
-
-function findBestFriendlyPlacement(simBoard, piece, preferClear) {
+function findFastPlacement(board, piece) {
   let best = null;
   for (let r = 0; r <= GRID_SIZE - piece.rows; r += 1) {
     for (let c = 0; c <= GRID_SIZE - piece.cols; c += 1) {
-      if (!canPlaceOnBoard(simBoard, piece, r, c)) continue;
-      const sim = simulatePlacement(simBoard, piece, r, c);
-      const maxFill = evaluateMaxLineFill(sim.board);
-      const rank = preferClear
-        ? (sim.clears >= 2 ? 1100 : sim.clears === 1 ? 1000 : maxFill * 16 + piece.cells.length * 4)
-        : ((sim.clears > 0 ? 480 : 180) + maxFill * 14 + piece.cells.length * 6);
-      if (!best || rank > best.rank) {
-        best = { r, c, clears: sim.clears, board: sim.board, rank };
+      if (!canPlaceOnBoard(board, piece, r, c)) continue;
+      const sim = simulatePlacement(board, piece, r, c);
+      const score = sim.clears * 100 - (r + c) * 0.1;
+      if (!best || score > best.score) {
+        best = { r, c, board: sim.board, score };
+        if (sim.clears >= 1) return best;
       }
     }
   }
   return best;
 }
 
-/**
- * Determines whether the current level is still inside its fair protection window:
- * - Level 1: ALWAYS protected (generous tutorial, zero engineered deadlocks).
- * - Level 2+: Protected for at least the first 18 valid placements OR 30 seconds
- *   of active play (whichever comes later).
- */
-export function isChokepointProtected(state) {
-  if (state.level <= 1) return true;
-  return state.levelValidMoves < PROTECTED_MIN_MOVES || state.activePlayMs < PROTECTED_ACTIVE_MS;
+function hasSequentialPlacement(board, pieces) {
+  let sim = board;
+  for (const p of pieces) {
+    const res = findFastPlacement(sim, p);
+    if (!res) return false;
+    sim = res.board;
+  }
+  return true;
 }
 
-function countPlacements(board, piece, cap = 6) {
-  if (!piece) return 0;
+// Build weighted pool matching observed FILGA Adventure shape distribution
+const WEIGHTED_SHAPE_POOL = (() => {
+  const pool = [];
+  for (const s of SHAPES) {
+    for (let i = 0; i < s.weight; i += 1) pool.push(s.id);
+  }
+  return pool;
+})();
+
+function pickNeededGems(state) {
+  if (state.goalType !== 'collect' || !state.collectTargets) return [];
+  const needed = [];
+  for (const [gemType, target] of Object.entries(state.collectTargets)) {
+    const have = state.collected[gemType] || 0;
+    const onBoard = countGemOnBoard(state.gemGrid, gemType);
+    const remaining = target - have;
+    if (remaining > 0) {
+      // Weight toward gems that are still needed and have fewer on-board instances
+      const deficit = Math.max(1, remaining - onBoard);
+      for (let i = 0; i < Math.min(4, deficit + 1); i += 1) needed.push(gemType);
+    }
+  }
+  return needed;
+}
+
+export function countGemOnBoard(gemGrid, gemType) {
   let count = 0;
-  for (let r = 0; r <= GRID_SIZE - piece.rows; r += 1) {
-    for (let c = 0; c <= GRID_SIZE - piece.cols; c += 1) {
-      if (canPlaceOnBoard(board, piece, r, c)) {
-        count += 1;
-        if (count >= cap) return count;
-      }
+  for (let r = 0; r < GRID_SIZE; r += 1) {
+    for (let c = 0; c < GRID_SIZE; c += 1) {
+      if (gemGrid[r][c] === gemType) count += 1;
     }
   }
   return count;
 }
 
-function dealFriendlyWave(board, colors, nextPieceId, rng, level) {
-  const occ = getBoardOccupancy(board);
-  const compactPool = [1, 2, 3, 4, 9, 13, 14, 15, 16, 0];
-  const helperPool = occ >= 0.48
-    ? [0, 1, 2, 3, 4, 13, 14, 15, 16, 9]
-    : [3, 4, 1, 2, 0, 9, 13, 14, 15, 16, 5, 6];
-  const slotPool = occ >= 0.45
-    ? compactPool
-    : level <= 1
-      ? [3, 4, 1, 2, 9, 13, 14, 15, 16, 0]
-      : [9, 13, 14, 15, 16, 3, 4, 1, 2, 21, 22, 23, 24, 0];
-  const minRoom = occ >= 0.50 ? 4 : 3;
-  const usedShapeIdx = new Set();
-  const chosen = [];
-  let simBoard = cloneBoard(board);
-  let idCursor = nextPieceId;
-
-  // Slot 0: prioritize a helpful clearing or roomy piece
-  let slot0Pick = null;
-  for (const sIdx of helperPool) {
-    const cand = makePiece(SHAPES[sIdx], colors[0], idCursor);
-    const room = countPlacements(board, cand, 5);
-    if (room === 0 || !hasAnyPlacement(simBoard, cand)) continue;
-    const evalRes = findBestFriendlyPlacement(simBoard, cand, true);
-    if (!evalRes) continue;
-    const score = evalRes.rank + Math.min(room, 5) * 45;
-    if (!slot0Pick || score > slot0Pick.score) {
-      slot0Pick = { sIdx, piece: cand, evalRes, score };
-    }
+export function getCollectProgress(state) {
+  if (state.goalType !== 'collect' || !state.collectTargets) {
+    return { totalTarget: 0, totalCollected: 0, remainingTotal: 0, items: [] };
   }
-  if (slot0Pick) {
-    usedShapeIdx.add(slot0Pick.sIdx);
-    simBoard = slot0Pick.evalRes.board;
-    chosen.push(slot0Pick.piece);
-  } else {
-    chosen.push(makePiece(SHAPES[0], colors[0], idCursor));
-  }
-  idCursor += 1;
-
-  // Slots 1 & 2: roomy, agile pieces that stay placeable even under casual/suboptimal play
-  for (let slot = 1; slot < 3; slot += 1) {
-    const ordered = shuffleArray(slotPool, rng)
-      .filter((idx) => !usedShapeIdx.has(idx))
-      .concat([1, 2, 0]);
-    let bestPick = null;
-    for (const sIdx of ordered) {
-      const cand = makePiece(SHAPES[sIdx], colors[slot], idCursor);
-      const room = countPlacements(board, cand, 6);
-      if (room === 0 || !hasAnyPlacement(simBoard, cand)) continue;
-      if (occ >= 0.45 && cand.cells.length > 3 && room < minRoom) continue;
-      const evalRes = findBestFriendlyPlacement(simBoard, cand, slot === 1);
-      if (!evalRes) continue;
-      const score = evalRes.rank + Math.min(room, 6) * 65 - (occ >= 0.50 ? cand.cells.length * 40 : 0);
-      if (!bestPick || score > bestPick.score) {
-        bestPick = { sIdx, piece: cand, evalRes, score, room };
-      }
-      if (room >= minRoom && (evalRes.clears > 0 || (cand.cells.length >= 1 && cand.cells.length <= 3))) break;
-    }
-    if (bestPick) {
-      usedShapeIdx.add(bestPick.sIdx);
-      simBoard = bestPick.evalRes.board;
-      chosen.push(bestPick.piece);
-    } else {
-      chosen.push(makePiece(SHAPES[0], colors[slot], idCursor));
-    }
-    idCursor += 1;
-  }
-
-  chosen.forEach((p, idx) => { p.spawnT = -idx * 0.08; });
-  return { tray: chosen, nextPieceId: idCursor };
+  const items = Object.entries(state.collectTargets).map(([gemType, target]) => {
+    const collected = Math.min(target, state.collected[gemType] || 0);
+    return {
+      gemType,
+      target,
+      collected,
+      remaining: Math.max(0, target - collected),
+      done: collected >= target,
+    };
+  });
+  const totalTarget = items.reduce((s, it) => s + it.target, 0);
+  const totalCollected = items.reduce((s, it) => s + it.collected, 0);
+  return {
+    totalTarget,
+    totalCollected,
+    remainingTotal: Math.max(0, totalTarget - totalCollected),
+    items,
+  };
 }
 
-function dealFairLevelWave(board, colors, nextPieceId, rng, level) {
-  // Fair, natural level-tuned shape distribution after the protection window.
-  // Never engineers a squeeze trap or fakes a deadlock; deadlocks arise only when
-  // the live board genuinely runs out of legal placements.
-  const cfg = getLevelConfig(level);
-  const weightedPool = [];
-  for (const s of SHAPES) {
-    const size = s.cells.length;
-    let mult = 1;
-    if (size >= 5) mult = cfg.largeWeightScale;
-    else if (size === 4) mult = cfg.mediumWeightScale;
-    const count = Math.round(s.weight * mult);
-    for (let k = 0; k < count; k += 1) weightedPool.push(s.id);
+function attachGemsToTray(tray, state, rng) {
+  const needed = pickNeededGems(state);
+  if (needed.length === 0) return tray;
+  // Observed in FILGA L2-L12 & L16: 1 to 2 pieces per wave carry a needed gem
+  const count = needed.length >= 2 && randFloat(rng) < 0.72 ? 2 : 1;
+  const slots = shuffleArray([0, 1, 2], rng).slice(0, count);
+  for (const slotIdx of slots) {
+    const piece = tray[slotIdx];
+    if (!piece) continue;
+    const gemType = needed[Math.floor(randFloat(rng) * needed.length)];
+    const cellIdx = Math.floor(randFloat(rng) * piece.cells.length);
+    piece.cellGems[cellIdx] = gemType;
   }
-  const pool = weightedPool.length > 0 ? weightedPool : [0, 1, 2, 3, 4, 9];
-  const next = [];
-  let idCursor = nextPieceId;
-
-  for (let i = 0; i < 3; i += 1) {
-    let picked = null;
-    const attempts = i === 0 ? 10 : 4;
-    for (let attempt = 0; attempt < attempts; attempt += 1) {
-      const sIdx = pool[Math.floor(randFloat(rng) * pool.length)];
-      const cand = makePiece(SHAPES[sIdx], colors[i], idCursor);
-      if (hasAnyPlacement(board, cand)) {
-        picked = cand;
-        break;
-      }
-      if (attempt === attempts - 1) picked = cand;
-    }
-    if (!picked) {
-      const fallbackIdx = pool[Math.floor(randFloat(rng) * pool.length)];
-      picked = makePiece(SHAPES[fallbackIdx], colors[i], idCursor);
-    }
-    picked.spawnT = -i * 0.08;
-    next.push(picked);
-    idCursor += 1;
-  }
-  return { tray: next, nextPieceId: idCursor };
+  return tray;
 }
 
-export function dealSaviorTray(board, nextPieceId = 1) {
-  const saviorIndices = [0, 1, 2, 9, 13, 14, 15, 16];
-  const colors = [2, 3, 4];
-  const next = [];
-  let idCursor = nextPieceId;
+function drawVariedTriple(colors, idCursor, rng) {
+  const usedIds = new Set();
+  const triple = [];
   for (let i = 0; i < 3; i += 1) {
-    let picked = null;
-    for (const idx of saviorIndices) {
-      const cand = makePiece(SHAPES[idx], colors[i], idCursor);
-      if (hasAnyPlacement(board, cand)) {
-        picked = cand;
-        if ((i === 0 && idx === 0) || (i === 1 && idx === 1) || (i === 2 && idx === 9)) break;
-      }
+    let shapeId = WEIGHTED_SHAPE_POOL[Math.floor(randFloat(rng) * WEIGHTED_SHAPE_POOL.length)];
+    for (let retry = 0; retry < 6 && usedIds.has(shapeId); retry += 1) {
+      shapeId = WEIGHTED_SHAPE_POOL[Math.floor(randFloat(rng) * WEIGHTED_SHAPE_POOL.length)];
     }
-    if (!picked) picked = makePiece(SHAPES[0], colors[i], idCursor);
-    picked.spawnT = -i * 0.08;
-    next.push(picked);
-    idCursor += 1;
+    usedIds.add(shapeId);
+    const piece = makePiece(SHAPES[shapeId], colors[i], idCursor + i);
+    piece.spawnT = -i * 0.08;
+    triple.push(piece);
   }
-  return { tray: next, nextPieceId: idCursor };
+  return triple;
 }
 
 export function dealNextTray(state) {
   const rng = { seed: state.seed };
   const wavesDealt = state.wavesDealt + 1;
   const colors = shuffleArray([0, 1, 2, 3, 4, 5, 6], rng);
-  let idCursor = state.nextPieceId;
+  const idCursor = state.nextPieceId;
+  const cfg = getLevelConfig(state.level);
 
-  // Wave 1 of Level 1: guaranteed Cross-Clear + Combo x2 opening
+  // Level 1 Wave 1: welcoming varied opening (observed FILGA L1 style: 3-cell/4-cell/5-cell mix, zero 1x1 spam)
   if (state.level === 1 && wavesDealt === 1) {
     const w1 = [
-      makePiece(SHAPES[0], 2, idCursor),
-      makePiece(SHAPES[3], 1, idCursor + 1),
-      makePiece(SHAPES[4], 3, idCursor + 2),
+      makePiece(SHAPES[25], 2, idCursor), // 4-cell T yellow
+      makePiece(SHAPES[23], 6, idCursor + 1), // 4-cell L purple
+      makePiece(SHAPES[9], 0, idCursor + 2), // 2x2 red
     ];
     w1.forEach((p, idx) => { p.spawnT = -idx * 0.08; });
     return { tray: w1, wavesDealt, nextPieceId: idCursor + 3, seed: rng.seed };
   }
 
-  // Wave 1 of Level 2: satisfying immediate Cross-Clear at (3,4) + 2 friendly follow-ups
-  if (state.level === 2 && wavesDealt === 1) {
-    const w1 = [
-      makePiece(SHAPES[0], 4, idCursor),
-      makePiece(SHAPES[1], 1, idCursor + 1),
-      makePiece(SHAPES[9], 3, idCursor + 2),
-    ];
-    w1.forEach((p, idx) => { p.spawnT = -idx * 0.08; });
-    return { tray: w1, wavesDealt, nextPieceId: idCursor + 3, seed: rng.seed };
+  // On welcoming/breather levels (solvableAssist === true), resample varied triples up to 16 times
+  // so the wave stays sequentially solvable WITHOUT collapsing to tiny 1x1/1x2 pieces.
+  // On standard/pressure levels, draw naturally from the observed varied distribution (with a
+  // light 4-attempt fit check for slot 0 when board occupancy is still moderate < 58%).
+  const occ = getBoardOccupancy(state.board);
+  let chosen = null;
+
+  if (cfg.solvableAssist) {
+    for (let attempt = 0; attempt < 18; attempt += 1) {
+      const cand = drawVariedTriple(colors, idCursor, rng);
+      if (hasSequentialPlacement(state.board, cand)) {
+        chosen = cand;
+        break;
+      }
+    }
+  } else {
+    const attempts = occ < 0.58 ? 4 : 1;
+    for (let attempt = 0; attempt < attempts; attempt += 1) {
+      const cand = drawVariedTriple(colors, idCursor, rng);
+      if (cand.some((p) => hasAnyPlacement(state.board, p))) {
+        chosen = cand;
+        break;
+      }
+      if (attempt === attempts - 1) chosen = cand;
+    }
   }
 
-  // Protected window: Level 1 ALWAYS; Level 2+ for first 18 valid moves OR 30s active play (whichever comes later)
-  if (isChokepointProtected(state)) {
-    const dealt = dealFriendlyWave(state.board, colors, idCursor, rng, state.level);
-    return { tray: dealt.tray, wavesDealt, nextPieceId: dealt.nextPieceId, seed: rng.seed };
+  if (!chosen) {
+    chosen = drawVariedTriple(colors, idCursor, rng);
   }
 
-  // Post-protection: fair level-tuned natural piece distribution
-  const dealt = dealFairLevelWave(state.board, colors, idCursor, rng, state.level);
-  return { tray: dealt.tray, wavesDealt, nextPieceId: dealt.nextPieceId, seed: rng.seed };
+  attachGemsToTray(chosen, state, rng);
+  return { tray: chosen, wavesDealt, nextPieceId: idCursor + 3, seed: rng.seed };
+}
+
+export function dealSaviorTray(board, nextPieceId = 1, stateForGems = null) {
+  // Varied rescue pieces that are guaranteed to fit the post-4x4-blast board (not three 1x1s!)
+  const candidateSets = [
+    [13, 9, 3], // 3-cell corner, 2x2, 1x3
+    [1, 14, 9], // 1x2, 3-cell corner, 2x2
+    [2, 15, 1], // 2x1, 3-cell corner, 1x2
+    [0, 1, 2],  // fallback only if board is extremely tight outside center 4x4
+  ];
+  const colors = [2, 3, 4];
+  let picked = null;
+  for (const ids of candidateSets) {
+    const pieces = ids.map((sIdx, i) => makePiece(SHAPES[sIdx], colors[i], nextPieceId + i));
+    if (pieces.every((p) => hasAnyPlacement(board, p))) {
+      picked = pieces;
+      break;
+    }
+  }
+  if (!picked) {
+    picked = [0, 0, 0].map((sIdx, i) => makePiece(SHAPES[sIdx], colors[i], nextPieceId + i));
+  }
+  picked.forEach((p, i) => { p.spawnT = -i * 0.08; });
+  if (stateForGems) {
+    attachGemsToTray(picked, stateForGems, { seed: (stateForGems.seed ^ 0x51f15) >>> 0 });
+  }
+  return { tray: picked, nextPieceId: nextPieceId + 3 };
 }
 
 export function scanBoardDeadlock(board, tray) {
@@ -541,21 +788,27 @@ export function createInitialState(level = 1, options = {}) {
   const safeLevel = Math.max(1, Math.floor(Number(level) || 1));
   const cfg = getLevelConfig(safeLevel);
   const seed = (options.seed ?? (0x5a17c3 + safeLevel * 7919)) >>> 0;
-  const rng = { seed };
-  const board = safeLevel === 1
-    ? seedLevel1Board()
-    : safeLevel === 2
-      ? seedLevel2Board()
-      : seedHigherLevelBoard(safeLevel, rng);
+  const built = buildBoardSpec(cfg.blocks, cfg.gems);
+
+  const collected = {};
+  if (cfg.goalType === 'collect' && cfg.collectTargets) {
+    for (const k of Object.keys(cfg.collectTargets)) collected[k] = 0;
+  }
 
   const base = {
     level: safeLevel,
     levelTitle: cfg.title,
-    board,
+    goalType: cfg.goalType,
+    evidenceStatus: cfg.evidenceStatus,
+    evidenceRef: cfg.evidenceRef,
+    collectTargets: cfg.collectTargets ? { ...cfg.collectTargets } : null,
+    collected,
+    board: built.board,
+    gemGrid: built.gemGrid,
     tray: [null, null, null],
     wavesDealt: 0,
     nextPieceId: 1,
-    seed: rng.seed,
+    seed,
     score: options.carryScore ?? 0,
     levelScore: 0,
     levelTarget: cfg.target,
@@ -571,16 +824,22 @@ export function createInitialState(level = 1, options = {}) {
     reviveCount: 0,
     status: 'playing', // 'playing' | 'won' | 'lost'
     deadlockReport: null,
-    generation: (options.generation ?? 0),
+    generation: options.generation ?? 0,
+    traySizeHistogram: { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0, 6: 0, 9: 0 },
   };
 
   const dealt = dealNextTray(base);
+  const hist = { ...base.traySizeHistogram };
+  for (const p of dealt.tray) {
+    if (p) hist[p.cells.length] = (hist[p.cells.length] || 0) + 1;
+  }
   return {
     ...base,
     tray: dealt.tray,
     wavesDealt: dealt.wavesDealt,
     nextPieceId: dealt.nextPieceId,
     seed: dealt.seed,
+    traySizeHistogram: hist,
   };
 }
 
@@ -590,6 +849,15 @@ export function advanceActivePlayTime(state, deltaMs) {
     ...state,
     activePlayMs: state.activePlayMs + Math.min(deltaMs, 1000),
   };
+}
+
+function isLevelWon(state) {
+  if (state.goalType === 'collect' && state.collectTargets) {
+    return Object.entries(state.collectTargets).every(
+      ([gemType, target]) => (state.collected[gemType] || 0) >= target,
+    );
+  }
+  return state.levelScore >= state.levelTarget;
 }
 
 export function placePiece(state, trayIdx, r0, c0) {
@@ -602,10 +870,16 @@ export function placePiece(state, trayIdx, r0, c0) {
   }
 
   const nextBoard = cloneBoard(state.board);
+  const nextGems = cloneGems(state.gemGrid);
   const placedCells = [];
-  for (const [dr, dc] of piece.cells) {
-    nextBoard[r0 + dr][c0 + dc] = piece.color;
-    placedCells.push({ r: r0 + dr, c: c0 + dc, color: piece.color });
+  for (let i = 0; i < piece.cells.length; i += 1) {
+    const [dr, dc] = piece.cells[i];
+    const r = r0 + dr;
+    const c = c0 + dc;
+    const gem = piece.cellGems?.[i] || null;
+    nextBoard[r][c] = gem ? 2 : piece.color;
+    if (gem) nextGems[r][c] = gem;
+    placedCells.push({ r, c, color: nextBoard[r][c], gem });
   }
 
   const nextTray = state.tray.slice();
@@ -628,12 +902,15 @@ export function placePiece(state, trayIdx, r0, c0) {
   }
 
   const lines = fullRows.length + fullCols.length;
-  let gained = piece.cells.length * 10;
+  // Observed Adventure scoring scale (FILGA: +cells on place, +10 for 1 line, +30 for 2 lines, +combo bonus)
+  let gained = piece.cells.length;
   let combo = state.combo;
   let streakMovesLeft = state.streakMovesLeft;
   let maxCombo = state.maxCombo;
   let totalLines = state.totalLines;
   const clearedCells = [];
+  const collectedGems = [];
+  const nextCollected = { ...state.collected };
 
   if (lines > 0) {
     combo += 1;
@@ -650,11 +927,19 @@ export function placePiece(state, trayIdx, r0, c0) {
     }
     for (const key of clearedSet) {
       const [r, c] = key.split(',').map(Number);
-      clearedCells.push({ r, c, color: nextBoard[r][c] });
+      const gem = nextGems[r][c];
+      clearedCells.push({ r, c, color: nextBoard[r][c], gem });
+      if (gem) {
+        collectedGems.push({ r, c, gem });
+        if (state.collectTargets && gem in state.collectTargets) {
+          nextCollected[gem] = Math.min(state.collectTargets[gem], (nextCollected[gem] || 0) + 1);
+        }
+        nextGems[r][c] = null;
+      }
       nextBoard[r][c] = -1;
     }
 
-    const lineBonus = lines * 30 * (lines >= 2 ? lines : 1) + combo * 15;
+    const lineBonus = (lines === 1 ? 10 : lines * 15) + Math.max(0, combo - 1) * 10;
     gained += lineBonus;
   } else if (streakMovesLeft > 0) {
     streakMovesLeft -= 1;
@@ -670,6 +955,8 @@ export function placePiece(state, trayIdx, r0, c0) {
   let workingState = {
     ...state,
     board: nextBoard,
+    gemGrid: nextGems,
+    collected: nextCollected,
     tray: nextTray,
     score: nextScore,
     levelScore: nextLevelScore,
@@ -704,13 +991,13 @@ export function placePiece(state, trayIdx, r0, c0) {
       gained,
       pieceColor: piece.color,
       cells: clearedCells,
+      collectedGems,
       centerR: r0 + Math.floor(piece.rows / 2),
       centerC: c0 + Math.floor(piece.cols / 2),
     });
   }
 
-  // Check level completion first!
-  if (workingState.levelScore >= workingState.levelTarget) {
+  if (isLevelWon(workingState)) {
     workingState = {
       ...workingState,
       status: 'won',
@@ -721,20 +1008,23 @@ export function placePiece(state, trayIdx, r0, c0) {
     return { state: workingState, events };
   }
 
-  // Deal next wave when all 3 tray slots are consumed
   if (workingState.tray.every((p) => p === null)) {
     const dealt = dealNextTray(workingState);
+    const nextHist = { ...workingState.traySizeHistogram };
+    for (const p of dealt.tray) {
+      if (p) nextHist[p.cells.length] = (nextHist[p.cells.length] || 0) + 1;
+    }
     workingState = {
       ...workingState,
       tray: dealt.tray,
       wavesDealt: dealt.wavesDealt,
       nextPieceId: dealt.nextPieceId,
       seed: dealt.seed,
+      traySizeHistogram: nextHist,
     };
     events.push({ type: 'dealt', wavesDealt: dealt.wavesDealt });
   }
 
-  // Live-board truthful scan for deadlock
   const scan = scanBoardDeadlock(workingState.board, workingState.tray);
   if (scan.isDeadlock) {
     workingState = {
@@ -750,31 +1040,40 @@ export function placePiece(state, trayIdx, r0, c0) {
 
 /**
  * Voluntary rescue mutation: ONLY called after rewarded-video completion (isEnded === true).
- * Clears center 4x4 (rows 2..5, cols 2..5) and deals 3 guaranteed-placeable rescue pieces.
+ * Idempotent: ignored if state.status !== 'lost'.
+ * Clears center 4x4 (rows 2..5, cols 2..5) and deals 3 guaranteed-placeable varied rescue pieces.
  */
 export function applyRescue(state) {
   if (state.status !== 'lost') {
     return { state, events: [{ type: 'ignored' }] };
   }
   const nextBoard = cloneBoard(state.board);
+  const nextGems = cloneGems(state.gemGrid);
   const clearedCells = [];
   for (let r = 2; r <= 5; r += 1) {
     for (let c = 2; c <= 5; c += 1) {
       if (nextBoard[r][c] !== -1) {
-        clearedCells.push({ r, c, color: nextBoard[r][c] });
+        clearedCells.push({ r, c, color: nextBoard[r][c], gem: nextGems[r][c] });
         nextBoard[r][c] = -1;
+        nextGems[r][c] = null;
       }
     }
   }
-  const savior = dealSaviorTray(nextBoard, state.nextPieceId);
+  const savior = dealSaviorTray(nextBoard, state.nextPieceId, state);
+  const nextHist = { ...state.traySizeHistogram };
+  for (const p of savior.tray) {
+    if (p) nextHist[p.cells.length] = (nextHist[p.cells.length] || 0) + 1;
+  }
   const nextState = {
     ...state,
     board: nextBoard,
+    gemGrid: nextGems,
     tray: savior.tray,
     nextPieceId: savior.nextPieceId,
     reviveCount: state.reviveCount + 1,
     status: 'playing',
     deadlockReport: null,
+    traySizeHistogram: nextHist,
   };
   return {
     state: nextState,
@@ -802,20 +1101,8 @@ export function advanceToNextLevel(state) {
   });
 }
 
-export function findInteractiveHint(state, options = {}) {
-  const { preferRecommended = true } = options;
-  for (let i = 0; i < state.tray.length; i += 1) {
-    const piece = state.tray[i];
-    if (!piece || !hasAnyPlacement(state.board, piece)) continue;
-    if (preferRecommended && piece.recommendedPos) {
-      const { r, c } = piece.recommendedPos;
-      if (canPlaceOnBoard(state.board, piece, r, c)) {
-        const sim = simulatePlacement(state.board, piece, r, c);
-        return { trayIdx: i, r, c, clears: sim.clears, piece };
-      }
-    }
-  }
-
+export function findInteractiveHint(state) {
+  if (state.status !== 'playing') return null;
   let best = null;
   for (let i = 0; i < state.tray.length; i += 1) {
     const piece = state.tray[i];
@@ -823,10 +1110,39 @@ export function findInteractiveHint(state, options = {}) {
     for (let r = 0; r <= GRID_SIZE - piece.rows; r += 1) {
       for (let c = 0; c <= GRID_SIZE - piece.cols; c += 1) {
         if (!canPlaceOnBoard(state.board, piece, r, c)) continue;
-        const sim = simulatePlacement(state.board, piece, r, c);
-        const rank = sim.clears * 1000 + piece.cells.length * 15 - (r + c);
+        const prev = getPreviewClears(state.board, piece, r, c);
+        const clears = prev.rows.length + prev.cols.length;
+        // Count gems that would be cleared
+        let gemHits = 0;
+        if (clears > 0 && state.goalType === 'collect') {
+          const hitSet = new Set();
+          for (const rr of prev.rows) for (let cc = 0; cc < GRID_SIZE; cc += 1) hitSet.add(`${rr},${cc}`);
+          for (const cc of prev.cols) for (let rr = 0; rr < GRID_SIZE; rr += 1) hitSet.add(`${rr},${cc}`);
+          for (const key of hitSet) {
+            const [rr, cc] = key.split(',').map(Number);
+            if (state.gemGrid[rr][cc]) gemHits += 1;
+          }
+          for (let k = 0; k < piece.cells.length; k += 1) {
+            if (piece.cellGems?.[k]) {
+              const [dr, dc] = piece.cells[k];
+              if (hitSet.has(`${r + dr},${c + dc}`)) gemHits += 1;
+            }
+          }
+        }
+        // Heuristic: favor gem clears, line clears, and completing nearly-full rows/cols
+        let lineAffinity = 0;
+        for (const [dr, dc] of piece.cells) {
+          let rCnt = 0;
+          let cCnt = 0;
+          for (let k = 0; k < GRID_SIZE; k += 1) {
+            if (state.board[r + dr][k] !== -1) rCnt += 1;
+            if (state.board[k][c + dc] !== -1) cCnt += 1;
+          }
+          lineAffinity += rCnt + cCnt;
+        }
+        const rank = gemHits * 500 + clears * 140 + lineAffinity * 2 + piece.cells.length * 3;
         if (!best || rank > best.rank) {
-          best = { trayIdx: i, r, c, clears: sim.clears, piece, rank };
+          best = { trayIdx: i, piece, r, c, clears, gemHits, rank };
         }
       }
     }

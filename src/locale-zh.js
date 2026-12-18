@@ -4,7 +4,9 @@ export const ZH = Object.freeze({
   level: (level) => `第 ${level} 关`,
   levelWithTitle: (level, title) => `第 ${level} 关 · ${title}`,
   target: (score) => `目标 ${score}`,
+  collectTarget: (remaining) => `待收集 ${remaining}`,
   goalAchieved: (target) => `目标 ${target} 分达成`,
+  collectAchieved: (total) => `收集目标 ${total} 颗达成`,
   bestScore: (score) => `最高 ${score}`,
   score: (score) => `得分：${score}`,
   levelScoreLabel: (score) => `本关得分 ${score}`,
@@ -20,6 +22,8 @@ export const ZH = Object.freeze({
     `当前棋盘已占 ${occupancyPct}%，剩余 ${count} 个方块（${shapeList}）均无合法位置`,
   deadlockGap: (level, current, target, gap) =>
     `第 ${level} 关进度 ${current}/${target}，还差 ${gap} 分通关`,
+  deadlockCollectGap: (level, collected, total, gap) =>
+    `第 ${level} 关已收集 ${collected}/${total}，还差 ${gap} 颗宝石通关`,
   rescueDesc: '复活后立即炸空中央 4×4 区域，并发放 3 个可放置的救命方块',
   rescueAdReal: '看激励视频复活',
   rescueAdSimulated: '模拟激励广告复活',
@@ -46,6 +50,14 @@ export const ZH = Object.freeze({
   keepPlaying: '继续游戏',
   close: '关闭',
   statsSummary: (score, lines, maxCombo) => `本局得分 ${score} · 消除 ${lines} 行 · 最高连击 ${maxCombo}`,
+  gemNames: Object.freeze({
+    diamond: '蓝钻',
+    pentagon: '橙晶',
+    star: '金星',
+    ruby: '红宝',
+    spike: '紫晶',
+    emerald: '绿钻',
+  }),
   toast: Object.freeze({
     unplaceablePiece: '当前棋盘放不下这个方块',
     invalidDrop: '请将方块拖到空位上放置',

@@ -1,6 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createRewardedAdPlayer } from '../wechat-minigame/src/ads.js';
+import { createInterstitialAdPlayer, createRewardedAdPlayer } from '../wechat-minigame/src/ads.js';
+import {
+  INTERSTITIAL_AD_UNIT_ID,
+  INTERSTITIAL_LEVEL_CADENCE,
+  INTERSTITIAL_MIN_COOLDOWN_MS,
+  INTERSTITIAL_START_LEVEL,
+  REWARDED_VIDEO_AD_UNIT_ID,
+} from '../wechat-minigame/src/ad-config.js';
 
 function fakeAd() {
   const listeners = { close: new Set(), error: new Set() };
@@ -16,6 +23,14 @@ function fakeAd() {
     error(error) { for (const fn of [...listeners.error]) fn(error); },
   };
 }
+
+test('default ad unit IDs remain intentionally blank in repository', () => {
+  assert.equal(REWARDED_VIDEO_AD_UNIT_ID, '');
+  assert.equal(INTERSTITIAL_AD_UNIT_ID, '');
+  assert.equal(INTERSTITIAL_START_LEVEL, 3);
+  assert.equal(INTERSTITIAL_LEVEL_CADENCE, 3);
+  assert.ok(INTERSTITIAL_MIN_COOLDOWN_MS >= 60000);
+});
 
 test('rewarded video is disabled without a configured placement ID', async () => {
   const player = createRewardedAdPlayer({ createRewardedVideoAd() { throw new Error('must not create'); } }, '');
@@ -70,4 +85,35 @@ test('completed playback resolves true and retries loading when initial show fai
   assert.equal(await result, true);
   assert.equal(loadCalls, 1);
   assert.equal(showCalls, 2);
+});
+
+test('between-level interstitial respects observed startLevel=3, cadence=3, cooldown, and silent skip when blank', async () => {
+  const unconfigured = createInterstitialAdPlayer(
+    { createInterstitialAd() { throw new Error('must not create when blank'); } },
+    '',
+  );
+  assert.equal(unconfigured.isConfigured(), false);
+  assert.equal(await unconfigured.showBetweenLevels(3, 100000), false);
+
+  let shows = 0;
+  const player = createInterstitialAdPlayer(
+    { createInterstitialAd: () => ({ show: async () => { shows += 1; } }) },
+    'adunit-interstitial-test',
+    { startLevel: 3, cadence: 3, minCooldownMs: 90000 },
+  );
+  assert.equal(player.isConfigured(), true);
+  // L1 & L2 never trigger interstitial
+  assert.equal(await player.showBetweenLevels(1, 100000), false);
+  assert.equal(await player.showBetweenLevels(2, 200000), false);
+  // L3 triggers at natural pause
+  assert.equal(await player.showBetweenLevels(3, 300000), true);
+  assert.equal(shows, 1);
+  // L4 & L5 skip
+  assert.equal(await player.showBetweenLevels(4, 400000), false);
+  assert.equal(await player.showBetweenLevels(5, 500000), false);
+  // L6 inside cooldown skips
+  assert.equal(await player.showBetweenLevels(6, 350000), false);
+  // L6 after cooldown triggers
+  assert.equal(await player.showBetweenLevels(6, 400000), true);
+  assert.equal(shows, 2);
 });

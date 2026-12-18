@@ -8,6 +8,9 @@ test('standalone Block Blast player-facing copy is Simplified Chinese with no ha
     ZH.appDescription,
     ZH.level(2),
     ZH.target(1400),
+    ZH.collectTarget(6),
+    ZH.goalAchieved(128),
+    ZH.collectAchieved(6),
     ZH.bestScore(880),
     ZH.score(640),
     ZH.combo(3),
@@ -19,6 +22,7 @@ test('standalone Block Blast player-facing copy is Simplified Chinese with no ha
     ZH.deadlockTitle,
     ZH.deadlockReason(68, 2, '三乘三大块、五格大折角'),
     ZH.deadlockGap(2, 920, 1400, 480),
+    ZH.deadlockCollectGap(2, 4, 6, 2),
     ZH.rescueDesc,
     ZH.rescueAdReal,
     ZH.rescueAdSimulated,
@@ -35,6 +39,7 @@ test('standalone Block Blast player-facing copy is Simplified Chinese with no ha
     ZH.restartLevel,
     ZH.retryLevel,
     ZH.nextLevel(2),
+    ...Object.values(ZH.gemNames),
   ];
 
   for (const text of copy) {

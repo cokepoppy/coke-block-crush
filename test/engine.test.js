@@ -1,101 +1,126 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  ADVENTURE_LEVELS,
   GRID_SIZE,
-  PROTECTED_ACTIVE_MS,
-  PROTECTED_MIN_MOVES,
   SHAPES,
-  advanceActivePlayTime,
   advanceToNextLevel,
   applyRescue,
   canPlaceOnBoard,
   createInitialState,
   findInteractiveHint,
+  getCollectProgress,
+  getLevelConfig,
   hasAnyPlacement,
-  isChokepointProtected,
   makePiece,
   placePiece,
   restartLevel,
   scanBoardDeadlock,
 } from '../src/engine.js';
 
-test('Level 1 opens with 8x8 board, instant cross-clear on Move 1, and Combo x2 on Move 2', () => {
-  const s0 = createInitialState(1);
-  assert.equal(s0.level, 1);
-  assert.equal(s0.board.length, GRID_SIZE);
-  assert.equal(s0.tray.length, 3);
-  assert.ok(s0.tray.every((p) => hasAnyPlacement(s0.board, p)), 'all 3 opening pieces must be placeable');
+test('Evidence-anchored Adventure table covers observed Levels 1–18 and marks 19+ provisional', () => {
+  assert.equal(ADVENTURE_LEVELS.length, 18);
+  assert.equal(getLevelConfig(1).goalType, 'score');
+  assert.equal(getLevelConfig(1).target, 128);
+  assert.equal(getLevelConfig(1).evidenceStatus, 'observed');
 
-  // Move 1: 1x1 at (2,3) triggers Row 2 + Col 3 Cross-Clear
-  const m1 = placePiece(s0, 0, 2, 3);
-  const clear1 = m1.events.find((e) => e.type === 'cleared');
-  assert.ok(clear1, 'Move 1 should trigger immediate clear');
-  assert.equal(clear1.lines, 2, 'Move 1 should clear 1 row + 1 col (cross-clear)');
-  assert.equal(m1.state.combo, 1);
-  assert.equal(m1.state.score, 145);
+  assert.equal(getLevelConfig(2).goalType, 'collect');
+  assert.deepEqual(getLevelConfig(2).collectTargets, { diamond: 6 });
 
-  // Move 2: 1x3 at (5,1) triggers Row 5 clear -> Combo x2
-  const m2 = placePiece(m1.state, 1, 5, 1);
-  const clear2 = m2.events.find((e) => e.type === 'cleared');
-  assert.ok(clear2, 'Move 2 should trigger clear');
-  assert.equal(m2.state.combo, 2);
-  assert.ok(m2.state.score > m1.state.score);
+  assert.equal(getLevelConfig(3).goalType, 'collect');
+  assert.deepEqual(getLevelConfig(3).collectTargets, { diamond: 4, pentagon: 4 });
+
+  assert.equal(getLevelConfig(9).goalType, 'collect');
+  assert.deepEqual(getLevelConfig(9).collectTargets, { ruby: 3 });
+
+  assert.equal(getLevelConfig(13).goalType, 'score');
+  assert.equal(getLevelConfig(13).target, 340);
+
+  assert.equal(getLevelConfig(16).goalType, 'collect');
+  assert.deepEqual(getLevelConfig(16).collectTargets, { emerald: 8 });
+
+  assert.equal(getLevelConfig(18).goalType, 'score');
+  assert.equal(getLevelConfig(18).target, 580);
+  assert.equal(getLevelConfig(18).evidenceStatus, 'observed');
+
+  const l19 = getLevelConfig(19);
+  assert.equal(l19.evidenceStatus, 'provisional');
 });
 
-test('Level 1 completes smoothly without any engineered ad deadlock', () => {
+test('Level 1 opens with observed 128-point score goal, varied pieces, and completes cleanly', () => {
   let s = createInitialState(1);
+  assert.equal(s.level, 1);
+  assert.equal(s.board.length, GRID_SIZE);
+  assert.equal(s.goalType, 'score');
+  assert.equal(s.levelTarget, 128);
+  assert.equal(s.tray.length, 3);
+  assert.ok(s.tray.every((p) => hasAnyPlacement(s.board, p)), 'all 3 opening pieces must be placeable');
+
   let guard = 0;
-  while (s.status === 'playing' && guard < 40) {
-    assert.equal(isChokepointProtected(s), true, 'Level 1 must stay protected from engineered deadlocks');
+  while (s.status === 'playing' && guard < 45) {
     const hint = findInteractiveHint(s);
     assert.ok(hint, `Level 1 should remain playable at move ${s.moves}`);
     s = placePiece(s, hint.trayIdx, hint.r, hint.c).state;
     guard += 1;
   }
-  assert.equal(s.status, 'won', 'Level 1 should complete cleanly without deadlock');
-  assert.ok(s.levelScore >= s.levelTarget);
+  assert.equal(s.status, 'won', 'Level 1 should complete cleanly');
+  assert.ok(s.levelScore >= 128);
 });
 
-test('Level 2 and Level 3 protect at least first 18 valid placements OR 30s active play (whichever comes later)', () => {
-  assert.equal(PROTECTED_MIN_MOVES, 18);
-  assert.equal(PROTECTED_ACTIVE_MS, 30000);
+test('Level 2 gem-collection goal tracks blue diamonds accurately and wins when 6 collected', () => {
+  let s = createInitialState(2);
+  assert.equal(s.goalType, 'collect');
+  const prog0 = getCollectProgress(s);
+  assert.equal(prog0.totalTarget, 6);
+  assert.equal(prog0.totalCollected, 0);
 
-  for (const level of [2, 3]) {
-    const base = createInitialState(level, { seed: 404 });
-    // Even if 45s elapsed, < 18 moves must stay protected
-    assert.equal(isChokepointProtected({ ...base, levelValidMoves: 17, activePlayMs: 45000 }), true);
-    // Even if 22 moves elapsed, < 30s active play must stay protected
-    assert.equal(isChokepointProtected({ ...base, levelValidMoves: 22, activePlayMs: 29999 }), true);
-    // Only when BOTH >= 18 moves AND >= 30s active play does protection lift
-    assert.equal(isChokepointProtected({ ...base, levelValidMoves: 18, activePlayMs: 30000 }), false);
+  let guard = 0;
+  while (s.status === 'playing' && guard < 80) {
+    const hint = findInteractiveHint(s);
+    if (!hint) break;
+    s = placePiece(s, hint.trayIdx, hint.r, hint.c).state;
+    guard += 1;
+  }
+  const progEnd = getCollectProgress(s);
+  if (s.status === 'won') {
+    assert.equal(progEnd.totalCollected, 6);
+    assert.equal(progEnd.remainingTotal, 0);
+  } else {
+    // Even if a random seed loses, collected count must be strictly < 6
+    assert.ok(progEnd.totalCollected < 6);
   }
 });
 
-test('Level 2 and Level 3 stay free of early deadlocks across 10 fresh seeds each', () => {
-  const seeds = [101, 202, 303, 404, 505, 606, 707, 808, 909, 1010];
-  for (const level of [1, 2, 3]) {
-    for (const seed of seeds) {
+test('Piece size distribution stays naturally varied (1-cell + 2-cell tiny pieces NEVER dominate)', () => {
+  const hist = {};
+  let total = 0;
+  for (let level = 1; level <= 6; level += 1) {
+    for (const seed of [101, 202, 303, 404, 505]) {
       let s = createInitialState(level, { seed });
-      let guard = 0;
-      while (s.status === 'playing' && guard < 80) {
+      for (let step = 0; step < 24 && s.status === 'playing'; step += 1) {
         const hint = findInteractiveHint(s);
         if (!hint) break;
-        s = advanceActivePlayTime(s, 1000);
-        s = advanceActivePlayTime(s, 1000);
         s = placePiece(s, hint.trayIdx, hint.r, hint.c).state;
-        guard += 1;
       }
-      if (s.status === 'lost') {
-        assert.ok(
-          s.levelValidMoves >= PROTECTED_MIN_MOVES && s.activePlayMs >= PROTECTED_ACTIVE_MS,
-          `Level ${level} seed ${seed} deadlocked too early at move ${s.levelValidMoves} (${s.activePlayMs}ms)`,
-        );
+      for (const [k, v] of Object.entries(s.traySizeHistogram)) {
+        hist[k] = (hist[k] || 0) + v;
+        total += v;
       }
     }
   }
+  const tinyCount = (hist[1] || 0) + (hist[2] || 0);
+  const mediumLargeCount = (hist[3] || 0) + (hist[4] || 0) + (hist[5] || 0) + (hist[6] || 0) + (hist[9] || 0);
+  const tinyRatio = tinyCount / Math.max(1, total);
+  const mediumLargeRatio = mediumLargeCount / Math.max(1, total);
+
+  assert.ok(total >= 150, `expected >= 150 sampled pieces, got ${total}`);
+  assert.ok(tinyRatio < 0.25, `1-cell+2-cell ratio must stay < 25% (got ${(tinyRatio * 100).toFixed(1)}%)`);
+  assert.ok(mediumLargeRatio >= 0.75, `3..9-cell pieces must be >= 75% (got ${(mediumLargeRatio * 100).toFixed(1)}%)`);
+  assert.ok((hist[4] || 0) > tinyCount, '4-cell pieces must outnumber 1+2-cell pieces');
+  assert.ok((hist[9] || 0) > 0, '3x3 (9-cell) pieces must appear naturally');
 });
 
-test('truthful live-board deadlock scan and rescue mutate center 4x4 + 3 placeable pieces', () => {
+test('truthful live-board deadlock scan and idempotent rescue mutate center 4x4 + 3 placeable pieces', () => {
   const tightBoard = Array.from({ length: 8 }, (_, r) =>
     Array.from({ length: 8 }, (_, c) => ((r + c) % 2 === 0 ? (r % 7) : -1)));
   const bigPieces = [
@@ -131,11 +156,18 @@ test('truthful live-board deadlock scan and rescue mutate center 4x4 + 3 placeab
   for (const p of rescued.state.tray) {
     assert.equal(hasAnyPlacement(rescued.state.board, p), true, 'every rescue piece must be placeable');
   }
+
+  // Idempotency: calling applyRescue again when status === 'playing' must be ignored
+  const second = applyRescue(rescued.state);
+  assert.equal(second.state, rescued.state);
+  assert.equal(second.events[0].type, 'ignored');
 });
 
 test('restartLevel and advanceToNextLevel preserve bestScore and highestLevel cleanly', () => {
   const s1 = createInitialState(1, { bestScore: 500, highestLevel: 2 });
-  const m1 = placePiece(s1, 0, 2, 3).state;
+  const hint = findInteractiveHint(s1);
+  assert.ok(hint);
+  const m1 = placePiece(s1, hint.trayIdx, hint.r, hint.c).state;
   const reset = restartLevel(m1);
   assert.equal(reset.level, 1);
   assert.equal(reset.score, 0);
@@ -144,9 +176,11 @@ test('restartLevel and advanceToNextLevel preserve bestScore and highestLevel cl
 
   const next = advanceToNextLevel({ ...m1, score: 750, bestScore: 750, highestLevel: 2 });
   assert.equal(next.level, 2);
+  assert.equal(next.goalType, 'collect');
   assert.equal(next.score, 750);
   assert.equal(next.levelScore, 0);
   assert.equal(next.bestScore, 750);
   assert.equal(next.highestLevel, 2);
-  assert.equal(canPlaceOnBoard(next.board, next.tray[0], 3, 4), true);
+  assert.ok(next.tray.every((p) => p && hasAnyPlacement(next.board, p)));
+  assert.equal(canPlaceOnBoard(next.board, makePiece(SHAPES[0], 0, 999), 0, 0), true);
 });

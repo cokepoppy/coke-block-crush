@@ -1,4 +1,5 @@
 import {
+  GEM_STYLES,
   GRID_SIZE,
   PALETTE,
   advanceActivePlayTime,
@@ -8,6 +9,7 @@ import {
   createInitialState,
   findInteractiveHint,
   getBoardOccupancy,
+  getCollectProgress,
   getPreviewClears,
   hasAnyPlacement,
   placePiece,
@@ -17,6 +19,7 @@ import {
   attemptAutoStartMusic,
   audioSettings,
   getAudioAudit,
+  getAudioLog,
   playBlast,
   playClear,
   playClick,
@@ -32,8 +35,14 @@ import {
   toggleMusic,
   unlockAudio,
 } from './audio.js';
-import { REWARDED_VIDEO_AD_UNIT_ID } from './ad-config.js';
-import { createRewardedAdPlayer } from './ads.js';
+import {
+  INTERSTITIAL_AD_UNIT_ID,
+  INTERSTITIAL_LEVEL_CADENCE,
+  INTERSTITIAL_MIN_COOLDOWN_MS,
+  INTERSTITIAL_START_LEVEL,
+  REWARDED_VIDEO_AD_UNIT_ID,
+} from './ad-config.js';
+import { createInterstitialAdPlayer, createRewardedAdPlayer } from './ads.js';
 import { ZH } from '../../src/locale-zh.js';
 
 const DESIGN_W = 390;
@@ -63,6 +72,12 @@ const LAYOUT = {
 const canvas = wx.createCanvas();
 const ctx = canvas.getContext('2d');
 const rewardedAd = createRewardedAdPlayer(wx, REWARDED_VIDEO_AD_UNIT_ID);
+const interstitialAd = createInterstitialAdPlayer(wx, INTERSTITIAL_AD_UNIT_ID, {
+  startLevel: INTERSTITIAL_START_LEVEL,
+  cadence: INTERSTITIAL_LEVEL_CADENCE,
+  minCooldownMs: INTERSTITIAL_MIN_COOLDOWN_MS,
+});
+const interstitialOffers = [];
 
 let customFont = '';
 try {
@@ -322,6 +337,68 @@ function drawBevelBlock(x, y, size, colorIdx, alpha = 1, greyed = false) {
 
   ctx.fillStyle = 'rgba(255,255,255,0.28)';
   ctx.fillRect(x + b, y + b, size - b * 2, Math.max(2, b * 0.45));
+  ctx.restore();
+}
+
+function drawGemIcon(cx, cy, size, gemType, alpha = 1) {
+  const style = GEM_STYLES[gemType];
+  if (!style) return;
+  const r = size * 0.5;
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  ctx.translate(cx, cy);
+  ctx.lineWidth = Math.max(1.4, size * 0.09);
+  ctx.strokeStyle = style.dark;
+  ctx.fillStyle = style.fill;
+
+  ctx.beginPath();
+  if (gemType === 'diamond' || gemType === 'emerald') {
+    ctx.moveTo(0, -r);
+    ctx.lineTo(r * 0.86, -r * 0.12);
+    ctx.lineTo(0, r);
+    ctx.lineTo(-r * 0.86, -r * 0.12);
+  } else if (gemType === 'pentagon') {
+    for (let i = 0; i < 5; i += 1) {
+      const a = (i * Math.PI * 2) / 5 - Math.PI / 2;
+      const px = Math.cos(a) * r;
+      const py = Math.sin(a) * r;
+      if (i === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+  } else if (gemType === 'star') {
+    for (let i = 0; i < 10; i += 1) {
+      const rad = i % 2 === 0 ? r : r * 0.46;
+      const a = (i * Math.PI) / 5 - Math.PI / 2;
+      const px = Math.cos(a) * rad;
+      const py = Math.sin(a) * rad;
+      if (i === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+  } else if (gemType === 'ruby') {
+    ctx.moveTo(-r * 0.55, -r * 0.92);
+    ctx.lineTo(r * 0.55, -r * 0.92);
+    ctx.lineTo(r * 0.95, -r * 0.25);
+    ctx.lineTo(0, r);
+    ctx.lineTo(-r * 0.95, -r * 0.25);
+  } else {
+    // spike / crystal
+    ctx.moveTo(0, -r);
+    ctx.lineTo(r * 0.72, -r * 0.28);
+    ctx.lineTo(r * 0.52, r * 0.85);
+    ctx.lineTo(0, r);
+    ctx.lineTo(-r * 0.52, r * 0.85);
+    ctx.lineTo(-r * 0.72, -r * 0.28);
+  }
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+
+  // Inner specular facet
+  ctx.beginPath();
+  ctx.arc(-r * 0.2, -r * 0.24, Math.max(1.5, r * 0.26), 0, Math.PI * 2);
+  ctx.fillStyle = style.light;
+  ctx.globalAlpha = alpha * 0.85;
+  ctx.fill();
   ctx.restore();
 }
 
@@ -716,7 +793,28 @@ function doRestartCurrentLevel() {
   render(Date.now());
 }
 
-function doAdvanceNextLevel() {
+async function doAdvanceNextLevel() {
+  if (adActionLock) return;
+  const clearedLevel = state.level;
+  const now = Date.now();
+  const eligible = interstitialAd.shouldOfferAfterLevel(clearedLevel, now);
+  const configured = interstitialAd.isConfigured();
+  let shown = false;
+
+  if (eligible && configured) {
+    adActionLock = true;
+    setAdAudioPaused(true);
+    try {
+      shown = await interstitialAd.showBetweenLevels(clearedLevel, now);
+    } catch {
+      shown = false;
+    } finally {
+      setAdAudioPaused(false);
+      adActionLock = false;
+    }
+  }
+  interstitialOffers.push({ clearedLevel, eligible, configured, shown, ts: now });
+
   clearTimers();
   clearEffects();
   dragging = null;
@@ -752,6 +850,7 @@ function executeRescueSuccess() {
     }
   }
   shakeMag = 9;
+  playBlast();
   playRevive();
   spawnBurst(DESIGN_W / 2, 360, 34);
   floatingTexts.push({
@@ -931,7 +1030,8 @@ function render(now = Date.now()) {
   ctx.textBaseline = 'middle';
   ctx.fillText(`🏆 ${ZH.bestScore(state.bestScore)}`, 159, hudY + 16);
 
-  // Target pill
+  // Target pill (score vs collect)
+  const collectProg = getCollectProgress(state);
   roundRectPath(224, hudY, 150, 32, 16);
   ctx.fillStyle = 'rgba(255, 199, 20, 0.24)';
   ctx.fill();
@@ -941,7 +1041,10 @@ function render(now = Date.now()) {
   ctx.fillStyle = '#FFE98A';
   ctx.font = fontSpec('900', 12.5);
   ctx.textAlign = 'center';
-  ctx.fillText(`${ZH.level(state.level)} · ${ZH.target(state.levelTarget)}`, 299, hudY + 16);
+  const targetPillText = state.goalType === 'collect'
+    ? `${ZH.level(state.level)} · ${ZH.collectTarget(collectProg.remainingTotal)}`
+    : `${ZH.level(state.level)} · ${ZH.target(state.levelTarget)}`;
+  ctx.fillText(targetPillText, 299, hudY + 16);
 
   // Center big score + combo aura
   const scoreY = hudY + 60;
@@ -967,34 +1070,50 @@ function render(now = Date.now()) {
     lineWidth: 5,
   });
 
-  // Goal progress bar
+  // Goal progress bar (score bar or gem collection chips)
   const barY = scoreY + 28;
-  roundRectPath(26, barY, DESIGN_W - 52, 22, 11);
-  ctx.fillStyle = 'rgba(14, 23, 58, 0.48)';
+  roundRectPath(26, barY, DESIGN_W - 52, 24, 12);
+  ctx.fillStyle = 'rgba(14, 23, 58, 0.52)';
   ctx.fill();
   ctx.fillStyle = '#FFE47A';
   ctx.font = fontSpec('800', 11);
   ctx.textAlign = 'left';
   ctx.textBaseline = 'middle';
-  ctx.fillText(ZH.level(state.level), 38, barY + 11);
+  ctx.fillText(ZH.level(state.level), 38, barY + 12);
 
-  const trackX = 96;
-  const trackW = DESIGN_W - 196;
-  roundRectPath(trackX, barY + 7, trackW, 8, 4);
-  ctx.fillStyle = 'rgba(255,255,255,0.16)';
-  ctx.fill();
-  const pct = Math.min(1, state.levelScore / Math.max(1, state.levelTarget));
-  if (pct > 0) {
-    const fg = ctx.createLinearGradient(trackX, 0, trackX + trackW, 0);
-    fg.addColorStop(0, '#FFD740');
-    fg.addColorStop(1, '#FF7A1A');
-    roundRectPath(trackX, barY + 7, Math.max(8, trackW * pct), 8, 4);
-    ctx.fillStyle = fg;
+  if (state.goalType === 'collect' && collectProg.items.length > 0) {
+    const items = collectProg.items;
+    const areaX = 94;
+    const areaW = DESIGN_W - 132;
+    const slotW = areaW / items.length;
+    items.forEach((it, idx) => {
+      const cx = areaX + slotW * idx + slotW * 0.5;
+      drawGemIcon(cx - 20, barY + 12, 15, it.gemType, 1);
+      ctx.font = fontSpec('900', 11.5);
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = it.done ? '#4ade80' : '#ffffff';
+      ctx.fillText(it.done ? '✓' : `${it.collected}/${it.target}`, cx - 9, barY + 12.5);
+    });
+  } else {
+    const trackX = 96;
+    const trackW = DESIGN_W - 196;
+    roundRectPath(trackX, barY + 8, trackW, 8, 4);
+    ctx.fillStyle = 'rgba(255,255,255,0.16)';
     ctx.fill();
+    const pct = Math.min(1, state.levelScore / Math.max(1, state.levelTarget));
+    if (pct > 0) {
+      const fg = ctx.createLinearGradient(trackX, 0, trackX + trackW, 0);
+      fg.addColorStop(0, '#FFD740');
+      fg.addColorStop(1, '#FF7A1A');
+      roundRectPath(trackX, barY + 8, Math.max(8, trackW * pct), 8, 4);
+      ctx.fillStyle = fg;
+      ctx.fill();
+    }
+    ctx.fillStyle = '#ffffff';
+    ctx.textAlign = 'right';
+    ctx.fillText(ZH.levelProgress(state.levelScore, state.levelTarget), DESIGN_W - 38, barY + 12);
   }
-  ctx.fillStyle = '#ffffff';
-  ctx.textAlign = 'right';
-  ctx.fillText(ZH.levelProgress(state.levelScore, state.levelTarget), DESIGN_W - 38, barY + 11);
 
   // Danger banner (only on true deadlock)
   if (dangerBanner && !modal) {
@@ -1049,6 +1168,10 @@ function render(now = Date.now()) {
           ctx.translate(-(x + cellSize / 2), -(y + cellSize / 2));
         }
         drawBevelBlock(x, y, cellSize, inPreview && previewColor >= 0 ? previewColor : val, 1, greyed);
+        const cellGem = state.gemGrid?.[r]?.[c];
+        if (cellGem) {
+          drawGemIcon(x + cellSize / 2, y + cellSize / 2, cellSize * 0.56, cellGem, greyed ? 0.55 : 1);
+        }
         if (inPreview && !greyed) {
           ctx.strokeStyle = `rgba(255,255,255,${0.45 + pulse * 0.45})`;
           ctx.lineWidth = 2.2;
@@ -1115,8 +1238,13 @@ function render(now = Date.now()) {
     ctx.scale(0.75 + 0.25 * ease, 0.75 + 0.25 * ease);
     const ox = -pw / 2;
     const oy = -ph / 2;
-    for (const [dr, dc] of piece.cells) {
-      drawBevelBlock(ox + dc * (cell + gap), oy + dr * (cell + gap), cell, piece.color, alpha);
+    for (let k = 0; k < piece.cells.length; k += 1) {
+      const [dr, dc] = piece.cells[k];
+      const bx = ox + dc * (cell + gap);
+      const by = oy + dr * (cell + gap);
+      drawBevelBlock(bx, by, cell, piece.color, alpha);
+      const pg = piece.cellGems?.[k];
+      if (pg) drawGemIcon(bx + cell / 2, by + cell / 2, cell * 0.58, pg, alpha);
     }
     if (!placeable) {
       ctx.strokeStyle = 'rgba(251, 113, 133, 0.95)';
@@ -1164,8 +1292,13 @@ function render(now = Date.now()) {
     const ph = piece.rows * (cell + cellGap) - cellGap;
     const ox = x - pw / 2;
     const oy = y - liftY - ph / 2;
-    for (const [dr, dc] of piece.cells) {
-      drawBevelBlock(ox + dc * (cell + cellGap), oy + dr * (cell + cellGap), cell, piece.color, 0.96);
+    for (let k = 0; k < piece.cells.length; k += 1) {
+      const [dr, dc] = piece.cells[k];
+      const bx = ox + dc * (cell + cellGap);
+      const by = oy + dr * (cell + cellGap);
+      drawBevelBlock(bx, by, cell, piece.color, 0.96);
+      const pg = piece.cellGems?.[k];
+      if (pg) drawGemIcon(bx + cell / 2, by + cell / 2, cell * 0.56, pg, 0.96);
     }
   }
 
@@ -1296,8 +1429,11 @@ function renderModal(now) {
       ctx.fillText(line, DESIGN_W / 2, card.y + 72 + idx * 20);
     });
 
+    const collectProg = getCollectProgress(state);
     const gap = Math.max(1, state.levelTarget - state.levelScore);
-    const gapText = ZH.deadlockGap(state.level, state.levelScore, state.levelTarget, gap);
+    const gapText = state.goalType === 'collect'
+      ? ZH.deadlockCollectGap(state.level, collectProg.totalCollected, collectProg.totalTarget, collectProg.remainingTotal)
+      : ZH.deadlockGap(state.level, state.levelScore, state.levelTarget, gap);
     ctx.fillStyle = '#e0e7ff';
     ctx.font = fontSpec('800', 13);
     ctx.fillText(gapText, DESIGN_W / 2, card.y + 118);
@@ -1599,7 +1735,10 @@ function renderModal(now) {
     });
 
     // Goal achieved pill (kept strictly inside card)
-    const goalBadgeText = `${state.levelTitle || ZH.level(state.level)} · ${ZH.goalAchieved(state.levelTarget)}`;
+    const winCollectProg = getCollectProgress(state);
+    const goalBadgeText = state.goalType === 'collect'
+      ? `${state.levelTitle || ZH.level(state.level)} · ${ZH.collectAchieved(winCollectProg.totalTarget)}`
+      : `${state.levelTitle || ZH.level(state.level)} · ${ZH.goalAchieved(state.levelTarget)}`;
     roundRectPath(card.x + 28, card.y + 114, card.w - 56, 26, 13);
     ctx.fillStyle = 'rgba(34, 197, 94, 0.24)';
     ctx.fill();
@@ -1891,6 +2030,13 @@ if (wx.__BLOCK_CRUSH_TEST_HOOKS__) {
     return {
       level: state.level,
       levelTitle: state.levelTitle,
+      goalType: state.goalType,
+      evidenceStatus: state.evidenceStatus,
+      evidenceRef: state.evidenceRef,
+      collectProgress: getCollectProgress(state),
+      traySizeHistogram: { ...state.traySizeHistogram },
+      interstitialConfigured: interstitialAd.isConfigured(),
+      interstitialOffers: interstitialOffers.slice(),
       winStarsEarned,
       confettiActive: confetti.length,
       score: state.score,
@@ -1915,6 +2061,7 @@ if (wx.__BLOCK_CRUSH_TEST_HOOKS__) {
       simAdState: simAdState ? { ...simAdState } : null,
       adConfigured: rewardedAd.isConfigured(),
       audio: getAudioAudit(),
+      audioLog: getAudioLog(),
       animEvents,
       activeVfx: particles.length + clearBeams.length + floatingTexts.length + shockRings.length,
       board: state.board.map((row) => row.slice()),

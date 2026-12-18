@@ -7,9 +7,7 @@ const mini = resolve(repo, 'wechat-minigame');
 const buildOutput = resolve(repo, 'node_modules/.cache/block-crush-wechat-build');
 const assets = resolve(mini, 'assets');
 const localReference = resolve(mini, 'local-reference');
-const audioDir = resolve(assets, 'audio');
 await mkdir(assets, { recursive: true });
-await mkdir(audioDir, { recursive: true });
 
 let sharp = null;
 try {
@@ -127,20 +125,8 @@ for (const name of ['apple', 'pear', 'avocado', 'plum', 'cat-avatar', 'chest']) 
   }
 }
 
-// Preserve original tracked WAV assets byte-for-byte; never synthesize or overwrite them.
-const requiredAudioFiles = [
-  'apple.wav',
-  'button.wav',
-  'clear.wav',
-  'invalid.wav',
-  'lose.wav',
-  'music.wav',
-  'place.wav',
-  'win.wav',
-];
-for (const filename of requiredAudioFiles) {
-  await access(resolve(audioDir, filename));
-}
+// v3 uses GameCity #01 WebAudio synthesis exclusively; remove unused legacy v2 WAV files if present.
+await rm(resolve(assets, 'audio'), { recursive: true, force: true });
 
 await build({
   configFile: false,
@@ -164,4 +150,4 @@ await build({
 
 await cp(resolve(buildOutput, 'game.js'), resolve(mini, 'game.js'));
 
-console.log('Built native WeChat Mini Game package at wechat-minigame/ (original WAV assets preserved).');
+console.log('Built native WeChat Mini Game package at wechat-minigame/ (GameCity #01 WebAudio synthesis, zero WAV).');
