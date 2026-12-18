@@ -283,7 +283,7 @@ async function runDeviceSuite(device, captureMedia) {
   assert.equal(initial.level, 1);
   assert.equal(initial.goalType, 'score');
   assert.equal(initial.levelTarget, 128);
-  assert.equal(initial.evidenceStatus, 'observed');
+  assert.equal(initial.evidenceStatus, 'observed_exact');
   assert.equal(initial.status, 'playing');
   assert.equal(initial.modal, null);
   assert.equal(initial.adConfigured, false);
@@ -339,7 +339,7 @@ async function runDeviceSuite(device, captureMedia) {
   assert.equal(snap.level, 2);
   assert.equal(snap.goalType, 'collect');
   assert.equal(snap.collectProgress.totalTarget, 6);
-  assert.equal(snap.evidenceStatus, 'observed');
+  assert.equal(snap.evidenceStatus, 'observed_exact');
   if (captureMedia) {
     await page.screenshot({ path: path.join(evidenceDir, '04-l2-collect-gems.png') });
   }

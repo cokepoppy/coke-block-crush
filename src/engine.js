@@ -77,20 +77,63 @@ function buildBoardSpec(blocks = [], gems = []) {
 }
 
 /**
- * Evidence-anchored Adventure Level Table (Levels 1–18 directly observed from
- * FILGA 2024-01-16 fXc_7xwqIt4 and 2024-01-25 5GBg429vOqM Android builds).
- * Levels 19+ are explicitly marked provisional extensions.
+ * Pinned Target Official Build & Era (v4):
+ * Hungry Studio — Block Blast! Adventure Master (Android, Jan 2024 Palm-Tree Weekly Season)
+ * Sources:
+ *  - FILGA Part 1 (2024-01-16): https://www.youtube.com/watch?v=fXc_7xwqIt4 (L1–L11)
+ *  - FILGA Part 2 (2024-01-25): https://www.youtube.com/watch?v=5GBg429vOqM (L12–L18)
+ *
+ * Evidence status contract:
+ *  - 'observed_exact': All 64 cells of the settled initial 8x8 board (prior to first move),
+ *    goal, and level number are directly legible and cell-for-cell verified (17 levels: L1–L8, L10–L18).
+ *  - 'partial_occluded': Goal and non-occluded rows are directly observed, but rows 2–5 are
+ *    occluded by the Target Collection modal followed by a 23-second jump cut (L9 only; NOT claimed exact).
+ *  - 'unverified_provisional': Beyond L18; no public footage from the pinned Jan 2024 Palm-Tree season
+ *    was recovered (NOT claimed as original replicas).
+ *
+ * Cross-era recordings (2026-03 CherieGaming, 2026-03 Nova's Puzzle Den, 2026-08 RSQ World) are
+ * explicitly excluded from this level sequence.
  */
+export const PINNED_TARGET_BUILD = Object.freeze({
+  product: 'Block Blast! Adventure Master',
+  developer: 'Hungry Studio',
+  packageId: 'com.block.juggle',
+  era: 'Android Jan 2024 (Palm-Tree Weekly Adventure Season)',
+  sources: Object.freeze([
+    {
+      id: 'FILGA_2024_P1',
+      url: 'https://www.youtube.com/watch?v=fXc_7xwqIt4',
+      publisher: 'FILGA',
+      publishedAt: '2024-01-16',
+      levels: 'L1-L11',
+    },
+    {
+      id: 'FILGA_2024_P2',
+      url: 'https://www.youtube.com/watch?v=5GBg429vOqM',
+      publisher: 'FILGA',
+      publishedAt: '2024-01-25',
+      levels: 'L12-L18 (note: video spliced L16 @ 06:15 before L15 @ 08:16; restored to true in-game order)',
+    },
+  ]),
+  verifiedExactLevels: Object.freeze([1, 2, 3, 4, 5, 6, 7, 8, 10, 11, 12, 13, 14, 15, 16, 17, 18]),
+  partialOccludedLevels: Object.freeze([9]),
+});
+
 export const ADVENTURE_LEVELS = Object.freeze([
   {
     level: 1,
     title: '冒险启程',
     goalType: 'score',
     target: 128,
-    evidenceStatus: 'observed',
-    evidenceRef: 'FILGA fXc_7xwqIt4 00:00-00:40 (Android 2024-01-16)',
-    // Sparse 7-block green opening from 00:02
-    blocks: [[0, 1, 3], [0, 6, 3], [2, 0, 3], [4, 1, 3], [4, 6, 3], [6, 3, 3], [6, 4, 3]],
+    evidenceStatus: 'observed_exact',
+    evidenceRef: 'FILGA_2024_P1 fXc_7xwqIt4 @ 00:02 (8 green blocks; v3 missed [2,7])',
+    unknownCells: [],
+    blocks: [
+      [0, 1, 3], [0, 6, 3],
+      [2, 0, 3], [2, 7, 3],
+      [4, 1, 3], [4, 6, 3],
+      [6, 3, 3], [6, 4, 3],
+    ],
     gems: [],
     solvableAssist: true,
   },
@@ -100,10 +143,14 @@ export const ADVENTURE_LEVELS = Object.freeze([
     goalType: 'collect',
     target: 6,
     collectTargets: { diamond: 6 },
-    evidenceStatus: 'observed',
-    evidenceRef: 'FILGA fXc_7xwqIt4 00:42-01:02 (Android 2024-01-16)',
+    evidenceStatus: 'observed_exact',
+    evidenceRef: 'FILGA_2024_P1 fXc_7xwqIt4 @ 00:45 (4 blue diamonds)',
+    unknownCells: [],
     blocks: [],
-    gems: [[1, 2, 'diamond'], [1, 5, 'diamond'], [3, 3, 'diamond'], [3, 4, 'diamond']],
+    gems: [
+      [1, 2, 'diamond'], [1, 5, 'diamond'],
+      [3, 3, 'diamond'], [3, 4, 'diamond'],
+    ],
     solvableAssist: true,
   },
   {
@@ -112,12 +159,12 @@ export const ADVENTURE_LEVELS = Object.freeze([
     goalType: 'collect',
     target: 8,
     collectTargets: { diamond: 4, pentagon: 4 },
-    evidenceStatus: 'observed',
-    evidenceRef: 'FILGA fXc_7xwqIt4 01:06-01:43 (Android 2024-01-16; interstitial observed after clear @ 01:43)',
+    evidenceStatus: 'observed_exact',
+    evidenceRef: 'FILGA_2024_P1 fXc_7xwqIt4 @ 01:06 (6 gems; v3 hallucinated mid-play [2,4]; interstitial @ 01:44-01:45 after clear)',
+    unknownCells: [],
     blocks: [],
     gems: [
       [1, 3, 'pentagon'], [1, 4, 'pentagon'],
-      [2, 4, 'diamond'],
       [4, 1, 'diamond'], [4, 6, 'diamond'],
       [5, 3, 'pentagon'], [5, 4, 'pentagon'],
     ],
@@ -129,13 +176,14 @@ export const ADVENTURE_LEVELS = Object.freeze([
     goalType: 'collect',
     target: 12,
     collectTargets: { diamond: 4, pentagon: 4, star: 4 },
-    evidenceStatus: 'observed',
-    evidenceRef: 'FILGA fXc_7xwqIt4 01:46-02:26 (Android 2024-01-16)',
+    evidenceStatus: 'observed_exact',
+    evidenceRef: 'FILGA_2024_P1 fXc_7xwqIt4 @ 01:47 (8 gems; v3 hallucinated [7,2] and [7,5])',
+    unknownCells: [],
     blocks: [],
     gems: [
       [3, 2, 'star'], [3, 5, 'star'],
       [5, 3, 'diamond'], [5, 4, 'diamond'],
-      [7, 1, 'star'], [7, 2, 'pentagon'], [7, 3, 'diamond'], [7, 4, 'diamond'], [7, 5, 'pentagon'], [7, 6, 'star'],
+      [7, 1, 'star'], [7, 3, 'diamond'], [7, 4, 'diamond'], [7, 6, 'star'],
     ],
     solvableAssist: false,
   },
@@ -145,8 +193,9 @@ export const ADVENTURE_LEVELS = Object.freeze([
     goalType: 'collect',
     target: 4,
     collectTargets: { ruby: 4 },
-    evidenceStatus: 'observed',
-    evidenceRef: 'FILGA fXc_7xwqIt4 02:28-03:20 (Android 2024-01-16)',
+    evidenceStatus: 'observed_exact',
+    evidenceRef: 'FILGA_2024_P1 fXc_7xwqIt4 @ 02:30 (2 diagonal rubies, 0 ordinary blocks)',
+    unknownCells: [],
     blocks: [],
     gems: [[0, 0, 'ruby'], [7, 7, 'ruby']],
     solvableAssist: false,
@@ -157,8 +206,9 @@ export const ADVENTURE_LEVELS = Object.freeze([
     goalType: 'collect',
     target: 18,
     collectTargets: { diamond: 6, ruby: 6, star: 6 },
-    evidenceStatus: 'observed',
-    evidenceRef: 'FILGA fXc_7xwqIt4 03:24-04:04 (Android 2024-01-16)',
+    evidenceStatus: 'observed_exact',
+    evidenceRef: 'FILGA_2024_P1 fXc_7xwqIt4 @ 03:26 (8 gems)',
+    unknownCells: [],
     blocks: [],
     gems: [
       [0, 3, 'star'], [0, 4, 'star'],
@@ -170,17 +220,18 @@ export const ADVENTURE_LEVELS = Object.freeze([
   },
   {
     level: 7,
-    title: '紫垣宝塔',
+    title: '星钻阶梯',
     goalType: 'collect',
     target: 21,
     collectTargets: { diamond: 7, ruby: 7, star: 7 },
-    evidenceStatus: 'observed',
-    evidenceRef: 'FILGA fXc_7xwqIt4 04:05-05:10 (Android 2024-01-16)',
-    blocks: [[5, 1, 6], [5, 3, 6], [5, 4, 6], [5, 5, 6]],
+    evidenceStatus: 'observed_exact',
+    evidenceRef: 'FILGA_2024_P1 fXc_7xwqIt4 @ 04:09 (8 gems at rows 4/6/7, 0 purple blocks; v3 read mid-play frame)',
+    unknownCells: [],
+    blocks: [],
     gems: [
       [4, 3, 'star'], [4, 4, 'star'],
-      [5, 0, 'diamond'], [5, 2, 'ruby'], [5, 7, 'diamond'],
-      [6, 1, 'ruby'], [6, 3, 'star'], [6, 4, 'star'], [6, 6, 'ruby'],
+      [6, 0, 'diamond'], [6, 7, 'diamond'],
+      [7, 1, 'ruby'], [7, 3, 'star'], [7, 4, 'star'], [7, 6, 'ruby'],
     ],
     solvableAssist: false,
   },
@@ -190,26 +241,31 @@ export const ADVENTURE_LEVELS = Object.freeze([
     goalType: 'collect',
     target: 22,
     collectTargets: { diamond: 7, ruby: 7, spike: 8 },
-    evidenceStatus: 'observed',
-    evidenceRef: 'FILGA fXc_7xwqIt4 05:15-06:00 (Android 2024-01-16)',
-    blocks: [[0, 6, 1], [1, 5, 1], [1, 7, 1]],
+    evidenceStatus: 'observed_exact',
+    evidenceRef: 'FILGA_2024_P1 fXc_7xwqIt4 @ 05:16 (8 gems, 0 orange blocks; v3 read mid-play frame 05:17)',
+    unknownCells: [],
+    blocks: [],
     gems: [
       [0, 0, 'spike'], [0, 2, 'ruby'], [0, 5, 'ruby'], [0, 7, 'spike'],
-      [1, 3, 'diamond'], [1, 4, 'diamond'], [1, 6, 'ruby'],
+      [1, 3, 'diamond'], [1, 4, 'diamond'],
       [6, 3, 'diamond'], [6, 4, 'diamond'],
     ],
     solvableAssist: false,
   },
   {
     level: 9,
-    title: '红宝轻歌',
+    title: '红宝残图',
     goalType: 'collect',
-    target: 3,
-    collectTargets: { ruby: 3 },
-    evidenceStatus: 'observed',
-    evidenceRef: 'FILGA fXc_7xwqIt4 06:03-06:20 (Android 2024-01-16; breather/relief beat)',
-    blocks: [[0, 3, 5], [1, 4, 5], [3, 6, 4], [4, 6, 2], [5, 3, 1], [7, 4, 3]],
-    gems: [[3, 3, 'ruby'], [5, 4, 'ruby']],
+    target: 6,
+    collectTargets: { ruby: 6 },
+    evidenceStatus: 'partial_occluded',
+    evidenceRef: 'FILGA_2024_P1 fXc_7xwqIt4 @ 06:04 (goal=ruby x6; rows 2-5 occluded behind modal & 23s jump cut before 06:05; NOT claimed exact)',
+    unknownCells: [
+      'r2c0..r2c7', 'r3c0..r3c7', 'r4c0..r4c7', 'r5c0..r5c7',
+    ],
+    // Only the directly visible non-occluded blocks at 06:04 are seeded; rows 2-5 are left empty rather than guessed.
+    blocks: [[0, 3, 5], [0, 4, 5], [7, 4, 3]],
+    gems: [],
     solvableAssist: true,
   },
   {
@@ -218,12 +274,12 @@ export const ADVENTURE_LEVELS = Object.freeze([
     goalType: 'collect',
     target: 30,
     collectTargets: { diamond: 10, pentagon: 10, spike: 10 },
-    evidenceStatus: 'observed',
-    evidenceRef: 'FILGA fXc_7xwqIt4 06:23-07:41 (Android 2024-01-16)',
+    evidenceStatus: 'observed_exact',
+    evidenceRef: 'FILGA_2024_P1 fXc_7xwqIt4 @ 06:24 (6 gems; v3 hallucinated mid-play [1,4])',
+    unknownCells: [],
     blocks: [],
     gems: [
       [0, 1, 'diamond'], [0, 6, 'diamond'],
-      [1, 4, 'diamond'],
       [2, 0, 'pentagon'], [2, 7, 'pentagon'],
       [3, 1, 'spike'], [3, 6, 'spike'],
     ],
@@ -235,12 +291,14 @@ export const ADVENTURE_LEVELS = Object.freeze([
     goalType: 'collect',
     target: 36,
     collectTargets: { diamond: 12, pentagon: 12, spike: 12 },
-    evidenceStatus: 'observed',
-    evidenceRef: 'FILGA fXc_7xwqIt4 07:46-09:10 (Android 2024-01-16)',
-    blocks: [[5, 1, 1], [6, 0, 1], [6, 2, 1], [7, 1, 1], [5, 6, 6], [6, 5, 6], [7, 6, 6]],
+    evidenceStatus: 'observed_exact',
+    evidenceRef: 'FILGA_2024_P1 fXc_7xwqIt4 @ 07:46 (6 gems, 0 ordinary blocks; v3 read mid-play frame 07:48)',
+    unknownCells: [],
+    blocks: [],
     gems: [
-      [5, 2, 'pentagon'], [6, 1, 'spike'], [7, 2, 'diamond'],
-      [5, 5, 'diamond'], [6, 6, 'spike'], [7, 5, 'pentagon'],
+      [5, 1, 'spike'], [5, 6, 'spike'],
+      [6, 0, 'pentagon'], [6, 7, 'pentagon'],
+      [7, 1, 'diamond'], [7, 6, 'diamond'],
     ],
     solvableAssist: false,
   },
@@ -250,12 +308,13 @@ export const ADVENTURE_LEVELS = Object.freeze([
     goalType: 'collect',
     target: 36,
     collectTargets: { diamond: 12, pentagon: 12, ruby: 12 },
-    evidenceStatus: 'observed',
-    evidenceRef: 'FILGA 5GBg429vOqM 00:00-02:16 (Android 2024-01-25)',
+    evidenceStatus: 'observed_exact',
+    evidenceRef: 'FILGA_2024_P2 5GBg429vOqM @ 00:06 (8 gems; 2x2 diamonds at rows 4-5, v3 shifted to rows 3-4)',
+    unknownCells: [],
     blocks: [],
     gems: [
       [0, 2, 'ruby'], [0, 5, 'ruby'],
-      [3, 3, 'diamond'], [3, 4, 'diamond'], [4, 3, 'diamond'], [4, 4, 'diamond'],
+      [4, 3, 'diamond'], [4, 4, 'diamond'], [5, 3, 'diamond'], [5, 4, 'diamond'],
       [7, 0, 'pentagon'], [7, 7, 'pentagon'],
     ],
     solvableAssist: false,
@@ -265,8 +324,9 @@ export const ADVENTURE_LEVELS = Object.freeze([
     title: '海蓝弧阵',
     goalType: 'score',
     target: 340,
-    evidenceStatus: 'observed',
-    evidenceRef: 'FILGA 5GBg429vOqM 02:17-04:09 (Android 2024-01-25)',
+    evidenceStatus: 'observed_exact',
+    evidenceRef: 'FILGA_2024_P2 5GBg429vOqM @ 02:21 (18 blocks: 10 blue, 8 cyan)',
+    unknownCells: [],
     blocks: [
       [2, 0, 4], [2, 7, 4],
       [3, 1, 5], [3, 2, 5], [3, 3, 5], [3, 4, 5], [3, 5, 5], [3, 6, 5],
@@ -283,30 +343,47 @@ export const ADVENTURE_LEVELS = Object.freeze([
     title: '对称棋局',
     goalType: 'score',
     target: 400,
-    evidenceStatus: 'observed',
-    evidenceRef: 'FILGA 5GBg429vOqM 04:10-06:05 (Android 2024-01-25)',
+    evidenceStatus: 'observed_exact',
+    evidenceRef: 'FILGA_2024_P2 5GBg429vOqM @ 04:14 (20 blocks: 10 green, 10 orange; v3 missed 6 bottom orange blocks)',
+    unknownCells: [],
     blocks: [
       [0, 0, 3], [0, 2, 3], [0, 5, 3], [0, 7, 3],
       [1, 3, 1], [1, 4, 1],
       [3, 3, 1], [3, 4, 1],
       [4, 1, 3], [4, 6, 3],
       [5, 0, 3], [5, 7, 3],
-      [7, 0, 3], [7, 7, 3],
+      [6, 3, 1], [6, 4, 1],
+      [7, 0, 3], [7, 2, 1], [7, 3, 1], [7, 4, 1], [7, 5, 1], [7, 7, 3],
     ],
     gems: [],
     solvableAssist: false,
   },
   {
     level: 15,
-    title: '星舰高分',
+    title: '翠钻舒缓',
+    goalType: 'collect',
+    target: 8,
+    collectTargets: { emerald: 8 },
+    evidenceStatus: 'observed_exact',
+    evidenceRef: 'FILGA_2024_P2 5GBg429vOqM @ 08:18 (true L15 following Score 400 @ 08:16; 1 emerald at [3,4], 0 ordinary blocks; v3 swapped with L16 and added mid-play blocks)',
+    unknownCells: [],
+    blocks: [],
+    gems: [[3, 4, 'emerald']],
+    solvableAssist: true,
+  },
+  {
+    level: 16,
+    title: '红蓝壁垒',
     goalType: 'score',
     target: 470,
-    evidenceStatus: 'observed',
-    evidenceRef: 'FILGA 5GBg429vOqM 06:14-08:14 (Android 2024-01-25)',
+    evidenceStatus: 'observed_exact',
+    evidenceRef: 'FILGA_2024_P2 5GBg429vOqM @ 06:17 (menu @ 06:15 explicitly displays Level 16; 22 blocks: 14 blue, 8 red; v3 swapped with L15 and invented a 26-block ship)',
+    unknownCells: [],
     blocks: [
-      [2, 1, 5], [2, 2, 6], [2, 3, 6], [2, 4, 1], [2, 5, 1], [2, 6, 1],
-      [3, 0, 4], [3, 1, 5], [3, 2, 5], [3, 4, 0], [3, 5, 1], [3, 6, 2], [3, 7, 2],
-      [4, 1, 4], [4, 2, 4], [4, 4, 0], [4, 5, 2], [4, 6, 2],
+      [0, 0, 5], [0, 2, 5], [0, 3, 0], [0, 4, 0], [0, 5, 5], [0, 7, 5],
+      [1, 0, 5], [1, 3, 0], [1, 4, 0], [1, 7, 5],
+      [3, 0, 5], [3, 7, 5],
+      [4, 2, 5], [4, 5, 5],
       [5, 3, 0], [5, 4, 0],
       [6, 3, 0], [6, 4, 0],
       [7, 0, 5], [7, 2, 5], [7, 5, 5], [7, 7, 5],
@@ -315,24 +392,13 @@ export const ADVENTURE_LEVELS = Object.freeze([
     solvableAssist: false,
   },
   {
-    level: 16,
-    title: '翠钻舒缓',
-    goalType: 'collect',
-    target: 8,
-    collectTargets: { emerald: 8 },
-    evidenceStatus: 'observed',
-    evidenceRef: 'FILGA 5GBg429vOqM 08:15-08:52 (Android 2024-01-25; breather/relief beat)',
-    blocks: [[0, 0, 1], [0, 1, 1], [0, 2, 1], [0, 3, 1]],
-    gems: [[2, 4, 'emerald'], [3, 4, 'emerald'], [5, 2, 'emerald'], [5, 5, 'emerald']],
-    solvableAssist: true,
-  },
-  {
     level: 17,
     title: '双翼高压',
     goalType: 'score',
     target: 530,
-    evidenceStatus: 'observed',
-    evidenceRef: 'FILGA 5GBg429vOqM 08:53-12:02 (Android 2024-01-25)',
+    evidenceStatus: 'observed_exact',
+    evidenceRef: 'FILGA_2024_P2 5GBg429vOqM @ 08:57 (18 blocks: 16 blue, 2 orange)',
+    unknownCells: [],
     blocks: [
       [0, 2, 1], [0, 5, 1],
       [2, 1, 5], [2, 6, 5],
@@ -349,17 +415,17 @@ export const ADVENTURE_LEVELS = Object.freeze([
     title: '深蓝要塞',
     goalType: 'score',
     target: 580,
-    evidenceStatus: 'observed',
-    evidenceRef: 'FILGA 5GBg429vOqM 12:05-13:58 (Android 2024-01-25; high spatial pressure observed @ 396/580)',
+    evidenceStatus: 'observed_exact',
+    evidenceRef: 'FILGA_2024_P2 5GBg429vOqM @ 12:08 (24 blocks: 14 blue, 10 cyan; v3 included mid-play cyan S + [7,1]; deadlock + Revive modal observed @ 14:04-14:06 at 412/580)',
+    unknownCells: [],
     blocks: [
       [0, 1, 5], [0, 2, 5], [0, 5, 5], [0, 6, 5],
       [1, 3, 4], [1, 4, 4],
       [2, 1, 4], [2, 6, 4],
       [3, 1, 4], [3, 6, 4],
-      [4, 0, 5], [4, 2, 4], [4, 3, 4], [4, 4, 4], [4, 5, 4], [4, 6, 4], [4, 7, 5],
-      [5, 5, 4], [5, 6, 4],
-      [6, 1, 5], [6, 3, 5], [6, 4, 5], [6, 5, 4], [6, 6, 5],
-      [7, 0, 5], [7, 1, 5], [7, 3, 5], [7, 4, 5], [7, 7, 5],
+      [4, 0, 5], [4, 2, 4], [4, 3, 4], [4, 4, 4], [4, 5, 4], [4, 7, 5],
+      [6, 1, 5], [6, 3, 5], [6, 4, 5], [6, 6, 5],
+      [7, 0, 5], [7, 3, 5], [7, 4, 5], [7, 7, 5],
     ],
     gems: [],
     solvableAssist: false,
@@ -368,6 +434,35 @@ export const ADVENTURE_LEVELS = Object.freeze([
 
 export const LEVEL_CONFIGS = ADVENTURE_LEVELS;
 export const LEVEL_TARGETS = Object.freeze(ADVENTURE_LEVELS.map((cfg) => cfg.target));
+
+const COLOR_TOKENS = ['R', 'O', 'Y', 'G', 'C', 'B', 'P'];
+const GEM_TOKENS = {
+  diamond: 'GD',
+  pentagon: 'GP',
+  star: 'GS',
+  ruby: 'GR',
+  spike: 'GK',
+  emerald: 'GE',
+};
+
+export function boardMatrixToStrings(cfg) {
+  const { board, gemGrid } = buildBoardSpec(cfg.blocks || [], cfg.gems || []);
+  const rows = [];
+  for (let r = 0; r < GRID_SIZE; r += 1) {
+    const tokens = [];
+    for (let c = 0; c < GRID_SIZE; c += 1) {
+      if (gemGrid[r][c]) {
+        tokens.push(GEM_TOKENS[gemGrid[r][c]] || 'G?');
+      } else if (board[r][c] >= 0) {
+        tokens.push(COLOR_TOKENS[board[r][c]] || '?');
+      } else {
+        tokens.push('.');
+      }
+    }
+    rows.push(tokens.join(' '));
+  }
+  return rows;
+}
 
 function nextSeed(seed) {
   return (Math.imul(seed >>> 0, 1664525) + 1013904223) >>> 0;
@@ -394,7 +489,7 @@ export function getLevelConfig(level) {
   if (safeLevel <= ADVENTURE_LEVELS.length) {
     return ADVENTURE_LEVELS[safeLevel - 1];
   }
-  // Explicitly marked provisional extension beyond directly observed FILGA L1-18
+  // Explicitly marked unverified_provisional beyond observed FILGA L1-18 (NEVER labeled original replica)
   const extra = safeLevel - ADVENTURE_LEVELS.length;
   const isScore = extra % 3 === 0;
   if (isScore) {
@@ -403,8 +498,9 @@ export function getLevelConfig(level) {
       title: '无尽高分',
       goalType: 'score',
       target: 580 + extra * 50,
-      evidenceStatus: 'provisional',
-      evidenceRef: 'Provisional extension beyond observed FILGA L1-L18',
+      evidenceStatus: 'unverified_provisional',
+      evidenceRef: 'Unverified provisional continuation beyond pinned FILGA Jan 2024 L1-L18 (NOT an original replica)',
+      unknownCells: ['all_64_cells_unverified'],
       blocks: [],
       gems: [],
       solvableAssist: false,
@@ -417,8 +513,9 @@ export function getLevelConfig(level) {
     goalType: 'collect',
     target: perGem * 3,
     collectTargets: { diamond: perGem, star: perGem, ruby: perGem },
-    evidenceStatus: 'provisional',
-    evidenceRef: 'Provisional extension beyond observed FILGA L1-L18',
+    evidenceStatus: 'unverified_provisional',
+    evidenceRef: 'Unverified provisional continuation beyond pinned FILGA Jan 2024 L1-L18 (NOT an original replica)',
+    unknownCells: ['all_64_cells_unverified'],
     blocks: [],
     gems: [
       [1, 1, 'diamond'], [1, 6, 'diamond'],

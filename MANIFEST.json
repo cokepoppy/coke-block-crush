@@ -1,0 +1,556 @@
+{
+  "package": "block-blast-original-levels-v4-source.zip",
+  "branch_target": "wx/standalone/block-blast-original-levels-v4",
+  "baseline_v3_commit": "33d32ef",
+  "pinned_target_build": "Hungry Studio Block Blast! Adventure Master — Android Jan 2024 (Palm-Tree Weekly Season)",
+  "verified_exact_levels": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18
+  ],
+  "partial_occluded_levels": [
+    9
+  ],
+  "unverified_provisional_range": "L19+",
+  "audio_parity_sha256": {
+    "wechat-minigame/src/audio.js": "18b989e46b6bbd27451637aa2332a8d6a721054be94fd769f65980bb258b79aa",
+    "src/audio.js": "77bcb87841c8fc258de5a1d6fb79f6f83b1f0be8c75aedca8d6640a7e24a9431"
+  },
+  "file_count": 104,
+  "files": [
+    {
+      "path": ".gitignore",
+      "bytes": 225,
+      "sha256": "db61907a8680c9d9ceaae11f7919d06a587a29a35e2c356cdf12cb0a3f9f7994"
+    },
+    {
+      "path": "README.md",
+      "bytes": 5019,
+      "sha256": "86ae141a00eeb24adb8405da83567ca4c1627a5321806669ce634d67d276633b"
+    },
+    {
+      "path": "docs/BLOCK_BLAST_EVIDENCE_SEED.md",
+      "bytes": 5080,
+      "sha256": "3167d9f3a452ab192b9f18dd102616d22351f8cd0dca5f975df4e5eaba326254"
+    },
+    {
+      "path": "docs/GEMINI_AUDIO_PACING_V2.md",
+      "bytes": 6438,
+      "sha256": "a98ed2a0e0bdfdad65903bc4053b5fe9d120c017f69617ea333d823e85adc986"
+    },
+    {
+      "path": "docs/GEMINI_STANDALONE_TASK.md",
+      "bytes": 4596,
+      "sha256": "edb3bb59e0f6bbf93caa6c8830701d95747cca7c3a23d8759dd79a0ec3a772a5"
+    },
+    {
+      "path": "docs/GEMINI_TASK_PROMPT.txt",
+      "bytes": 1295,
+      "sha256": "b08a44f6f286012462bf8a72dc025e2c42378ad3b12831cd88c24641c0cccce4"
+    },
+    {
+      "path": "docs/GEMINI_V3_HANDOFF.md",
+      "bytes": 7461,
+      "sha256": "a565d4d119308f99661455baa0c1e0ce7b3321c803e7eba911bf975183062c4f"
+    },
+    {
+      "path": "docs/GEMINI_V4_ORIGINAL_LEVELS_HANDOFF.md",
+      "bytes": 8316,
+      "sha256": "72e86acb1ed3b0e0e0235b2a1139f6f7b71e7104f2e339d2a6365de07c491720"
+    },
+    {
+      "path": "docs/GEMINI_V4_TASK_PROMPT.txt",
+      "bytes": 1633,
+      "sha256": "7273384cde8a7b00f07af4a43ffb3ef9cd90d620e988f19d4e98198d570b1161"
+    },
+    {
+      "path": "docs/V3_HANDOFF_REPORT.md",
+      "bytes": 8788,
+      "sha256": "cec871f491db6f9877181e0c867d2b80f99c432dbe47372c23444b0f4c16a8cb"
+    },
+    {
+      "path": "docs/V4_HANDOFF_REPORT.md",
+      "bytes": 13712,
+      "sha256": "da79bf691c885d7179c4f5746b1169bb51be25205ea423ed8365d28c8d2f4dd6"
+    },
+    {
+      "path": "docs/evidence-ledger.md",
+      "bytes": 14434,
+      "sha256": "eea323d8d7a2d39ac2c3325a3a0e7d21ac8975884c2861af1b10b18210171243"
+    },
+    {
+      "path": "docs/frame-ledger.md",
+      "bytes": 4196,
+      "sha256": "6c127035ea74d89e0763145c0fff05e44b41a2ed96af9c11cab307fc9c743bd4"
+    },
+    {
+      "path": "docs/level-evidence.csv",
+      "bytes": 6589,
+      "sha256": "1503ea560b1ff40ae1d227527f7cab00b40656c597c0c7ef3cb2817988ab7bb8"
+    },
+    {
+      "path": "docs/qa-2026-10-03.md",
+      "bytes": 5843,
+      "sha256": "110ebcd91ef551deece93b9cd267d1b1ee553114dfd31cb5925649f22d2fd7e3"
+    },
+    {
+      "path": "docs/v4-level-evidence.csv",
+      "bytes": 24787,
+      "sha256": "69383aaae820dbea7cc6aa89d324b37ab79de2cf50570d20cea79a351e4f885d"
+    },
+    {
+      "path": "docs/v4-level-evidence.template.csv",
+      "bytes": 342,
+      "sha256": "fe411b763a2f4dfa617b81b5ea6d899f8a3af83f588af8a91cb74a6ec8c6233b"
+    },
+    {
+      "path": "docs/v4-level-matrices.json",
+      "bytes": 28950,
+      "sha256": "fc5632abf5cd308341eeada919e7df93a407087da9a03ef1ae104795ccb3799a"
+    },
+    {
+      "path": "docs/v4-overlays/level-01-comparison.png",
+      "bytes": 138735,
+      "sha256": "4a58b0c0cb69d414ccd1b7c40b18a86ed5b503a44502375b6ed73b47c87984f4"
+    },
+    {
+      "path": "docs/v4-overlays/level-02-comparison.png",
+      "bytes": 147210,
+      "sha256": "52b1bdda7d397c78eca011b7f6a13ef097b5dd34e1e4345ceb4991ec7b8fa5de"
+    },
+    {
+      "path": "docs/v4-overlays/level-03-comparison.png",
+      "bytes": 151280,
+      "sha256": "da6e7d1e9588b1ffec05b8f7b9e8efe44ea72fbc995130607608874f727b494f"
+    },
+    {
+      "path": "docs/v4-overlays/level-04-comparison.png",
+      "bytes": 158401,
+      "sha256": "1325205f76412df7f6958f3a5dea9f0f9082cac50cc1b52a00304ad30a11edbe"
+    },
+    {
+      "path": "docs/v4-overlays/level-05-comparison.png",
+      "bytes": 144929,
+      "sha256": "622e8ac1fc957da76d3cd72e8ed5e292bedd7fb93804c12b3bd6c0cc07b7f741"
+    },
+    {
+      "path": "docs/v4-overlays/level-06-comparison.png",
+      "bytes": 158757,
+      "sha256": "6f0de22f7537a1adc3c0120449f1444f228b6edea907c135ea4394ebb52f642e"
+    },
+    {
+      "path": "docs/v4-overlays/level-07-comparison.png",
+      "bytes": 159205,
+      "sha256": "75c19dbc9e6569a28863cd5771939199c3a9624400db050c0f567edc7eb50b8e"
+    },
+    {
+      "path": "docs/v4-overlays/level-08-comparison.png",
+      "bytes": 160045,
+      "sha256": "b7c23c1461d255693bb2cda5d06a3eb6740ff4b895f81875c4039a447a657925"
+    },
+    {
+      "path": "docs/v4-overlays/level-09-comparison.png",
+      "bytes": 150844,
+      "sha256": "1907f3e01c8d882e07a976bee5e884778763adaf794b09b3de4a63fd5fe069bd"
+    },
+    {
+      "path": "docs/v4-overlays/level-10-comparison.png",
+      "bytes": 153348,
+      "sha256": "1739123c86721e94231871e625d7958adcfe98b25ad088100c2a469705194c8a"
+    },
+    {
+      "path": "docs/v4-overlays/level-11-comparison.png",
+      "bytes": 160421,
+      "sha256": "770ccab5a050a4bb2bf75d1e6018e7d06f91ad328decde43c9ba676a8edabb21"
+    },
+    {
+      "path": "docs/v4-overlays/level-12-comparison.png",
+      "bytes": 158816,
+      "sha256": "00993a037804a4530c81593248cddc4e7d010073240c543e2480ad4661fc8087"
+    },
+    {
+      "path": "docs/v4-overlays/level-13-comparison.png",
+      "bytes": 144843,
+      "sha256": "148cab59aa8951f1f881e24d303cd64e9cbae6a7f419ae67e56a4ab7d03cf029"
+    },
+    {
+      "path": "docs/v4-overlays/level-14-comparison.png",
+      "bytes": 144261,
+      "sha256": "1d3aad9c0335c28cc0c219ec48118762784d102f61bcf865ff43dbb9342f3609"
+    },
+    {
+      "path": "docs/v4-overlays/level-15-comparison.png",
+      "bytes": 147519,
+      "sha256": "fa1a0674923742a97221a9f10aa677d5c558e29fb657bc9c0b69982d9de54dcf"
+    },
+    {
+      "path": "docs/v4-overlays/level-16-comparison.png",
+      "bytes": 150138,
+      "sha256": "d451359cce9b5b7e3a6cf72cc0270abc475779d37d2b929c0113c96e73d8697c"
+    },
+    {
+      "path": "docs/v4-overlays/level-17-comparison.png",
+      "bytes": 144306,
+      "sha256": "87b7d23fefbdab3d9dac93cd7696fedcdb6bf19d937a76354ab7ea2fa3779777"
+    },
+    {
+      "path": "docs/v4-overlays/level-18-comparison.png",
+      "bytes": 150456,
+      "sha256": "b59c585cd7bc49f527ae36ee064d59189983b0a6fa7fbc2f7cb35627be0bdcf4"
+    },
+    {
+      "path": "index.html",
+      "bytes": 451,
+      "sha256": "a5bf0e8acee555a64b950a57c724bd594c27ae4e9e5e943ebf047958314882c3"
+    },
+    {
+      "path": "package-lock.json",
+      "bytes": 58120,
+      "sha256": "b58ffd8c0449653b267f847cbf7af05f0c6455f2d3c21ec209c04c739df23edb"
+    },
+    {
+      "path": "package.json",
+      "bytes": 1039,
+      "sha256": "336fc41c891d59e119cdbaf1f4a0ac407712a630f87bbcb4d88be3608bcdb361"
+    },
+    {
+      "path": "playwright.config.js",
+      "bytes": 953,
+      "sha256": "bd55bcc4a9a87db262d904f952e9638ea401883766621796286bd084c1b63120"
+    },
+    {
+      "path": "public/assets/apple.svg",
+      "bytes": 1188,
+      "sha256": "231b87e72dddfea181491756f6e0b72465e9081791023430cd355e9ae2196008"
+    },
+    {
+      "path": "public/assets/avocado.svg",
+      "bytes": 1307,
+      "sha256": "b9ff3209e29ee6ad2f546dba7c3c1de7efd0dbf2c413eb7782f8f6c8bc03c64a"
+    },
+    {
+      "path": "public/assets/cat-avatar.svg",
+      "bytes": 2217,
+      "sha256": "25f4cbe637ab383282e6b0f13b4dece3266fe1edf521bb8fd2692d805641bb3d"
+    },
+    {
+      "path": "public/assets/chest.svg",
+      "bytes": 1089,
+      "sha256": "d1b579b7409e7ea8835ab01c3c72c65fe548de66e2735be01b8ecf5144631f5a"
+    },
+    {
+      "path": "public/assets/fonts/LilitaOne-Regular.ttf",
+      "bytes": 28092,
+      "sha256": "f5b641c45c69d772ee4eda687bc9fda411d5cad6b0b45371491da4580cbc8d59"
+    },
+    {
+      "path": "public/assets/fonts/OFL.txt",
+      "bytes": 4390,
+      "sha256": "9c14147639ea90cfa41b0645c77b4fa642494d11696e2a9f5cd2d9b5843c1a6e"
+    },
+    {
+      "path": "public/assets/pear.svg",
+      "bytes": 1158,
+      "sha256": "b593f96ba17ae47de20599b42eacae9c09c80c3f8b6c03b06df2059914f14a32"
+    },
+    {
+      "path": "public/assets/plum.svg",
+      "bytes": 1135,
+      "sha256": "7fb7668329d8d329cfe335233dfaef4cfd579c66256afda9768126feb721c72e"
+    },
+    {
+      "path": "scripts/build-wechat.mjs",
+      "bytes": 6292,
+      "sha256": "6dfeb2904814b0790a2283fa03083f46e9cf11928e48f5f48d142c3fcf70be34"
+    },
+    {
+      "path": "scripts/compare-reference.mjs",
+      "bytes": 6919,
+      "sha256": "d59fea944f40ed84084d4973715cbf2698438fa3e31fcaefbf12e78e3c07b7ef"
+    },
+    {
+      "path": "scripts/compare-wechat-render.mjs",
+      "bytes": 16168,
+      "sha256": "686acd48f3f762c13ee8c3437a7145ef9ba62ad0b46e71f7d1bc54774a0794fd"
+    },
+    {
+      "path": "scripts/release-wechat.mjs",
+      "bytes": 11297,
+      "sha256": "b065023ca5689a1da3819397349f64e7c8f7dd08f0fe81d5abd87ce4e7408da1"
+    },
+    {
+      "path": "scripts/test-wechat-devtools-simulator.mjs",
+      "bytes": 4444,
+      "sha256": "c59c9d52227613cb75b756908d489394be8eccaafba181cdfd515be96896cb27"
+    },
+    {
+      "path": "scripts/test-wechat-runtime.mjs",
+      "bytes": 26122,
+      "sha256": "363234b28bd194de929f8d9ad1a71746ebb49843531bfa00926f710d44861a14"
+    },
+    {
+      "path": "scripts/wechat-devtools-simulator-input.swift",
+      "bytes": 7082,
+      "sha256": "98e1e100e70abc5c45577704443c92b952b3aee42188d23542ed60d25de871f5"
+    },
+    {
+      "path": "skills/game-replica-research/SKILL.md",
+      "bytes": 8007,
+      "sha256": "9ee69183982081602cbf36bab837b419eba493c719e9862a19906e3096df3e7b"
+    },
+    {
+      "path": "skills/game-replica-research/references/audio-reconstruction.md",
+      "bytes": 2891,
+      "sha256": "7c898ed1926ebd03840859fefd4dfbdce0bd86c8c80b067a376fbc4f04ca79a8"
+    },
+    {
+      "path": "skills/game-replica-research/references/automated-feedback.md",
+      "bytes": 3622,
+      "sha256": "47d3b5ec866a6c649090b4cd7444404b320fbb2d23e3cd6fef6b52bf998fa300"
+    },
+    {
+      "path": "skills/game-replica-research/references/capture-and-comparison.md",
+      "bytes": 3758,
+      "sha256": "b80728a862cfaf0d1e5af931e2deedcb2834ff4924aeaee98030cddb8e7917f4"
+    },
+    {
+      "path": "skills/game-replica-research/references/source-discovery.md",
+      "bytes": 2266,
+      "sha256": "9c64a6f04e270ebc6587a0c0c3dfd7390035360ca407e1e3cb127b3cccc2429d"
+    },
+    {
+      "path": "skills/game-replica-research/scripts/extract-video-frames.sh",
+      "bytes": 1060,
+      "sha256": "9595bc80e4e0c787c994ec70daafffaa1f6b46c4bb0532a7007542fe59c4198c"
+    },
+    {
+      "path": "src/audio.js",
+      "bytes": 167,
+      "sha256": "77bcb87841c8fc258de5a1d6fb79f6f83b1f0be8c75aedca8d6640a7e24a9431"
+    },
+    {
+      "path": "src/engine.js",
+      "bytes": 41955,
+      "sha256": "52bffd01473c21561a743858867bf6b3213e926c7cf68d01e6fe81a41d2da082"
+    },
+    {
+      "path": "src/locale-zh.js",
+      "bytes": 3237,
+      "sha256": "26a0ee3e49fe0253fe2218edb70bbb7f70ac18b3ca802c49a27119dadcdfd8df"
+    },
+    {
+      "path": "src/main.js",
+      "bytes": 3015,
+      "sha256": "c22560d7d943031c3878cd269dc71f58e7a678a3584bc6da9efd6f616e3ff8da"
+    },
+    {
+      "path": "styles.css",
+      "bytes": 325,
+      "sha256": "c5e030dceb42784777c9ac9eab748f9818bf89cdc223b79bc5265350c87d9b76"
+    },
+    {
+      "path": "test/ads.test.js",
+      "bytes": 4730,
+      "sha256": "29779a03d056b0aac9f3b36ebda53121bc62cee327a9fb417edeb3b7794b3916"
+    },
+    {
+      "path": "test/audio-parity.test.js",
+      "bytes": 1569,
+      "sha256": "1eda0b9bc14286dcf12a8bfee75ece4d673d6f453b999bc9ab44cbfedd43e388"
+    },
+    {
+      "path": "test/e2e/game.spec.js",
+      "bytes": 24627,
+      "sha256": "98d22ea5139d3a9cd74ee58bef5760242242d853112d226758d5bb0d51bc29d5"
+    },
+    {
+      "path": "test/e2e/game.spec.js-snapshots/level-four-darwin.png",
+      "bytes": 134889,
+      "sha256": "5d7c1bd6bef2414d357a9abb42749be910f4cc94f337acc619b8fcd6acb3a28e"
+    },
+    {
+      "path": "test/e2e/game.spec.js-snapshots/level-one-darwin.png",
+      "bytes": 129033,
+      "sha256": "ca862769eb10a442718084010d96c2a6fb2b7b6107bf321a161d2bbec66a8150"
+    },
+    {
+      "path": "test/e2e/game.spec.js-snapshots/level-seven-pear-complete-darwin.png",
+      "bytes": 135146,
+      "sha256": "63dad568564e287d5065f35ff32c63cb2baf3fdb3b17c2fb30591f3f49f54aa5"
+    },
+    {
+      "path": "test/engine.test.js",
+      "bytes": 9979,
+      "sha256": "828b9fb9de7b6457ca0436fa80755738e72871346d0651dd40626481988de342"
+    },
+    {
+      "path": "test/fixtures/wechat-canvas-harness.html",
+      "bytes": 8808,
+      "sha256": "72cb5fa0f532c5333f4741a4dc6f49d90302cb017da1664fd90b5af0ff843307"
+    },
+    {
+      "path": "test/locale-zh.test.js",
+      "bytes": 1590,
+      "sha256": "942d2e7164b84f6fe1dcea0aff1404a869f57f7d7806794e15e4dcd5b20763a3"
+    },
+    {
+      "path": "test-results/wechat-e2e/01-launch-l1-390x844.png",
+      "bytes": 34985,
+      "sha256": "a283d9695a91371f5802ad2416a7ec1661f9953bc963e72b1af3b58e2b08c8b5"
+    },
+    {
+      "path": "test-results/wechat-e2e/02-l1-gameplay.png",
+      "bytes": 54199,
+      "sha256": "f47ed8bde486b0cdff1e2978dcc7d14121fb67ddd73c4016926f0668e6a38dfe"
+    },
+    {
+      "path": "test-results/wechat-e2e/03-l1-won.png",
+      "bytes": 84657,
+      "sha256": "be3017e656ff4af915d61601dabf776082c5ed676ae515ea333480347378b35b"
+    },
+    {
+      "path": "test-results/wechat-e2e/04-l2-collect-gems.png",
+      "bytes": 38985,
+      "sha256": "7b89695c78242b900ef022b9d64258375e48a1d91236ed23ff064e0ebb91d55f"
+    },
+    {
+      "path": "test-results/wechat-e2e/05-true-deadlock.png",
+      "bytes": 92463,
+      "sha256": "8c931738b6dd14cbfbae0319d5b476c6862fb69c056e4bc5ceed85291dcac35e"
+    },
+    {
+      "path": "test-results/wechat-e2e/06-simulated-ad-overlay.png",
+      "bytes": 49585,
+      "sha256": "48cc2d5eb37499e23f93bcfc7d10ba242c5676c1725f4d9d6357365ab0b500bb"
+    },
+    {
+      "path": "test-results/wechat-e2e/07-rescue-cleared-4x4.png",
+      "bytes": 78266,
+      "sha256": "379cf3fdd0b77f6be77af4097924cd9679f43a347c7efb06f1325a013106e621"
+    },
+    {
+      "path": "test-results/wechat-e2e/08-narrow-tall-360x800.png",
+      "bytes": 37220,
+      "sha256": "09486cf17ed8cc1ec5d12b27530b1c4919faff1d70c77d73f9675ffe73fb55b8"
+    },
+    {
+      "path": "test-results/wechat-e2e/e2e-audio-log.json",
+      "bytes": 27065,
+      "sha256": "07c84c7c23174666197fecdd6759ad84ebf51ea4cc2c93db6b958279816e0417"
+    },
+    {
+      "path": "test-results/wechat-e2e/e2e-summary.json",
+      "bytes": 2581,
+      "sha256": "238fe67dd9c165786ea3f5fa92a2feeb0b111f21416d65d823c65bd3dc783f1f"
+    },
+    {
+      "path": "test-results/wechat-e2e/e2e-v4-gameplay-390x844-with-audio.mp4",
+      "bytes": 1523436,
+      "sha256": "f72c8d939320dd71fe240ddd92f31cbd49a0f981488d8af913551acf55ccd89e"
+    },
+    {
+      "path": "wechat-minigame/README.md",
+      "bytes": 4161,
+      "sha256": "3d085af8fa9e738fe20238972ace6bdd4b641cc029973bdf09d9f419d89c47c5"
+    },
+    {
+      "path": "wechat-minigame/VALIDATION.md",
+      "bytes": 3442,
+      "sha256": "f16249758c11a3e5c84fc101c6d10b601050d08c9b9f562e406cc46e7fbfabac"
+    },
+    {
+      "path": "wechat-minigame/assets/CokeRoundX-OFL.txt",
+      "bytes": 4390,
+      "sha256": "9c14147639ea90cfa41b0645c77b4fa642494d11696e2a9f5cd2d9b5843c1a6e"
+    },
+    {
+      "path": "wechat-minigame/assets/CokeRoundX.ttf",
+      "bytes": 28092,
+      "sha256": "4649a5b2d3216ee74b175137e746e12242c318f34b0af4b3398d967c4e10a80b"
+    },
+    {
+      "path": "wechat-minigame/assets/LilitaOne-Regular.ttf",
+      "bytes": 28092,
+      "sha256": "f5b641c45c69d772ee4eda687bc9fda411d5cad6b0b45371491da4580cbc8d59"
+    },
+    {
+      "path": "wechat-minigame/assets/apple.png",
+      "bytes": 6879,
+      "sha256": "630aa85646fd46343cb1faebadeca624dd95413ded1178dec16393ef3179e0b2"
+    },
+    {
+      "path": "wechat-minigame/assets/avocado.png",
+      "bytes": 7809,
+      "sha256": "c444217df70fc3603b29965911fccde87a826b6d8c94030b862830a82f73c840"
+    },
+    {
+      "path": "wechat-minigame/assets/cat-avatar.png",
+      "bytes": 14147,
+      "sha256": "a0724f5117303061e16504b53e7d453aa7655a89461eee9395e1952b5738eeaf"
+    },
+    {
+      "path": "wechat-minigame/assets/chest.png",
+      "bytes": 3577,
+      "sha256": "5449a42341ac5fac50a1df19069295c33ed72ed608fdfeee0dacb6f4f5c34ef1"
+    },
+    {
+      "path": "wechat-minigame/assets/pear.png",
+      "bytes": 5825,
+      "sha256": "d79594d5fc6e9a34ca74537ce49d811987d88c218f34f7677e0951846050659f"
+    },
+    {
+      "path": "wechat-minigame/assets/plum.png",
+      "bytes": 6249,
+      "sha256": "ce8072a68df5f74dc3ed24267701b9f371497ac7e1d1aaa42bd687971254e538"
+    },
+    {
+      "path": "wechat-minigame/game.js",
+      "bytes": 64668,
+      "sha256": "74ddecbda718760b699aecd11a7ee28935137808b16f5b34120c6dc8acec8ce4"
+    },
+    {
+      "path": "wechat-minigame/game.json",
+      "bytes": 64,
+      "sha256": "82526622d158db584fe0783eb469d01eaaa33a85360c28d83bf2b01cb031b8ec"
+    },
+    {
+      "path": "wechat-minigame/project.config.json",
+      "bytes": 346,
+      "sha256": "cd48ffd725ddfd566db348fce8aa3458f2e92c8aff4efe543e7841fa914da095"
+    },
+    {
+      "path": "wechat-minigame/src/ad-config.js",
+      "bytes": 673,
+      "sha256": "6a6a8f6b7b42c2bf63b17015199d1bcbbae5807f51754b216cd46b15987fc5af"
+    },
+    {
+      "path": "wechat-minigame/src/ads.js",
+      "bytes": 3036,
+      "sha256": "a7d956c63e04d243c283c8eb7cec85684ee1bf718671cabc3bf64289bc24c7f8"
+    },
+    {
+      "path": "wechat-minigame/src/audio.js",
+      "bytes": 14035,
+      "sha256": "18b989e46b6bbd27451637aa2332a8d6a721054be94fd769f65980bb258b79aa"
+    },
+    {
+      "path": "wechat-minigame/src/game.js",
+      "bytes": 63210,
+      "sha256": "e4308e5fb8b832678edb109e3f425d0f1086230478dfd73f38ae162b95cb6290"
+    }
+  ]
+}
