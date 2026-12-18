@@ -1,7 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createInterstitialAdPlayer, createRewardedAdPlayer } from '../wechat-minigame/src/ads.js';
 import {
+  createBannerAdPlayer,
+  createInterstitialAdPlayer,
+  createRewardedAdPlayer,
+} from '../wechat-minigame/src/ads.js';
+import {
+  BANNER_AD_INTERVAL_SEC,
+  BANNER_AD_UNIT_ID,
   INTERSTITIAL_AD_UNIT_ID,
   INTERSTITIAL_LEVEL_CADENCE,
   INTERSTITIAL_MIN_COOLDOWN_MS,
@@ -27,6 +33,8 @@ function fakeAd() {
 test('default ad unit IDs remain intentionally blank in repository', () => {
   assert.equal(REWARDED_VIDEO_AD_UNIT_ID, '');
   assert.equal(INTERSTITIAL_AD_UNIT_ID, '');
+  assert.equal(BANNER_AD_UNIT_ID, '');
+  assert.ok(BANNER_AD_INTERVAL_SEC >= 30);
   assert.equal(INTERSTITIAL_START_LEVEL, 3);
   assert.equal(INTERSTITIAL_LEVEL_CADENCE, 3);
   assert.ok(INTERSTITIAL_MIN_COOLDOWN_MS >= 60000);
@@ -116,4 +124,91 @@ test('between-level interstitial respects observed startLevel=3, cadence=3, cool
   // L6 after cooldown triggers
   assert.equal(await player.showBetweenLevels(6, 400000), true);
   assert.equal(shows, 2);
+});
+
+test('banner ad is silent no-op when unconfigured, centers at bottom on onResize, and degrades silently on onError', async () => {
+  const unconfigured = createBannerAdPlayer(
+    { createBannerAd() { throw new Error('must not create banner when blank'); } },
+    '',
+    { windowWidth: 390, windowHeight: 844 },
+  );
+  assert.equal(unconfigured.isConfigured(), false);
+  assert.equal(await unconfigured.show(), false);
+  assert.equal(unconfigured.isVisible(), false);
+  assert.equal(unconfigured.getHeight(), 0);
+  unconfigured.hide();
+  unconfigured.destroy();
+
+  const resizeListeners = new Set();
+  const errorListeners = new Set();
+  let createdOpts = null;
+  let showCalls = 0;
+  let hideCalls = 0;
+  let destroyCalls = 0;
+  const fakeBanner = {
+    style: { left: 0, top: 0, width: 300 },
+    onResize: (fn) => resizeListeners.add(fn),
+    offResize: (fn) => resizeListeners.delete(fn),
+    onError: (fn) => errorListeners.add(fn),
+    offError: (fn) => errorListeners.delete(fn),
+    show: async () => { showCalls += 1; },
+    hide: () => { hideCalls += 1; },
+    destroy: () => { destroyCalls += 1; },
+  };
+
+  const layoutEvents = [];
+  const errorEvents = [];
+  const banner = createBannerAdPlayer(
+    {
+      createBannerAd: (opts) => {
+        createdOpts = opts;
+        fakeBanner.style = { ...opts.style };
+        return fakeBanner;
+      },
+    },
+    'adunit-banner-test',
+    {
+      windowWidth: 390,
+      windowHeight: 844,
+      safeBottomInset: 20,
+      adIntervals: 30,
+      onResize: (ev) => layoutEvents.push(ev),
+      onError: (err) => errorEvents.push(err),
+    },
+  );
+
+  assert.equal(banner.isConfigured(), true);
+  assert.equal(await banner.show(), true);
+  assert.equal(showCalls, 1);
+  assert.equal(banner.isVisible(), true);
+  assert.equal(createdOpts.adUnitId, 'adunit-banner-test');
+  assert.equal(createdOpts.style.width, 300);
+  assert.equal(createdOpts.style.left, 45); // centered: (390 - 300) / 2
+
+  // Simulate WeChat reporting actual rendered banner dimensions
+  for (const fn of resizeListeners) fn({ width: 300, height: 96 });
+  assert.equal(fakeBanner.style.left, 45);
+  assert.equal(fakeBanner.style.top, 844 - 96 - 12);
+  assert.equal(banner.getHeight(), 96);
+  assert.equal(layoutEvents.at(-1).height, 96);
+
+  // Hide resets reported active height to 0 without throwing
+  banner.hide();
+  assert.equal(hideCalls, 1);
+  assert.equal(banner.isVisible(), false);
+  assert.equal(banner.getHeight(), 0);
+  assert.equal(layoutEvents.at(-1).height, 0);
+
+  // Re-show and trigger onError -> silent degradation and height reset to 0
+  assert.equal(await banner.show(), true);
+  for (const fn of errorListeners) fn({ errCode: 1004, errMsg: 'no suitable ad' });
+  assert.equal(errorEvents.length, 1);
+  assert.equal(banner.isVisible(), false);
+  assert.equal(banner.getHeight(), 0);
+  assert.equal(await banner.show(), false);
+
+  banner.destroy();
+  assert.equal(destroyCalls, 1);
+  assert.equal(resizeListeners.size, 0);
+  assert.equal(errorListeners.size, 0);
 });

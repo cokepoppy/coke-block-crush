@@ -42,6 +42,9 @@ const server = http.createServer(async (req, res) => {
   try {
     const reqUrl = new URL(req.url || '/', 'http://127.0.0.1');
     const relPath = decodeURIComponent(reqUrl.pathname).replace(/^\/+/, '');
+    if (relPath === 'favicon.ico') {
+      res.writeHead(204); res.end(); return;
+    }
     const filePath = path.resolve(repo, relPath);
     if (!filePath.startsWith(path.resolve(repo))) {
       res.writeHead(403); res.end('Forbidden'); return;
@@ -67,6 +70,8 @@ const launchOptions = {
 };
 if (existsSync('/usr/bin/chromium')) {
   launchOptions.executablePath = '/usr/bin/chromium';
+} else if (existsSync('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome')) {
+  launchOptions.executablePath = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 }
 const browser = await chromium.launch(launchOptions);
 
@@ -288,6 +293,15 @@ async function runDeviceSuite(device, captureMedia) {
   assert.equal(initial.modal, null);
   assert.equal(initial.adConfigured, false);
   assert.equal(initial.interstitialConfigured, false);
+  assert.equal(initial.bannerConfigured, false);
+  assert.equal(initial.hudOverlapsCapsule, false, `${device.name}: HUD must NOT overlap WeChat capsule`);
+  assert.equal(initial.restartOverlapsBanner, false, `${device.name}: restartBtn must NOT overlap Banner Ad`);
+  for (const [hudKey, hudRect] of Object.entries(initial.hudRectsClient)) {
+    assert.ok(
+      hudRect.top >= initial.menuRectClient.bottom + 8 - 0.5,
+      `${device.name}: HUD ${hudKey} top (${hudRect.top}) must be >= capsule bottom + 8 (${initial.menuRectClient.bottom + 8})`,
+    );
+  }
   assert.equal(initial.pixelRatio, Math.min(device.dpr, 2));
   assert.ok(initial.tray.every((p) => p && p.placeable));
   assert.equal(initial.audio.engine, 'gamecity-01-webaudio');
@@ -510,7 +524,15 @@ async function runRealDeadlockAndSimulatedAdSuite() {
 
   // Pick genuine legal placements that avoid clearing lines so board naturally fills up to a real deadlock
   function findNonClearingDrag(s) {
-    const step = 40.5 + 2;
+    const lay = s.layout || {
+      boardX: 16,
+      boardY: 196,
+      boardPad: 10,
+      cellSize: 40.5,
+      cellGap: 2,
+      slotCenters: [{ x: 76, y: 640 }, { x: 195, y: 640 }, { x: 314, y: 640 }],
+    };
+    const step = lay.cellSize + lay.cellGap;
     let fallback = null;
     for (let i = 0; i < s.tray.length; i += 1) {
       const piece = s.tray[i];
@@ -529,14 +551,14 @@ async function runRealDeadlockAndSimulatedAdSuite() {
           for (let cc = 0; cc < 8; cc += 1) {
             if (sim.every((row) => row[cc] !== -1)) clearsCol = true;
           }
-          const pw = piece.cols * step - 2;
-          const ph = piece.rows * step - 2;
-          const slotX = [76, 195, 314][i];
+          const pw = piece.cols * step - lay.cellGap;
+          const ph = piece.rows * step - lay.cellGap;
+          const sc = lay.slotCenters[i];
           const move = {
-            fromX: slotX,
-            fromY: 640,
-            toX: 16 + 10 + c * step + pw / 2,
-            toY: 196 + 10 + r * step + ph / 2 + 48,
+            fromX: sc.x,
+            fromY: sc.y,
+            toX: lay.boardX + lay.boardPad + c * step + pw / 2,
+            toY: lay.boardY + lay.boardPad + r * step + ph / 2 + 48,
           };
           if (!clearsRow && !clearsCol) return move;
           if (!fallback) fallback = move;
@@ -647,7 +669,8 @@ async function runRealDeadlockAndSimulatedAdSuite() {
 
 const audioSuiteResult = await runAudioAutoUnlockAndMuteSuite();
 const deviceResults = [];
-deviceResults.push(await runDeviceSuite({ name: 'standard-390x844', width: 390, height: 844, dpr: 2, safeTop: 24 }, true));
+deviceResults.push(await runDeviceSuite({ name: 'standard-390x844', width: 390, height: 844, dpr: 2, safeTop: 47 }, true));
+deviceResults.push(await runDeviceSuite({ name: 'iphone-se-375x667', width: 375, height: 667, dpr: 2, safeTop: 20 }, false));
 deviceResults.push(await runDeviceSuite({ name: 'narrow-tall-360x800', width: 360, height: 800, dpr: 3, safeTop: 34 }, false));
 const deadlockAdResult = await runRealDeadlockAndSimulatedAdSuite();
 

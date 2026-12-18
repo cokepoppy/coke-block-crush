@@ -36,38 +36,32 @@ import {
   unlockAudio,
 } from './audio.js';
 import {
+  BANNER_AD_INTERVAL_SEC,
+  BANNER_AD_UNIT_ID,
   INTERSTITIAL_AD_UNIT_ID,
   INTERSTITIAL_LEVEL_CADENCE,
   INTERSTITIAL_MIN_COOLDOWN_MS,
   INTERSTITIAL_START_LEVEL,
   REWARDED_VIDEO_AD_UNIT_ID,
 } from './ad-config.js';
-import { createInterstitialAdPlayer, createRewardedAdPlayer } from './ads.js';
+import {
+  createBannerAdPlayer,
+  createInterstitialAdPlayer,
+  createRewardedAdPlayer,
+} from './ads.js';
+import {
+  DESIGN_H,
+  DESIGN_W,
+  computeWeChatLayout,
+  readWeChatViewportMetrics,
+} from './layout.js';
 import { ZH } from '../../src/locale-zh.js';
 
-const DESIGN_W = 390;
-const DESIGN_H = 844;
-const MAX_PIXEL_RATIO = 2;
 const INK = '#1e1b4b';
 const FONT_UI = '"PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", system-ui, sans-serif';
 const PROGRESS_KEY = 'block-blast-standalone.progress.v1';
 
-const LAYOUT = {
-  boardX: 16,
-  boardY: 196,
-  boardSize: 358,
-  boardPad: 10,
-  cellSize: 40.5,
-  cellGap: 2,
-  trayY: 576,
-  trayH: 132,
-  slotCenters: [
-    { x: 76, y: 640 },
-    { x: 195, y: 640 },
-    { x: 314, y: 640 },
-  ],
-  restartBtn: { x: 125, y: 740, w: 140, h: 40 },
-};
+let LAYOUT = computeWeChatLayout();
 
 const canvas = wx.createCanvas();
 const ctx = canvas.getContext('2d');
@@ -76,6 +70,17 @@ const interstitialAd = createInterstitialAdPlayer(wx, INTERSTITIAL_AD_UNIT_ID, {
   startLevel: INTERSTITIAL_START_LEVEL,
   cadence: INTERSTITIAL_LEVEL_CADENCE,
   minCooldownMs: INTERSTITIAL_MIN_COOLDOWN_MS,
+});
+let bannerHeightPx = 0;
+const bannerAd = createBannerAdPlayer(wx, BANNER_AD_UNIT_ID, {
+  adIntervals: BANNER_AD_INTERVAL_SEC,
+  onResize: ({ height }) => {
+    const nextH = Number.isFinite(height) && height > 0 ? height : 0;
+    if (nextH !== bannerHeightPx) {
+      bannerHeightPx = nextH;
+      resize();
+    }
+  },
 });
 const interstitialOffers = [];
 
@@ -142,14 +147,13 @@ let shakeMag = 0;
 let gameOverWave = 0;
 let animEvents = 0;
 
-let windowWidth = DESIGN_W;
-let windowHeight = DESIGN_H;
-let pixelRatio = 1;
-let scale = 1;
-let offsetX = 0;
-let offsetY = 0;
-let safeTopLogical = 42;
-let hudY = 44;
+let windowWidth = LAYOUT.windowWidth;
+let windowHeight = LAYOUT.windowHeight;
+let pixelRatio = LAYOUT.pixelRatio;
+let scale = LAYOUT.scale;
+let offsetX = LAYOUT.offsetX;
+let offsetY = LAYOUT.offsetY;
+let hudY = LAYOUT.hudY;
 
 let frameHandle = null;
 let lastFrameTs = 0;
@@ -613,26 +617,24 @@ function update(dt, now) {
 
 // ==================== Layout & Safe Area ====================
 function resize() {
-  const winInfo = typeof wx.getWindowInfo === 'function' ? wx.getWindowInfo() : null;
-  const sysInfo = typeof wx.getSystemInfoSync === 'function' ? wx.getSystemInfoSync() : {};
-  windowWidth = winInfo?.windowWidth || sysInfo.windowWidth || DESIGN_W;
-  windowHeight = winInfo?.windowHeight || sysInfo.windowHeight || DESIGN_H;
-  const rawDpr = winInfo?.pixelRatio || sysInfo.pixelRatio || 1;
-  pixelRatio = Math.min(MAX_PIXEL_RATIO, Math.max(1, rawDpr));
+  const metrics = readWeChatViewportMetrics(wx);
+  LAYOUT = computeWeChatLayout({
+    ...metrics,
+    bannerHeightPx,
+  });
+  windowWidth = LAYOUT.windowWidth;
+  windowHeight = LAYOUT.windowHeight;
+  pixelRatio = LAYOUT.pixelRatio;
+  scale = LAYOUT.scale;
+  offsetX = LAYOUT.offsetX;
+  offsetY = LAYOUT.offsetY;
+  hudY = LAYOUT.hudY;
 
-  scale = Math.min(windowWidth / DESIGN_W, windowHeight / DESIGN_H);
-  offsetX = (windowWidth - DESIGN_W * scale) / 2;
-  offsetY = (windowHeight - DESIGN_H * scale) / 2;
-
-  let topPx = winInfo?.safeArea?.top ?? sysInfo?.safeArea?.top ?? sysInfo?.statusBarHeight ?? 20;
-  try {
-    const menu = wx.getMenuButtonBoundingClientRect?.();
-    if (menu && Number.isFinite(menu.bottom)) {
-      topPx = Math.max(topPx, menu.bottom + 4);
-    }
-  } catch {}
-  safeTopLogical = Math.max(24, Math.min(64, (topPx - offsetY) / Math.max(0.5, scale)));
-  hudY = Math.max(36, Math.min(54, safeTopLogical));
+  bannerAd.updateLayout({
+    windowWidth,
+    windowHeight,
+    safeBottomInset: LAYOUT.safeBottomInsetPx,
+  });
 
   canvas.width = Math.round(windowWidth * pixelRatio);
   canvas.height = Math.round(windowHeight * pixelRatio);
@@ -764,6 +766,7 @@ function openModal(kind) {
   modal = kind;
   modalOpenedAt = Date.now();
   if (kind === 'settings') setAudioPaused(true);
+  if (kind === 'sim_ad') bannerAd.hide();
   scheduleLoop();
   render(Date.now());
 }
@@ -773,6 +776,7 @@ function closeModal() {
   modal = null;
   modalOpenedAt = 0;
   if (prev === 'settings') setAudioPaused(false);
+  if (!appHidden) bannerAd.show();
   scheduleLoop();
   render(Date.now());
 }
@@ -786,6 +790,7 @@ function doRestartCurrentLevel() {
   modal = null;
   setAudioPaused(false);
   setAdAudioPaused(false);
+  if (!appHidden) bannerAd.show();
   state = restartLevel(state);
   displayScore = state.score;
   playClick();
@@ -823,6 +828,7 @@ async function doAdvanceNextLevel() {
   modal = null;
   setAudioPaused(false);
   setAdAudioPaused(false);
+  if (!appHidden) bannerAd.show();
   state = advanceToNextLevel(state);
   displayScore = state.score;
   saveProgress({
@@ -905,6 +911,7 @@ async function triggerVoluntaryRescueAd() {
 function finishSimulatedAd(completed) {
   setAdAudioPaused(false);
   simAdState = null;
+  if (!appHidden) bannerAd.show();
   if (completed) {
     executeRescueSuccess();
   } else {
@@ -987,9 +994,11 @@ function render(now = Date.now()) {
   ctx.stroke();
   ctx.restore();
 
-  // 3. Top Standalone HUD (respects safeArea, zero hall/coin/ticket)
-  const settingsBtn = { x: 16, y: hudY, w: 36, h: 32 };
-  const soundBtn = { x: 58, y: hudY, w: 36, h: 32 };
+  // 3. Top Standalone HUD (strictly below WeChat capsule safe area, zero hall/coin/ticket)
+  const settingsBtn = LAYOUT.hudRectsLogical.settings;
+  const soundBtn = LAYOUT.hudRectsLogical.sound;
+  const bestPill = LAYOUT.hudRectsLogical.bestPill;
+  const targetPill = LAYOUT.hudRectsLogical.targetPill;
   buttonRects.settings = settingsBtn;
   buttonRects.sound = soundBtn;
 
@@ -1018,7 +1027,7 @@ function render(now = Date.now()) {
   });
 
   // Best score pill
-  roundRectPath(102, hudY, 114, 32, 16);
+  roundRectPath(bestPill.x, bestPill.y, bestPill.w, bestPill.h, 16);
   ctx.fillStyle = 'rgba(15, 25, 65, 0.48)';
   ctx.fill();
   ctx.lineWidth = 2;
@@ -1028,11 +1037,11 @@ function render(now = Date.now()) {
   ctx.fillStyle = '#FFD740';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText(`🏆 ${ZH.bestScore(state.bestScore)}`, 159, hudY + 16);
+  ctx.fillText(`🏆 ${ZH.bestScore(state.bestScore)}`, bestPill.x + bestPill.w / 2, bestPill.y + bestPill.h / 2);
 
   // Target pill (score vs collect)
   const collectProg = getCollectProgress(state);
-  roundRectPath(224, hudY, 150, 32, 16);
+  roundRectPath(targetPill.x, targetPill.y, targetPill.w, targetPill.h, 16);
   ctx.fillStyle = 'rgba(255, 199, 20, 0.24)';
   ctx.fill();
   ctx.lineWidth = 2;
@@ -1044,10 +1053,10 @@ function render(now = Date.now()) {
   const targetPillText = state.goalType === 'collect'
     ? `${ZH.level(state.level)} · ${ZH.collectTarget(collectProg.remainingTotal)}`
     : `${ZH.level(state.level)} · ${ZH.target(state.levelTarget)}`;
-  ctx.fillText(targetPillText, 299, hudY + 16);
+  ctx.fillText(targetPillText, targetPill.x + targetPill.w / 2, targetPill.y + targetPill.h / 2);
 
   // Center big score + combo aura
-  const scoreY = hudY + 60;
+  const scoreY = LAYOUT.scoreY;
   if (state.combo >= 2) {
     ctx.save();
     const pulseS = 0.96 + Math.sin(now * 0.006) * 0.06;
@@ -1064,14 +1073,14 @@ function render(now = Date.now()) {
     ctx.restore();
   }
   drawOutlinedText(String(displayScore), DESIGN_W / 2, scoreY, {
-    font: fontSpec('900', 44),
+    font: fontSpec('900', 42),
     fill: '#ffffff',
     stroke: 'rgba(18, 30, 82, 0.68)',
     lineWidth: 5,
   });
 
   // Goal progress bar (score bar or gem collection chips)
-  const barY = scoreY + 28;
+  const barY = LAYOUT.barY;
   roundRectPath(26, barY, DESIGN_W - 52, 24, 12);
   ctx.fillStyle = 'rgba(14, 23, 58, 0.52)';
   ctx.fill();
@@ -1218,8 +1227,8 @@ function render(now = Date.now()) {
   }
 
   // 5. Tray (3 piece slots)
-  const maxSlotW = 104;
-  const maxSlotH = 106;
+  const maxSlotW = LAYOUT.maxSlotW;
+  const maxSlotH = LAYOUT.maxSlotH;
   for (let i = 0; i < 3; i += 1) {
     const piece = state.tray[i];
     if (!piece || (dragging && dragging.trayIdx === i)) continue;
@@ -1375,7 +1384,7 @@ function render(now = Date.now()) {
   if (toast && now < toastUntil) {
     const tw = Math.min(350, Math.max(190, toast.length * 14 + 34));
     const tx = (DESIGN_W - tw) / 2;
-    const ty = modal ? 104 : 694;
+    const ty = modal ? Math.max(hudY + 40, 104) : Math.max(LAYOUT.trayY + 4, LAYOUT.restartBtn.y - 44);
     roundRectPath(tx, ty, tw, 34, 17);
     ctx.fillStyle = 'rgba(17, 24, 54, 0.94)';
     ctx.fill();
@@ -1400,7 +1409,8 @@ function renderModal(now) {
     ctx.fillStyle = scrim;
     ctx.fillRect(0, 0, DESIGN_W, DESIGN_H);
 
-    const card = { x: 20, y: 470, w: 350, h: 320 };
+    const cardY = Math.min(470, Math.max(LAYOUT.boardY + 120, LAYOUT.usableBottomLogical - 320 - 8));
+    const card = { x: 20, y: cardY, w: 350, h: 320 };
     const grad = ctx.createLinearGradient(card.x, card.y, card.x, card.y + card.h);
     grad.addColorStop(0, '#2e3a8c');
     grad.addColorStop(1, '#181e54');
@@ -1988,6 +1998,7 @@ wx.onTouchCancel?.(() => {
 
 wx.onHide?.(() => {
   appHidden = true;
+  bannerAd.hide();
   if (frameHandle !== null) {
     if (typeof cancelAnimationFrame === 'function') cancelAnimationFrame(frameHandle);
     else if (typeof wx.cancelAnimationFrame === 'function') wx.cancelAnimationFrame(frameHandle);
@@ -1999,11 +2010,13 @@ wx.onHide?.(() => {
 wx.onShow?.(() => {
   appHidden = false;
   lastFrameTs = Date.now();
+  if (modal !== 'sim_ad') bannerAd.show();
   scheduleLoop();
 });
 
 wx.onWindowResize?.(resize);
 resize();
+bannerAd.show();
 attemptAutoStartMusic();
 scheduleLoop();
 
@@ -2037,6 +2050,9 @@ if (wx.__BLOCK_CRUSH_TEST_HOOKS__) {
       traySizeHistogram: { ...state.traySizeHistogram },
       interstitialConfigured: interstitialAd.isConfigured(),
       interstitialOffers: interstitialOffers.slice(),
+      bannerConfigured: bannerAd.isConfigured(),
+      bannerVisible: bannerAd.isVisible(),
+      bannerHeightPx,
       winStarsEarned,
       confettiActive: confetti.length,
       score: state.score,
@@ -2077,6 +2093,28 @@ if (wx.__BLOCK_CRUSH_TEST_HOOKS__) {
       } : null,
       interactiveHint,
       buttonRects: { ...buttonRects },
+      layout: {
+        boardX: LAYOUT.boardX,
+        boardY: LAYOUT.boardY,
+        boardSize: LAYOUT.boardSize,
+        boardPad: LAYOUT.boardPad,
+        cellSize: LAYOUT.cellSize,
+        cellGap: LAYOUT.cellGap,
+        trayY: LAYOUT.trayY,
+        trayH: LAYOUT.trayH,
+        slotCenters: LAYOUT.slotCenters.map((s) => ({ ...s })),
+        restartBtn: { ...LAYOUT.restartBtn },
+        hudY: LAYOUT.hudY,
+        scoreY: LAYOUT.scoreY,
+        barY: LAYOUT.barY,
+        usableBottomLogical: LAYOUT.usableBottomLogical,
+      },
+      hudRectsLogical: LAYOUT.hudRectsLogical,
+      hudRectsClient: LAYOUT.hudRectsClient,
+      menuRectClient: LAYOUT.menuRectClient,
+      bannerRectClient: LAYOUT.bannerRectClient,
+      hudOverlapsCapsule: LAYOUT.hudOverlapsCapsule,
+      restartOverlapsBanner: LAYOUT.restartOverlapsBanner,
       scale,
       offsetX,
       offsetY,
