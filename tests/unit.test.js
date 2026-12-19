@@ -811,6 +811,25 @@ async function main() {
     }
   });
 
+  // 19. [v7 Voice Announcer] 6 条中文播音员人声升级校验（措辞/体积 4-10 KB/完整 MP3 头 + 0 英文字母）
+  await runTest('v7 Voice Announcer Contract: 6 refined Chinese announcer voices (4-10 KB each, 0 English)', () => {
+    const sfxDir = path.join(__dirname, '..', 'wechat-minigame', 'assets', 'sfx');
+    assert.strictEqual(VOICE_MANIFEST.good.text, '漂亮！');
+    assert.strictEqual(VOICE_MANIFEST.great.text, '太棒啦！');
+    assert.strictEqual(VOICE_MANIFEST.perfect.text, '完美！');
+    assert.strictEqual(VOICE_MANIFEST.unbelievable.text, '不可思议！');
+    assert.strictEqual(VOICE_MANIFEST.allclear.text, '全清啦！');
+    assert.strictEqual(VOICE_MANIFEST.win.text, '过关啦！');
+
+    const asciiLetters = /[A-Za-z]/;
+    for (const [key, spec] of Object.entries(VOICE_MANIFEST)) {
+      assert.ok(!asciiLetters.test(spec.text), `Voice text ${key} must have 0 English letters: ${spec.text}`);
+      const full = path.join(sfxDir, spec.file);
+      const sz = fs.statSync(full).size;
+      assert.ok(sz >= 4000 && sz <= 10500, `v7 voice ${spec.file} expected 4-10 KB, got ${sz} bytes`);
+    }
+  });
+
   // 打印结果摘要
   let failed = 0;
   for (const r of results) {

@@ -92,13 +92,13 @@ const SFX_MANIFEST = Object.freeze({
   revive: 'revive.mp3',
 });
 
-// v5 6 条元气中文人声播报资产清单
+// v7 6 条商业游戏播音员中文人声播报资产清单（zh-CN-YunjianNeural 磁性笑意男中音 + Haas微叠轨 + 同空间亮板混响）
 const VOICE_MANIFEST = Object.freeze({
   good: { file: 'voice_good.mp3', text: '漂亮！', priority: 1 },
-  great: { file: 'voice_great.mp3', text: '太棒了！', priority: 2 },
+  great: { file: 'voice_great.mp3', text: '太棒啦！', priority: 2 },
   perfect: { file: 'voice_perfect.mp3', text: '完美！', priority: 3 },
   unbelievable: { file: 'voice_unbelievable.mp3', text: '不可思议！', priority: 4 },
-  allclear: { file: 'voice_allclear.mp3', text: '全清！', priority: 10 },
+  allclear: { file: 'voice_allclear.mp3', text: '全清啦！', priority: 10 },
   win: { file: 'voice_win.mp3', text: '过关啦！', priority: 20 },
 });
 
@@ -791,16 +791,16 @@ class SoundEngine {
       });
     }
 
-    // v6 黄金卡点中文人声播报（+40~48ms 卡在消除和弦爆发瞬间自然融合；全清时让位给高优先级 playAllClear）
+    // v7 黄金卡点磁性游戏播音员人声播报（+40~48ms 与消除和弦星芒严丝合缝；全清时让位给高优先级 playAllClear）
     if (!isAllClear) {
       if (cmb >= 8) {
-        this._tryPlayVoice('unbelievable', { delayMs: 48 });
+        this._tryPlayVoice('unbelievable', { delayMs: 48, gain: 0.98 });
       } else if (lines >= 4 || cross || cmb >= 6) {
-        this._tryPlayVoice('perfect', { delayMs: 45 });
+        this._tryPlayVoice('perfect', { delayMs: 45, gain: 0.97 });
       } else if (lines === 3 || cmb >= 4) {
-        this._tryPlayVoice('great', { delayMs: 42 });
+        this._tryPlayVoice('great', { delayMs: 42, gain: 0.97 });
       } else if (lines === 2 || cmb >= 2) {
-        this._tryPlayVoice('good', { delayMs: 40 });
+        this._tryPlayVoice('good', { delayMs: 40, gain: 0.96 });
       }
     }
   }
