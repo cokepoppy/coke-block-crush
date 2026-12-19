@@ -25,6 +25,14 @@ class GameState {
     this.fx = opts && opts.fx ? opts.fx : null;
     this.rng = opts && opts.rng ? opts.rng : Math.random;
 
+    if (this.fx && this.sound && !this.fx.onGemHit) {
+      this.fx.onGemHit = (_gem, orderIdx) => {
+        if (this.sound && typeof this.sound.playGemHit === 'function') {
+          this.sound.playGemHit(orderIdx);
+        }
+      };
+    }
+
     const saved = getStorage(STORAGE_KEY, null) || {};
     this.unlockedLevel = Math.max(1, saved.unlockedLevel || 1);
     this.winStreak = saved.winStreak || 0;
@@ -41,6 +49,9 @@ class GameState {
 
     this.screen = SCREENS.HOME;
     this.settingsOpen = false;
+    this.settingsAnim = 0;
+    this.screenAnim = 1;
+    this.pressedBtn = null;
     this.playMode = 'adventure'; // 'adventure' | 'classic'
     this.currentLevelNum = this.unlockedLevel;
     this.levelConfig = getLevelConfig(this.currentLevelNum);
@@ -64,20 +75,22 @@ class GameState {
     this.adPending = false;
     this.toastTimer = 0;
     this.toastText = '';
-    this.toastTimer = 0;
 
     // 爱心过场转场状态
     this.transitionTimer = 0;
     this.transitionDuration = 0.65;
     this.transitionTarget = null;
 
-    // 拖拽状态
+    // 拖拽状态（含平滑跟随坐标与弹性抬升缩放）
     this.drag = {
       active: false,
       slotIndex: -1,
       piece: null,
       pointerX: 0,
       pointerY: 0,
+      visualX: 0,
+      visualY: 0,
+      scale: 1,
       liftY: 76,
       preview: null,
       snapR: -1,
@@ -101,10 +114,21 @@ class GameState {
     this.toastTimer = 2.0;
   }
 
+  openSettings() {
+    this.settingsOpen = true;
+    this.settingsAnim = 0;
+  }
+
+  closeSettings() {
+    this.settingsOpen = false;
+    this.settingsAnim = 0;
+  }
+
   goHome() {
     this.settingsOpen = false;
     this.drag.active = false;
     this.screen = SCREENS.HOME;
+    this.screenAnim = 0;
     if (this.fx) this.fx.clearTransient();
   }
 
@@ -113,6 +137,7 @@ class GameState {
     this.drag.active = false;
     this.currentLevelNum = this.unlockedLevel;
     this.screen = SCREENS.ADVENTURE_MAP;
+    this.screenAnim = 0;
   }
 
   selectAdventureLevel(levelNum) {
@@ -205,6 +230,9 @@ class GameState {
     this.tray = dealt.rack;
     this.rackIndex++;
     this.clearedInCurrentRack = false;
+    if (this.fx && typeof this.fx.triggerTrayDeal === 'function') {
+      this.fx.triggerTrayDeal();
+    }
     return dealt;
   }
 
@@ -292,7 +320,7 @@ class GameState {
       this.saveProgress();
     }
 
-    // 触发视觉特效（粒子、光束、连击飘字、宝石飞行、里程碑飘带）
+    // 触发视觉特效（果冻回弹、激光顿帧、波浪级联消除、连击飘字、宝石弧线飞行、里程碑飘带）
     if (this.fx && layout) {
       this.fx.onPlacementResult(result, {
         combo: this.combo,
@@ -312,7 +340,7 @@ class GameState {
       return Object.assign({ gainedScore, won: true }, result);
     }
 
-    // 2. 若 3 块全用完，发下一轮 3 块
+    // 2. 若 3 块全用完，发下一轮 3 块（触发错峰 60ms 弹入）
     const allUsed = this.tray.every((p) => p === null);
     if (allUsed) {
       if (!this.clearedInCurrentRack) {
@@ -356,6 +384,7 @@ class GameState {
       this.fx.spawnWinBurst(layout, Object.keys(this.targetGems));
     }
     this.screen = SCREENS.WIN;
+    this.screenAnim = 0;
   }
 
   _triggerDeadlock() {
@@ -364,10 +393,12 @@ class GameState {
     if (!this.revivedThisRun) {
       this.deadlockTimer = 5.0;
       this.screen = SCREENS.DEADLOCK_COUNTDOWN;
+      this.screenAnim = 0;
     } else {
       this.winStreak = 0;
       this.saveProgress();
       this.screen = SCREENS.FAIL;
+      this.screenAnim = 0;
     }
   }
 
@@ -376,13 +407,9 @@ class GameState {
     this.winStreak = 0;
     this.saveProgress();
     this.screen = SCREENS.FAIL;
+    this.screenAnim = 0;
   }
 
-  /**
-   * 观看激励视频复活：
-   * - 取消观看：盘面 100% 不变，提示并返回倒计时/保持原状
-   * - 完整观看：清理中央 4×4 区域 + 发放必解救援三块，立刻回到对局
-   */
   async requestRevive(layout) {
     if (this.screen !== SCREENS.DEADLOCK_COUNTDOWN || this.adPending) {
       return { revived: false, reason: 'invalid_state' };
@@ -394,7 +421,6 @@ class GameState {
     this.adPending = false;
 
     if (!res || !res.rewarded) {
-      // 严守底线：取消广告时盘面 100% 不变！
       this.showToast(STRINGS.AD_CANCELLED_TOAST);
       return { revived: false, reason: (res && res.reason) || 'cancelled' };
     }
@@ -429,13 +455,32 @@ class GameState {
     this.saveProgress();
   }
 
-  update(dt) {
+  update(dt, layout) {
     // 过场动画推进
     if (this.screen === SCREENS.TRANSITION) {
       this.transitionTimer += dt;
       if (this.transitionTimer >= this.transitionDuration) {
         this.screen = this.transitionTarget || SCREENS.PLAYING;
       }
+    }
+
+    // 面板/弹窗弹性展开进度
+    if (this.settingsOpen && this.settingsAnim < 1) {
+      this.settingsAnim = Math.min(1, this.settingsAnim + dt / 0.22);
+    }
+    if (this.screenAnim < 1) {
+      this.screenAnim = Math.min(1, this.screenAnim + dt / 0.24);
+    }
+
+    // 丝滑拖拽跟随与弹性缩放（1.0 -> 1.06）
+    if (this.drag.active) {
+      const targetX = this.drag.pointerX;
+      const targetY = this.drag.pointerY - this.drag.liftY;
+      const follow = Math.min(1, dt * 26);
+      this.drag.visualX += (targetX - this.drag.visualX) * follow;
+      this.drag.visualY += (targetY - this.drag.visualY) * follow;
+      const targetScale = 1.04;
+      this.drag.scale += (targetScale - this.drag.scale) * Math.min(1, dt * 20);
     }
 
     // 热潮暴走（Fever）红底平滑过渡
@@ -458,6 +503,9 @@ class GameState {
 
     if (this.fx) {
       this.fx.update(dt);
+      if (this.screen === SCREENS.WIN && layout && typeof this.fx.updateWinConfetti === 'function') {
+        this.fx.updateWinConfetti(dt, layout);
+      }
     }
   }
 }

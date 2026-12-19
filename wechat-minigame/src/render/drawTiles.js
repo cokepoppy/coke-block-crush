@@ -21,7 +21,26 @@ function drawRoundedRect(ctx, x, y, w, h, r) {
 }
 
 /**
- * 绘制视频原版 4 梯形斜切 3D 立体方块
+ * 绘制亮白/彩色四角星芒（零 shadowBlur，60fps 极速绘制）
+ */
+function drawStar4(ctx, cx, cy, r, color) {
+  const inner = r * 0.24;
+  ctx.fillStyle = color || '#FFFFFF';
+  ctx.beginPath();
+  ctx.moveTo(cx, cy - r);
+  ctx.lineTo(cx + inner, cy - inner);
+  ctx.lineTo(cx + r, cy);
+  ctx.lineTo(cx + inner, cy + inner);
+  ctx.lineTo(cx, cy + r);
+  ctx.lineTo(cx - inner, cy + inner);
+  ctx.lineTo(cx - r, cy);
+  ctx.lineTo(cx - inner, cy - inner);
+  ctx.closePath();
+  ctx.fill();
+}
+
+/**
+ * 绘制视频原版 4 梯形斜切 3D 立体方块（零逐格渐变分配，支持斜向高光扫过与十字融合高光）
  */
 function drawBeveledTile(ctx, x, y, size, colorKey, opts) {
   const pal = PALETTE.tiles[colorKey] || PALETTE.tiles.green;
@@ -29,7 +48,7 @@ function drawBeveledTile(ctx, x, y, size, colorKey, opts) {
   const tx = x + pad;
   const ty = y + pad;
   const s = size - pad * 2;
-  const b = Math.max(3, s * 0.16); // 斜切边宽
+  const b = Math.max(3, s * 0.16);
 
   ctx.save();
   if (opts && opts.alpha !== undefined) ctx.globalAlpha = opts.alpha;
@@ -78,18 +97,47 @@ function drawBeveledTile(ctx, x, y, size, colorKey, opts) {
   ctx.closePath();
   ctx.fill();
 
-  // 内面柔和光泽
+  // 内面轻量柔和光泽（无 createLinearGradient 开销）
   const innerS = s - b * 2;
-  const grad = ctx.createLinearGradient(tx + b, ty + b, tx + b, ty + b + innerS);
-  grad.addColorStop(0, 'rgba(255,255,255,0.22)');
-  grad.addColorStop(0.5, 'rgba(255,255,255,0.03)');
-  grad.addColorStop(1, 'rgba(0,0,0,0.08)');
-  ctx.fillStyle = grad;
-  ctx.fillRect(tx + b, ty + b, innerS, innerS);
+  ctx.fillStyle = 'rgba(255,255,255,0.16)';
+  ctx.fillRect(tx + b, ty + b, innerS, innerS * 0.42);
+  ctx.fillStyle = 'rgba(0,0,0,0.07)';
+  ctx.fillRect(tx + b, ty + b + innerS * 0.65, innerS, innerS * 0.35);
 
-  // 可选高亮发光外框（预览即将消除整行/列时使用）
-  if (opts && opts.glow) {
-    ctx.strokeStyle = '#FFFFFF';
+  // 落块瞬间斜向高光扫过
+  if (opts && opts.glossProgress !== undefined && opts.glossProgress < 1) {
+    const gp = opts.glossProgress;
+    const sweep = -s * 0.4 + gp * s * 1.8;
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(tx, ty, s, s);
+    ctx.clip();
+    ctx.fillStyle = `rgba(255,255,255,${(1 - gp) * 0.42})`;
+    ctx.beginPath();
+    ctx.moveTo(tx + sweep, ty);
+    ctx.lineTo(tx + sweep + s * 0.36, ty);
+    ctx.lineTo(tx + sweep - s * 0.24, ty + s);
+    ctx.lineTo(tx + sweep - s * 0.60, ty + s);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  }
+
+  // 柔和白闪叠加（落块微闪 / 消除爆裂白热瞬间）
+  if (opts && opts.flashAlpha > 0) {
+    ctx.fillStyle = `rgba(255,255,255,${Math.min(1, opts.flashAlpha)})`;
+    ctx.fillRect(tx, ty, s, s);
+  }
+
+  // 即将消除行/列的高亮外框 + 十字交叉点融合高光
+  if (opts && opts.crossGlow) {
+    ctx.fillStyle = 'rgba(255,255,255,0.34)';
+    ctx.fillRect(tx + 1, ty + 1, s - 2, s - 2);
+    ctx.strokeStyle = '#FFFCE0';
+    ctx.lineWidth = 2.6;
+    ctx.strokeRect(tx + 1, ty + 1, s - 2, s - 2);
+  } else if (opts && opts.glow) {
+    ctx.strokeStyle = 'rgba(255,255,255,0.92)';
     ctx.lineWidth = 2;
     ctx.strokeRect(tx + 1, ty + 1, s - 2, s - 2);
   }
@@ -106,7 +154,6 @@ function drawGemIcon(ctx, cx, cy, r, gemType) {
   ctx.translate(cx, cy);
 
   if (gemType === 'amber') {
-    // 琥珀五边形晶体（视频 L3）
     const pts = [];
     for (let i = 0; i < 5; i++) {
       const a = -Math.PI / 2 + (Math.PI * 2 * i) / 5;
@@ -122,7 +169,6 @@ function drawGemIcon(ctx, cx, cy, r, gemType) {
     ctx.lineWidth = Math.max(1.2, r * 0.11);
     ctx.stroke();
 
-    // 上半亮切面
     ctx.beginPath();
     ctx.moveTo(pts[0][0], pts[0][1]);
     ctx.lineTo(pts[1][0], pts[1][1]);
@@ -132,7 +178,6 @@ function drawGemIcon(ctx, cx, cy, r, gemType) {
     ctx.fillStyle = pal.light;
     ctx.fill();
 
-    // 下半暗切面
     ctx.beginPath();
     ctx.moveTo(pts[2][0], pts[2][1]);
     ctx.lineTo(pts[3][0], pts[3][1]);
@@ -141,7 +186,6 @@ function drawGemIcon(ctx, cx, cy, r, gemType) {
     ctx.fillStyle = pal.dark;
     ctx.fill();
   } else if (gemType === 'emerald') {
-    // 翠星六角晶石（视频 L4+ 三宝石）
     const pts = [];
     for (let i = 0; i < 6; i++) {
       const a = -Math.PI / 2 + (Math.PI * 2 * i) / 6;
@@ -166,7 +210,6 @@ function drawGemIcon(ctx, cx, cy, r, gemType) {
     ctx.fillStyle = pal.light;
     ctx.fill();
   } else {
-    // 蓝钻菱形晶体（视频 L2 / L3）
     ctx.beginPath();
     ctx.moveTo(0, -r);
     ctx.lineTo(r * 0.92, 0);
@@ -179,7 +222,6 @@ function drawGemIcon(ctx, cx, cy, r, gemType) {
     ctx.lineWidth = Math.max(1.2, r * 0.11);
     ctx.stroke();
 
-    // 左上高光切面
     ctx.beginPath();
     ctx.moveTo(0, -r * 0.92);
     ctx.lineTo(0, 0);
@@ -188,7 +230,6 @@ function drawGemIcon(ctx, cx, cy, r, gemType) {
     ctx.fillStyle = pal.light;
     ctx.fill();
 
-    // 右下深蓝切面
     ctx.beginPath();
     ctx.moveTo(r * 0.84, 0);
     ctx.lineTo(0, r * 0.92);
@@ -198,8 +239,7 @@ function drawGemIcon(ctx, cx, cy, r, gemType) {
     ctx.fill();
   }
 
-  // 中心星点高光
-  ctx.fillStyle = 'rgba(255,255,255,0.85)';
+  ctx.fillStyle = 'rgba(255,255,255,0.88)';
   ctx.beginPath();
   ctx.arc(-r * 0.22, -r * 0.25, Math.max(1.5, r * 0.14), 0, Math.PI * 2);
   ctx.fill();
@@ -208,7 +248,7 @@ function drawGemIcon(ctx, cx, cy, r, gemType) {
 }
 
 /**
- * 绘制内嵌宝石的古铜金金属框立体方块（视频 L2–L4 原版材质）
+ * 绘制内嵌宝石的古铜金金属框立体方块
  */
 function drawEmbeddedGemTile(ctx, x, y, size, colorKey, gemType, opts) {
   const gf = PALETTE.gemFrame;
@@ -260,12 +300,22 @@ function drawEmbeddedGemTile(ctx, x, y, size, colorKey, gemType, opts) {
   ctx.closePath();
   ctx.fill();
 
-  // 内槽深底 + 宝石
   ctx.fillStyle = '#4A3110';
   ctx.fillRect(tx + b, ty + b, s - b * 2, s - b * 2);
   drawGemIcon(ctx, tx + s / 2, ty + s / 2, s * 0.34, gemType);
 
-  if (opts && opts.glow) {
+  if (opts && opts.flashAlpha > 0) {
+    ctx.fillStyle = `rgba(255,255,255,${Math.min(1, opts.flashAlpha)})`;
+    ctx.fillRect(tx, ty, s, s);
+  }
+
+  if (opts && opts.crossGlow) {
+    ctx.fillStyle = 'rgba(255,255,255,0.32)';
+    ctx.fillRect(tx + 1, ty + 1, s - 2, s - 2);
+    ctx.strokeStyle = '#FFFCE0';
+    ctx.lineWidth = 2.6;
+    ctx.strokeRect(tx + 1, ty + 1, s - 2, s - 2);
+  } else if (opts && opts.glow) {
     ctx.strokeStyle = '#FFFFFF';
     ctx.lineWidth = 2;
     ctx.strokeRect(tx + 1, ty + 1, s - 2, s - 2);
@@ -284,7 +334,7 @@ function drawTileCell(ctx, x, y, size, cell, opts) {
 }
 
 /**
- * 绘制 3D 质感圆角按钮（带底部厚边、顶部高光与可选倒计时徽章）
+ * 绘制 3D 质感圆角按钮（支持按压下沉缩放反馈）
  */
 function draw3DButton(ctx, rect, label, opts) {
   const o = opts || {};
@@ -294,16 +344,28 @@ function draw3DButton(ctx, rect, label, opts) {
   const textColor = o.textColor || '#FFFFFF';
   const radius = o.radius || 16;
   const fontSize = o.fontSize || 22;
+  const pressed = !!o.pressed;
 
   ctx.save();
+  const cx = rect.x + rect.w / 2;
+  const cy = rect.y + rect.h / 2;
+  if (pressed) {
+    ctx.translate(cx, cy + 2.5);
+    ctx.scale(0.965, 0.965);
+    ctx.translate(-cx, -cy);
+  }
+
+  const lipOffset = pressed ? 2 : 4;
+  const shadowOffset = pressed ? 3 : 6;
+
   // 底部投影
   ctx.fillStyle = 'rgba(0, 0, 0, 0.28)';
-  drawRoundedRect(ctx, rect.x, rect.y + 6, rect.w, rect.h, radius);
+  drawRoundedRect(ctx, rect.x, rect.y + shadowOffset, rect.w, rect.h, radius);
   ctx.fill();
 
   // 底部 3D 厚度边
   ctx.fillStyle = lipColor;
-  drawRoundedRect(ctx, rect.x, rect.y + 4, rect.w, rect.h, radius);
+  drawRoundedRect(ctx, rect.x, rect.y + lipOffset, rect.w, rect.h, radius);
   ctx.fill();
 
   // 主渐变面
@@ -330,11 +392,10 @@ function draw3DButton(ctx, rect, label, opts) {
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillStyle = 'rgba(0,0,0,0.35)';
-  ctx.fillText(label, rect.x + rect.w / 2, rect.y + rect.h / 2 + 2);
+  ctx.fillText(label, cx, cy + 2);
   ctx.fillStyle = textColor;
-  ctx.fillText(label, rect.x + rect.w / 2, rect.y + rect.h / 2);
+  ctx.fillText(label, cx, cy);
 
-  // 可选右上角活动倒计时徽章（如 6天19时）
   if (o.badge) {
     const bw = 64;
     const bh = 22;
@@ -377,7 +438,6 @@ function drawChineseLogo(ctx, cx, cy, scale) {
     ctx.save();
     ctx.translate(startX + i * spacing, Math.abs(i - 1.5) * 3 - 4);
     ctx.rotate(tilts[i]);
-    // 3D 深蓝厚描边阴影
     ctx.lineJoin = 'round';
     ctx.lineWidth = 12;
     ctx.strokeStyle = '#132466';
@@ -385,13 +445,12 @@ function drawChineseLogo(ctx, cx, cy, scale) {
     ctx.lineWidth = 10;
     ctx.strokeStyle = '#1E348C';
     ctx.strokeText(chars[i], 0, 0);
-    // 主色填充
     ctx.fillStyle = colors[i % colors.length];
     ctx.fillText(chars[i], 0, 0);
     ctx.restore();
   }
 
-  // 顶部金色小皇冠（与视频主界面同款）
+  // 顶部金色小皇冠
   ctx.save();
   ctx.translate(22, -46);
   ctx.rotate(0.12);
@@ -423,12 +482,14 @@ function drawChineseLogo(ctx, cx, cy, scale) {
 }
 
 /**
- * 绘制戴皇冠的紫色小方块吉祥物（过场动画与里程碑飘带，零英文字母）
+ * 绘制戴皇冠的紫色小方块吉祥物（支持眨眼与轻盈摇摆微动效）
  */
-function drawMascot(ctx, cx, cy, scale, withBalloons) {
+function drawMascot(ctx, cx, cy, scale, withBalloons, opts) {
   const s = scale || 1;
+  const o = opts || {};
   ctx.save();
   ctx.translate(cx, cy);
+  if (o.sway) ctx.rotate(o.sway);
   ctx.scale(s, s);
 
   if (withBalloons) {
@@ -456,7 +517,7 @@ function drawMascot(ctx, cx, cy, scale, withBalloons) {
   ctx.fill();
   ctx.stroke();
 
-  // 绿色 T 恤（印一颗金色五角星，零英文）
+  // 绿色 T 恤（印一颗金色小圆星，零英文）
   ctx.fillStyle = '#2FD158';
   drawRoundedRect(ctx, -18, 2, 36, 18, 4);
   ctx.fill();
@@ -465,17 +526,29 @@ function drawMascot(ctx, cx, cy, scale, withBalloons) {
   ctx.arc(0, 11, 4.5, 0, Math.PI * 2);
   ctx.fill();
 
-  // 大眼睛
-  ctx.fillStyle = '#FFFFFF';
-  ctx.beginPath();
-  ctx.arc(-7, -8, 6.5, 0, Math.PI * 2);
-  ctx.arc(7, -8, 6.5, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.fillStyle = '#1A1A2E';
-  ctx.beginPath();
-  ctx.arc(-6, -8, 3, 0, Math.PI * 2);
-  ctx.arc(8, -8, 3, 0, Math.PI * 2);
-  ctx.fill();
+  // 大眼睛（支持自然眨眼）
+  if (o.blink) {
+    ctx.strokeStyle = '#1A1A2E';
+    ctx.lineWidth = 2.4;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(-12, -8);
+    ctx.lineTo(-2, -8);
+    ctx.moveTo(2, -8);
+    ctx.lineTo(12, -8);
+    ctx.stroke();
+  } else {
+    ctx.fillStyle = '#FFFFFF';
+    ctx.beginPath();
+    ctx.arc(-7, -8, 6.5, 0, Math.PI * 2);
+    ctx.arc(7, -8, 6.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#1A1A2E';
+    ctx.beginPath();
+    ctx.arc(-6, -8, 3, 0, Math.PI * 2);
+    ctx.arc(8, -8, 3, 0, Math.PI * 2);
+    ctx.fill();
+  }
 
   // 笑脸
   ctx.strokeStyle = '#1A1A2E';
@@ -502,13 +575,12 @@ function drawMascot(ctx, cx, cy, scale, withBalloons) {
 }
 
 /**
- * 绘制冒险模式章节画作（参考视频中的艺术肖像/画框风格，纯矢量零外链）
+ * 绘制冒险模式章节画作
  */
 function drawChapterArtwork(ctx, cx, cy, r, unlockedRatio) {
   ctx.save();
   ctx.translate(cx, cy);
 
-  // 外环光晕
   const ringGrad = ctx.createRadialGradient(0, 0, r * 0.4, 0, 0, r * 1.18);
   ringGrad.addColorStop(0, 'rgba(92, 235, 255, 0.35)');
   ringGrad.addColorStop(1, 'rgba(92, 235, 255, 0)');
@@ -517,7 +589,6 @@ function drawChapterArtwork(ctx, cx, cy, r, unlockedRatio) {
   ctx.arc(0, 0, r * 1.18, 0, Math.PI * 2);
   ctx.fill();
 
-  // 圆形画框背景（星夜风格漩涡）
   ctx.save();
   ctx.beginPath();
   ctx.arc(0, 0, r, 0, Math.PI * 2);
@@ -529,7 +600,6 @@ function drawChapterArtwork(ctx, cx, cy, r, unlockedRatio) {
   ctx.fillStyle = bgGrad;
   ctx.fillRect(-r, -r, r * 2, r * 2);
 
-  // 星夜微光圆环
   ctx.strokeStyle = 'rgba(255, 224, 122, 0.35)';
   ctx.lineWidth = 3;
   ctx.beginPath();
@@ -540,19 +610,16 @@ function drawChapterArtwork(ctx, cx, cy, r, unlockedRatio) {
   ctx.arc(r * 0.48, -r * 0.42, r * 0.14, 0, Math.PI * 2);
   ctx.fill();
 
-  // 画家衣领
   ctx.fillStyle = '#2BB5D9';
   ctx.beginPath();
   ctx.ellipse(0, r * 0.88, r * 0.62, r * 0.42, 0, Math.PI, 0);
   ctx.fill();
 
-  // 脸庞
   ctx.fillStyle = '#EBB986';
   ctx.beginPath();
   ctx.ellipse(0, r * 0.08, r * 0.42, r * 0.50, 0, 0, Math.PI * 2);
   ctx.fill();
 
-  // 标志性橘红头发与胡须
   ctx.fillStyle = '#DF5A18';
   ctx.beginPath();
   ctx.arc(0, -r * 0.12, r * 0.44, Math.PI * 0.95, Math.PI * 2.05);
@@ -561,7 +628,6 @@ function drawChapterArtwork(ctx, cx, cy, r, unlockedRatio) {
   ctx.arc(0, r * 0.26, r * 0.40, 0.08 * Math.PI, 0.92 * Math.PI);
   ctx.fill();
 
-  // 眼睛
   ctx.fillStyle = '#FFFFFF';
   ctx.beginPath();
   ctx.ellipse(-r * 0.15, r * 0.02, r * 0.09, r * 0.055, 0, 0, Math.PI * 2);
@@ -573,7 +639,6 @@ function drawChapterArtwork(ctx, cx, cy, r, unlockedRatio) {
   ctx.arc(r * 0.14, r * 0.02, r * 0.045, 0, Math.PI * 2);
   ctx.fill();
 
-  // 温和微笑
   ctx.strokeStyle = '#9E4014';
   ctx.lineWidth = 2.5;
   ctx.beginPath();
@@ -582,7 +647,6 @@ function drawChapterArtwork(ctx, cx, cy, r, unlockedRatio) {
 
   ctx.restore();
 
-  // 金色进度环描边
   ctx.strokeStyle = 'rgba(255,255,255,0.22)';
   ctx.lineWidth = 5;
   ctx.beginPath();
@@ -601,6 +665,7 @@ function drawChapterArtwork(ctx, cx, cy, r, unlockedRatio) {
 module.exports = {
   FONT_FAMILY,
   drawRoundedRect,
+  drawStar4,
   drawBeveledTile,
   drawGemIcon,
   drawEmbeddedGemTile,

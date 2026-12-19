@@ -8,6 +8,7 @@ const { SCREENS } = require('../engine/gameState');
 const {
   FONT_FAMILY,
   drawRoundedRect,
+  drawStar4,
   drawTileCell,
   drawGemIcon,
   draw3DButton,
@@ -24,6 +25,20 @@ function lerpHex(hexA, hexB, t) {
   const g = Math.round(((a >> 8) & 255) * (1 - clamp) + ((b >> 8) & 255) * clamp);
   const bl = Math.round((a & 255) * (1 - clamp) + (b & 255) * clamp);
   return `rgb(${r}, ${g}, ${bl})`;
+}
+
+/**
+ * 弹窗/结算卡片弹性过冲展开曲线（0.82 -> 1.04 -> 1.0）
+ */
+function overshootScale(t) {
+  const u = Math.max(0, Math.min(1, t));
+  if (u >= 1) return 1;
+  if (u < 0.65) {
+    const k = u / 0.65;
+    return 0.82 + (1 - Math.pow(1 - k, 3)) * 0.22;
+  }
+  const k = (u - 0.65) / 0.35;
+  return 1.04 - Math.sin(k * Math.PI * 0.5) * 0.04;
 }
 
 class Renderer {
@@ -168,20 +183,27 @@ class Renderer {
     // 顶部设置按钮（严格位于胶囊底部下方）
     this._drawSettingsIcon(ctx, layout.btnSettings);
 
-    // 3D 中文主标题「方块爆破 · 益智消除」
+    // 3D 中文主标题柔和呼吸悬浮
     const logoBob = Math.sin(this.time * 2.2) * 4;
-    drawChineseLogo(ctx, W / 2, layout.homeLogoY + logoBob, W < 370 ? 0.9 : 1.0);
+    const logoBreath = 1 + Math.sin(this.time * 2.2) * 0.016;
+    drawChineseLogo(ctx, W / 2, layout.homeLogoY + logoBob, (W < 370 ? 0.9 : 1.0) * logoBreath);
 
-    // 可爱吉祥物在主界面上方陪伴
-    drawMascot(ctx, W / 2, layout.homeLogoY + 114 + Math.sin(this.time * 2.8) * 3, 0.88, false);
+    // 吉祥物轻盈眨眼与微晃陪伴
+    const isBlinking = (this.time % 3.6) < 0.13;
+    const mascotSway = Math.sin(this.time * 2.0) * 0.045;
+    drawMascot(ctx, W / 2, layout.homeLogoY + 114 + Math.sin(this.time * 2.8) * 3, 0.88, false, {
+      blink: isBlinking,
+      sway: mascotSway,
+    });
 
-    // 双模式大按钮：冒险模式（带 6天19时 徽章）与经典模式
+    // 双模式大按钮（带按压下沉反馈）
     draw3DButton(ctx, layout.btnAdventure, STRINGS.BTN_ADVENTURE, {
       topColor: '#FFB32C',
       bottomColor: '#E56D0E',
       lipColor: '#9E4104',
       badge: STRINGS.EVENT_COUNTDOWN,
       fontSize: 23,
+      pressed: state.pressedBtn === 'btnAdventure',
     });
 
     draw3DButton(ctx, layout.btnClassic, STRINGS.BTN_CLASSIC, {
@@ -189,6 +211,7 @@ class Renderer {
       bottomColor: '#199E55',
       lipColor: '#0E6B38',
       fontSize: 23,
+      pressed: state.pressedBtn === 'btnClassic',
     });
 
     // 底部简洁记录条
@@ -210,7 +233,6 @@ class Renderer {
     ctx.fillStyle = bg;
     ctx.fillRect(0, 0, W, H);
 
-    // 顶部栏（严格避开胶囊）
     this._drawBackIcon(ctx, layout.btnBack);
     ctx.font = `900 22px ${FONT_FAMILY}`;
     ctx.fillStyle = '#FFFFFF';
@@ -218,22 +240,20 @@ class Renderer {
     ctx.textBaseline = 'middle';
     ctx.fillText(STRINGS.ADVENTURE_TITLE, W / 2, layout.hudCenterY);
 
-    // 章节小标题
     const chapterIdx = Math.min(2, Math.floor((state.currentLevelNum - 1) / 4));
     ctx.font = `700 14px ${FONT_FAMILY}`;
     ctx.fillStyle = '#A8C5FF';
     ctx.fillText(STRINGS.CHAPTER_NAMES[chapterIdx], W / 2, layout.hudCenterY + 28);
 
-    // 中央艺术肖像画作
+    const artBob = Math.sin(this.time * 1.8) * 3;
     drawChapterArtwork(
       ctx,
       W / 2,
-      layout.mapPortraitCenterY,
+      layout.mapPortraitCenterY + artBob,
       layout.mapPortraitRadius,
       state.unlockedLevel / LEVELS.length
     );
 
-    // 对话气泡「一块一块，帮我找回色彩吧！」
     const bubbleW = Math.min(310, W - 44);
     const bubbleH = 54;
     const bubbleX = (W - bubbleW) / 2;
@@ -245,7 +265,6 @@ class Renderer {
     ctx.fillStyle = '#25356B';
     ctx.fillText(STRINGS.ADVENTURE_GREETING, W / 2, bubbleY + bubbleH / 2);
 
-    // 进度文本
     ctx.font = `700 13px ${FONT_FAMILY}`;
     ctx.fillStyle = '#BFD4FF';
     ctx.fillText(
@@ -254,7 +273,6 @@ class Renderer {
       layout.levelPills[0].y - 16
     );
 
-    // 关卡快捷选择胶囊（1..6）
     for (const pill of layout.levelPills) {
       const unlocked = pill.level <= state.unlockedLevel;
       const selected = pill.level === state.currentLevelNum;
@@ -271,12 +289,12 @@ class Renderer {
       ctx.fillText(`${pill.level}`, pill.x + pill.w / 2, pill.y + pill.h / 2 + 0.5);
     }
 
-    // 底部亮绿开始按钮「第 N 关」
     draw3DButton(ctx, layout.btnStartLevel, STRINGS.levelLabel(state.currentLevelNum), {
       topColor: '#56E83E',
       bottomColor: '#25B81C',
       lipColor: '#167A10',
       fontSize: 22,
+      pressed: state.pressedBtn === 'btnStartLevel',
     });
   }
 
@@ -284,10 +302,14 @@ class Renderer {
     const W = layout.width;
     const H = layout.height;
     const progress = Math.min(1, state.transitionTimer / state.transitionDuration);
-    // 先放大遮盖，再快速收缩展开棋盘
-    const scale = progress < 0.45
-      ? 0.4 + (progress / 0.45) * 1.4
-      : 1.8 * (1 - (progress - 0.45) / 0.55);
+    let scale;
+    if (progress < 0.45) {
+      const k = progress / 0.45;
+      scale = 0.35 + (1 - Math.pow(1 - k, 2)) * 1.48;
+    } else {
+      const k = (progress - 0.45) / 0.55;
+      scale = 1.83 * Math.pow(1 - k, 1.8);
+    }
 
     ctx.save();
     ctx.fillStyle = `rgba(20, 40, 110, ${Math.max(0, 0.85 * (1 - progress))})`;
@@ -295,8 +317,19 @@ class Renderer {
 
     ctx.translate(W / 2, H / 2);
     ctx.scale(Math.max(0.01, scale), Math.max(0.01, scale));
-    ctx.fillStyle = '#1D62E0';
+
+    // 外层柔和光晕爱心
+    ctx.fillStyle = 'rgba(92, 235, 255, 0.25)';
     const r = 135;
+    ctx.beginPath();
+    ctx.arc(-r * 0.45, -r * 0.16, r * 0.58, 0, Math.PI * 2);
+    ctx.arc(r * 0.45, -r * 0.16, r * 0.58, 0, Math.PI * 2);
+    ctx.moveTo(-r * 0.94, 0);
+    ctx.lineTo(0, r * 1.12);
+    ctx.lineTo(r * 0.94, 0);
+    ctx.fill();
+
+    ctx.fillStyle = '#1D62E0';
     ctx.beginPath();
     ctx.arc(-r * 0.42, -r * 0.15, r * 0.52, 0, Math.PI * 2);
     ctx.arc(r * 0.42, -r * 0.15, r * 0.52, 0, Math.PI * 2);
@@ -305,7 +338,7 @@ class Renderer {
     ctx.lineTo(r * 0.88, 0);
     ctx.fill();
 
-    drawMascot(ctx, 0, 6, 1.05, true);
+    drawMascot(ctx, 0, 6, 1.05, true, { sway: Math.sin(this.time * 6) * 0.06 });
     ctx.restore();
   }
 
@@ -314,7 +347,7 @@ class Renderer {
     const H = layout.height;
     const fb = state.feverBlend || 0;
 
-    // 常规深靛蓝 <-> 热潮猩红平滑融合背景
+    // 常规深靛蓝 <-> 猩红热潮平滑融合背景
     const bgTop = lerpHex(PALETTE.gameBgTop, PALETTE.feverBgTop, fb);
     const bgBottom = lerpHex(PALETTE.gameBgBottom, PALETTE.feverBgBottom, fb);
     const bg = ctx.createLinearGradient(0, 0, 0, H);
@@ -323,9 +356,9 @@ class Renderer {
     ctx.fillStyle = bg;
     ctx.fillRect(0, 0, W, H);
 
-    // 热潮模式微弱脉动红光
-    if (fb > 0.05) {
-      const pulse = 0.08 + 0.05 * Math.sin(this.time * 6);
+    // 猩红热潮柔和呼吸红光
+    if (fb > 0.04) {
+      const pulse = 0.08 + 0.06 * Math.sin(this.time * 5.6);
       ctx.fillStyle = `rgba(255, 110, 80, ${pulse * fb})`;
       ctx.fillRect(0, 0, W, H);
     }
@@ -337,32 +370,22 @@ class Renderer {
     // 顶部中央 HUD
     this._renderGameplayHud(ctx, state, layout);
 
-    // 震屏偏移
+    // 平滑阻尼微震屏偏移
     const shake = state.fx ? state.fx.getShakeOffset() : { x: 0, y: 0 };
     ctx.save();
     ctx.translate(shake.x, shake.y);
 
-    // 8×8 棋盘容器
+    // 8×8 棋盘容器 + 方块 + 预告高亮 + 级联爆裂残影
     this._renderBoard(ctx, state, layout, fb);
 
-    // 消除光束
-    if (state.fx) {
-      for (const beam of state.fx.beams) {
-        const a = 1 - beam.life / beam.maxLife;
-        ctx.save();
-        ctx.globalAlpha = a * 0.78;
-        ctx.fillStyle = '#FFFFFF';
-        ctx.fillRect(beam.x, beam.y, beam.w, beam.h);
-        ctx.fillStyle = beam.color;
-        ctx.globalAlpha = a * 0.45;
-        ctx.fillRect(beam.x - 3, beam.y - 3, beam.w + 6, beam.h + 6);
-        ctx.restore();
-      }
+    // 30ms 激光顿帧光带 + 能量光柱渐散
+    if (state.fx && state.fx.beams.length > 0) {
+      this._renderBeams(ctx, state.fx.beams);
     }
 
     ctx.restore();
 
-    // 底部 3 块托盘
+    // 底部 3 块托盘 + 拾起青白方框涟漪
     this._renderTray(ctx, state, layout);
 
     // 当前拖拽抬升中的方块
@@ -370,7 +393,7 @@ class Renderer {
       this._renderDraggedPiece(ctx, state, layout);
     }
 
-    // 粒子、宝石飞行、里程碑飘带与夸赞飘字
+    // 粒子、回弹归位、宝石飞行、冲击波、里程碑飘带与夸赞飘字
     if (state.fx) {
       this._renderFx(ctx, state.fx, layout);
     }
@@ -381,7 +404,6 @@ class Renderer {
     const cy = layout.hudCenterY;
 
     if (state.playMode === 'classic') {
-      // 经典模式：最高分 + 当前大分数
       ctx.font = `700 13px ${FONT_FAMILY}`;
       ctx.fillStyle = '#FFE07A';
       ctx.textAlign = 'center';
@@ -395,7 +417,6 @@ class Renderer {
     }
 
     if (state.levelConfig.mode === 'score') {
-      // L1 达标得分模式：当前分胶囊 + 进度条 + 目标分徽章
       const barW = Math.min(180, W - 160);
       const barH = 14;
       const barX = (W - barW) / 2;
@@ -408,12 +429,10 @@ class Renderer {
       ctx.textBaseline = 'middle';
       ctx.fillText(STRINGS.levelLabel(state.currentLevelNum), W / 2, cy - 11);
 
-      // 进度槽
       ctx.fillStyle = 'rgba(15, 22, 52, 0.72)';
       drawRoundedRect(ctx, barX, barY, barW, barH, 7);
       ctx.fill();
 
-      // 进度填充
       if (ratio > 0) {
         const grad = ctx.createLinearGradient(barX, barY, barX + barW, barY);
         grad.addColorStop(0, '#44C8FF');
@@ -423,7 +442,6 @@ class Renderer {
         ctx.fill();
       }
 
-      // 左侧当前分胶囊
       ctx.fillStyle = '#2A9DF4';
       drawRoundedRect(ctx, barX - 24, barY - 6, 46, 26, 13);
       ctx.fill();
@@ -434,7 +452,6 @@ class Renderer {
       ctx.fillStyle = '#FFFFFF';
       ctx.fillText(`${state.score}`, barX - 1, barY + 7);
 
-      // 右侧目标分徽章
       ctx.fillStyle = '#F28B1D';
       drawRoundedRect(ctx, barX + barW - 22, barY - 6, 48, 26, 13);
       ctx.fill();
@@ -445,7 +462,7 @@ class Renderer {
       return;
     }
 
-    // L2 / L3 / L4+ 宝石收集模式
+    // L2 / L3 / L4+ 宝石收集模式（命中瞬间 Q 弹膨胀 1.0 -> 1.38 -> 1.0 + 金白星爆光环 + 数字跳动）
     const gemKeys = Object.keys(state.targetGems);
     const spacing = 64;
     const totalW = (gemKeys.length - 1) * spacing;
@@ -453,20 +470,65 @@ class Renderer {
 
     for (let i = 0; i < gemKeys.length; i++) {
       const gKey = gemKeys[i];
-      const rem = state.remainingGems[gKey] || 0;
+      const pending = state.fx ? state.fx.getPendingGemCount(gKey) : 0;
+      const displayedRem = Math.max(0, (state.remainingGems[gKey] || 0) + pending);
       const gx = startX + i * spacing;
-      drawGemIcon(ctx, gx, cy - 2, 15, gKey);
+      const gy = cy - 2;
 
+      const imp = state.fx && state.fx.gemHudImpacts ? state.fx.gemHudImpacts[gKey] : null;
+      let iconScale = 1;
+      let numScale = 1;
+
+      if (imp) {
+        const u = Math.min(1, imp.life / imp.duration);
+        // 1.0 -> 1.38 -> 1.0 弹性曲线
+        iconScale = u < 0.35
+          ? 1 + 0.38 * Math.sin((u / 0.35) * Math.PI * 0.5)
+          : 1 + 0.38 * Math.pow(1 - (u - 0.35) / 0.65, 2);
+        numScale = 1 + 0.24 * Math.sin(u * Math.PI);
+
+        // 金白放射状星爆光环闪烁（零 shadowBlur）
+        const haloAlpha = (1 - u) * 0.85;
+        ctx.save();
+        ctx.translate(gx, gy);
+        ctx.globalAlpha = haloAlpha * 0.45;
+        ctx.fillStyle = '#FFF5B8';
+        ctx.beginPath();
+        ctx.arc(0, 0, 15 + u * 16, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.globalAlpha = haloAlpha;
+        ctx.strokeStyle = '#FFFFFF';
+        ctx.lineWidth = 2 * (1 - u * 0.5);
+        for (let rIdx = 0; rIdx < 8; rIdx++) {
+          const ang = (Math.PI * 2 * rIdx) / 8 + u * 0.35;
+          const r0 = 11 + u * 6;
+          const r1 = 19 + u * 14;
+          ctx.beginPath();
+          ctx.moveTo(Math.cos(ang) * r0, Math.sin(ang) * r0);
+          ctx.lineTo(Math.cos(ang) * r1, Math.sin(ang) * r1);
+          ctx.stroke();
+        }
+        drawStar4(ctx, 0, 0, 18 * (1 - u * 0.3), '#FFFFFF');
+        ctx.restore();
+      }
+
+      drawGemIcon(ctx, gx, gy, 15 * iconScale, gKey);
+
+      ctx.save();
+      ctx.translate(gx, cy + 22);
+      ctx.scale(numScale, numScale);
       ctx.font = `900 15px ${FONT_FAMILY}`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      if (rem <= 0) {
+      if (displayedRem <= 0) {
         ctx.fillStyle = '#56F26D';
-        ctx.fillText('✓', gx, cy + 22);
+        ctx.fillText('✓', 0, 0);
       } else {
-        ctx.fillStyle = '#FFFFFF';
-        ctx.fillText(`${rem}`, gx, cy + 22);
+        ctx.fillStyle = imp ? '#FFF5B8' : '#FFFFFF';
+        ctx.fillText(`${displayedRem}`, 0, 0);
       }
+      ctx.restore();
     }
   }
 
@@ -477,16 +539,34 @@ class Renderer {
     const cellDark = lerpHex(PALETTE.boardCellDark, PALETTE.feverBoardCellDark, fb);
     const cellLight = lerpHex(PALETTE.boardCellLight, PALETTE.feverBoardCellLight, fb);
 
-    // 棋盘外框
     ctx.save();
     ctx.fillStyle = frameColor;
     drawRoundedRect(ctx, boardRect.x - 5, boardRect.y - 5, boardRect.w + 10, boardRect.h + 10, 12);
     ctx.fill();
 
-    // 里程碑达成时的金色呼吸边框
+    // 高连击热潮（Fever）棋盘边缘流光脉冲（多层半透明实现，零 shadowBlur）
+    if (fb > 0.08) {
+      const fPulse = 0.45 + 0.55 * Math.sin(this.time * 7);
+      ctx.strokeStyle = `rgba(255, 196, 112, ${0.42 * fb * fPulse})`;
+      ctx.lineWidth = 6;
+      drawRoundedRect(ctx, boardRect.x - 7, boardRect.y - 7, boardRect.w + 14, boardRect.h + 14, 14);
+      ctx.stroke();
+      ctx.strokeStyle = `rgba(255, 240, 180, ${0.65 * fb * fPulse})`;
+      ctx.lineWidth = 2;
+      drawRoundedRect(ctx, boardRect.x - 6, boardRect.y - 6, boardRect.w + 12, boardRect.h + 12, 13);
+      ctx.stroke();
+    }
+
+    // 里程碑达成时的金色呼吸边框 + 边角流光星点
     if (state.fx && state.fx.boardGoldGlow > 0) {
-      ctx.strokeStyle = `rgba(255, 224, 96, ${Math.min(1, state.fx.boardGoldGlow)})`;
-      ctx.lineWidth = 4;
+      const gAlpha = Math.min(1, state.fx.boardGoldGlow);
+      const gPulse = 0.65 + 0.35 * Math.sin(this.time * 10);
+      ctx.strokeStyle = `rgba(255, 224, 96, ${gAlpha * 0.35 * gPulse})`;
+      ctx.lineWidth = 8;
+      drawRoundedRect(ctx, boardRect.x - 7, boardRect.y - 7, boardRect.w + 14, boardRect.h + 14, 14);
+      ctx.stroke();
+      ctx.strokeStyle = `rgba(255, 236, 130, ${gAlpha * gPulse})`;
+      ctx.lineWidth = 3;
       drawRoundedRect(ctx, boardRect.x - 6, boardRect.y - 6, boardRect.w + 12, boardRect.h + 12, 13);
       ctx.stroke();
     }
@@ -513,38 +593,122 @@ class Renderer {
     const clearRowSet = new Set(preview && preview.valid ? preview.clearRows : []);
     const clearColSet = new Set(preview && preview.valid ? preview.clearCols : []);
     const dragColor = state.drag.piece ? state.drag.piece.color : 'green';
-    const pulse = 0.55 + 0.45 * Math.sin(this.time * 12);
+    const pulse = 0.55 + 0.45 * Math.sin(this.time * 11);
 
-    // 绘制已落盘方块（若该行/列即将被消除，切换为拖拽块颜色并发光高亮，1:1 复刻视频 #08/#19/#54！）
+    // 绘制已落盘方块（支持 110ms 落块果冻形变 + 预告高亮 + 十字交叉融合高光）
     for (let r = 0; r < BOARD_SIZE; r++) {
       for (let c = 0; c < BOARD_SIZE; c++) {
         const cell = state.board.grid[r][c];
         if (!cell) continue;
-        const willClear = clearRowSet.has(r) || clearColSet.has(c);
+        const inRow = clearRowSet.has(r);
+        const inCol = clearColSet.has(c);
+        const willClear = inRow || inCol;
+        const isCross = inRow && inCol;
         const drawCell = willClear ? { color: dragColor, gem: cell.gem } : cell;
-        drawTileCell(
-          ctx,
-          boardRect.x + c * cellSize,
-          boardRect.y + r * cellSize,
-          cellSize,
-          drawCell,
-          { glow: willClear }
-        );
+        const tx = boardRect.x + c * cellSize;
+        const ty = boardRect.y + r * cellSize;
+
+        const jelly = state.fx ? state.fx.getPlacedCellAnim(r, c) : null;
+        if (jelly) {
+          ctx.save();
+          ctx.translate(tx + cellSize / 2, ty + cellSize / 2);
+          ctx.scale(jelly.scaleX, jelly.scaleY);
+          drawTileCell(ctx, -cellSize / 2, -cellSize / 2, cellSize, drawCell, {
+            glow: willClear,
+            crossGlow: isCross,
+            glossProgress: jelly.glossProgress,
+            flashAlpha: jelly.flashAlpha,
+          });
+          ctx.restore();
+        } else {
+          drawTileCell(ctx, tx, ty, cellSize, drawCell, {
+            glow: willClear,
+            crossGlow: isCross,
+          });
+        }
       }
     }
 
-    // 即将消除行/列的外发光高亮条
+    // 正在波浪级联消除中的方块残影（绝不在第 0ms 瞬间蒸发！）
+    if (state.fx && state.fx.clearingCells.length > 0) {
+      for (const cc of state.fx.clearingCells) {
+        const x = cc.cx - cc.cellSize / 2;
+        const y = cc.cy - cc.cellSize / 2;
+        if (cc.elapsed < cc.delay) {
+          // 顿帧/波浪等待阶段：亮白蓄力高光保留方块
+          drawTileCell(ctx, x, y, cc.cellSize, { color: cc.color, gem: cc.gem }, {
+            glow: true,
+            flashAlpha: 0.38,
+          });
+        } else {
+          // 膨胀 -> 碎裂消失（1.0 -> 1.18 -> 0.0）
+          const u = Math.min(1, (cc.elapsed - cc.delay) / cc.duration);
+          const scale = u < 0.35
+            ? 1 + (u / 0.35) * 0.18
+            : Math.max(0.01, 1.18 * (1 - (u - 0.35) / 0.65));
+          const alpha = 1 - u * u;
+          ctx.save();
+          ctx.translate(cc.cx, cc.cy);
+          ctx.scale(scale, scale);
+          drawTileCell(ctx, -cc.cellSize / 2, -cc.cellSize / 2, cc.cellSize, { color: cc.color, gem: cc.gem }, {
+            alpha,
+            flashAlpha: Math.min(0.85, u * 1.4),
+          });
+          ctx.restore();
+        }
+      }
+    }
+
+    // 即将消除行/列的丝滑外发光轮廓 + 柔和呼吸脉冲 + 边缘微小升腾星点
     if (preview && preview.valid && preview.willClear) {
       const glowColor = (PALETTE.tiles[dragColor] || PALETTE.tiles.green).glow;
       ctx.save();
-      ctx.strokeStyle = glowColor;
-      ctx.lineWidth = 3;
-      ctx.globalAlpha = 0.65 + 0.35 * pulse;
       for (const r of preview.clearRows) {
-        ctx.strokeRect(boardRect.x + 1, boardRect.y + r * cellSize + 1, boardRect.w - 2, cellSize - 2);
+        const ry = boardRect.y + r * cellSize;
+        // 多层半透明柔和外发光（零 shadowBlur）
+        ctx.strokeStyle = glowColor;
+        ctx.globalAlpha = 0.22 + 0.14 * pulse;
+        ctx.lineWidth = 7;
+        ctx.strokeRect(boardRect.x - 1, ry - 1, boardRect.w + 2, cellSize + 2);
+        ctx.globalAlpha = 0.68 + 0.32 * pulse;
+        ctx.lineWidth = 2.6;
+        ctx.strokeRect(boardRect.x + 1, ry + 1, boardRect.w - 2, cellSize - 2);
+
+        // 边缘升腾星点（纯函数计算，零 GC 分配）
+        for (let s = 0; s < 5; s++) {
+          const frac = ((this.time * 0.85 + s * 0.21 + r * 0.13) % 1);
+          const sx = boardRect.x + ((s + 0.5) / 5) * boardRect.w + Math.sin(this.time * 4 + s) * 6;
+          const sy = ry + cellSize * (1 - frac) - frac * 8;
+          ctx.globalAlpha = Math.sin(frac * Math.PI) * 0.85;
+          drawStar4(ctx, sx, sy, 3.2 + (s % 2), '#FFFFFF');
+        }
       }
       for (const c of preview.clearCols) {
-        ctx.strokeRect(boardRect.x + c * cellSize + 1, boardRect.y + 1, cellSize - 2, boardRect.h - 2);
+        const cx = boardRect.x + c * cellSize;
+        ctx.strokeStyle = glowColor;
+        ctx.globalAlpha = 0.22 + 0.14 * pulse;
+        ctx.lineWidth = 7;
+        ctx.strokeRect(cx - 1, boardRect.y - 1, cellSize + 2, boardRect.h + 2);
+        ctx.globalAlpha = 0.68 + 0.32 * pulse;
+        ctx.lineWidth = 2.6;
+        ctx.strokeRect(cx + 1, boardRect.y + 1, cellSize - 2, boardRect.h - 2);
+
+        for (let s = 0; s < 5; s++) {
+          const frac = ((this.time * 0.85 + s * 0.19 + c * 0.17) % 1);
+          const sx = cx + cellSize * (0.2 + 0.6 * ((s * 37) % 10) / 10);
+          const sy = boardRect.y + ((s + 0.5) / 5) * boardRect.h - frac * 14;
+          ctx.globalAlpha = Math.sin(frac * Math.PI) * 0.85;
+          drawStar4(ctx, sx, sy, 3.2 + (s % 2), '#FFFFFF');
+        }
+      }
+      // 行+列十字交叉点额外耀眼星芒高光
+      for (const r of preview.clearRows) {
+        for (const c of preview.clearCols) {
+          const ix = boardRect.x + (c + 0.5) * cellSize;
+          const iy = boardRect.y + (r + 0.5) * cellSize;
+          ctx.globalAlpha = 0.55 + 0.4 * pulse;
+          drawStar4(ctx, ix, iy, cellSize * 0.38, '#FFFCE0');
+        }
       }
       ctx.restore();
     }
@@ -560,7 +724,7 @@ class Renderer {
           boardRect.y + pos.r * cellSize,
           cellSize,
           { color: dragColor, gem: gemMap[i] || null },
-          { alpha: 0.45 }
+          { alpha: preview.willClear ? 0.68 : 0.45, glow: preview.willClear }
         );
       }
     }
@@ -568,20 +732,108 @@ class Renderer {
     ctx.restore();
   }
 
+  /**
+   * 绘制 30ms 激光顿帧光带 + 能量光柱渐散（对标原版逐帧拼图 #06-#09）
+   */
+  _renderBeams(ctx, beams) {
+    for (const beam of beams) {
+      const u = Math.min(1, beam.life / beam.maxLife);
+      ctx.save();
+
+      if (beam.life < beam.laserDuration) {
+        // 阶段 1（0–32ms）：耀眼细长激光光带横贯整行/整列
+        const midX = beam.x + beam.w / 2;
+        const midY = beam.y + beam.h / 2;
+        ctx.globalAlpha = 0.62;
+        ctx.fillStyle = beam.color;
+        if (beam.axis === 'row') {
+          ctx.fillRect(beam.x - 4, midY - beam.h * 0.24, beam.w + 8, beam.h * 0.48);
+          ctx.globalAlpha = 0.96;
+          ctx.fillStyle = '#FFFFFF';
+          ctx.fillRect(beam.x - 2, midY - 3, beam.w + 4, 6);
+        } else {
+          ctx.fillRect(midX - beam.w * 0.24, beam.y - 4, beam.w * 0.48, beam.h + 8);
+          ctx.globalAlpha = 0.96;
+          ctx.fillStyle = '#FFFFFF';
+          ctx.fillRect(midX - 3, beam.y - 2, 6, beam.h + 4);
+        }
+      } else {
+        // 阶段 2：柔和能量光柱展开渐散 + 内部微小亮块星尘
+        const fade = Math.pow(1 - u, 1.35);
+        ctx.globalAlpha = fade * 0.36;
+        ctx.fillStyle = beam.color;
+        ctx.fillRect(beam.x - 3, beam.y - 3, beam.w + 6, beam.h + 6);
+
+        ctx.globalAlpha = fade * 0.58;
+        ctx.fillStyle = '#FFFFFF';
+        if (beam.axis === 'row') {
+          const coreH = beam.h * (0.28 + 0.35 * fade);
+          ctx.fillRect(beam.x, beam.y + (beam.h - coreH) / 2, beam.w, coreH);
+        } else {
+          const coreW = beam.w * (0.28 + 0.35 * fade);
+          ctx.fillRect(beam.x + (beam.w - coreW) / 2, beam.y, coreW, beam.h);
+        }
+
+        // 光柱内浮现微亮方形能量尘（复刻原版视频光柱内部方块闪点）
+        ctx.globalAlpha = fade * 0.85;
+        ctx.fillStyle = beam.color;
+        for (let m = 0; m < 6; m++) {
+          const frac = (m + 0.5) / 6;
+          const jitter = Math.sin(m * 2.3 + u * 8) * 6;
+          const sz = 4 + (m % 2) * 2.5;
+          if (beam.axis === 'row') {
+            ctx.fillRect(beam.x + frac * beam.w - sz / 2, beam.y + beam.h / 2 + jitter - sz / 2, sz, sz);
+          } else {
+            ctx.fillRect(beam.x + beam.w / 2 + jitter - sz / 2, beam.y + frac * beam.h - sz / 2, sz, sz);
+          }
+        }
+      }
+      ctx.restore();
+    }
+  }
+
   _renderTray(ctx, state, layout) {
+    // 拾起瞬间的青白方框涟漪
+    if (state.fx && state.fx.slotRipples.length > 0) {
+      for (const rip of state.fx.slotRipples) {
+        const u = Math.min(1, rip.life / rip.maxLife);
+        const ease = 1 - Math.pow(1 - u, 3);
+        const sz = 16 + ease * 40;
+        const alpha = (1 - u) * 0.92;
+        ctx.save();
+        ctx.globalAlpha = alpha * 0.45;
+        ctx.strokeStyle = '#5CEBFF';
+        ctx.lineWidth = 6 * (1 - u * 0.5);
+        ctx.strokeRect(rip.x - sz / 2, rip.y - sz / 2, sz, sz);
+        ctx.globalAlpha = alpha;
+        ctx.strokeStyle = '#E8FCFF';
+        ctx.lineWidth = 2.2;
+        ctx.strokeRect(rip.x - sz / 2, rip.y - sz / 2, sz, sz);
+        ctx.restore();
+      }
+    }
+
     const miniCell = Math.max(15, Math.floor(layout.cellSize * 0.50));
     for (let i = 0; i < 3; i++) {
       const slot = layout.traySlots[i];
       const piece = state.tray[i];
       if (!piece) continue;
       if (state.drag.active && state.drag.slotIndex === i) continue;
+      if (state.fx && state.fx.isSlotReturning(i)) continue;
+
+      const anim = state.fx ? state.fx.getTraySlotAnim(i) : { scale: 1, offsetY: 0, alpha: 1 };
+      if (anim.alpha <= 0.01) continue;
 
       const canFit = state.board.findAllPlacements(piece.shape).length > 0;
       const pw = piece.shape.cols * miniCell;
       const ph = piece.shape.rows * miniCell;
-      const ox = slot.cx - pw / 2;
-      const oy = slot.cy - ph / 2;
       const gemMap = piece.cellGems || {};
+
+      ctx.save();
+      ctx.translate(slot.cx, slot.cy + anim.offsetY);
+      ctx.scale(anim.scale, anim.scale);
+      const ox = -pw / 2;
+      const oy = -ph / 2;
 
       for (let k = 0; k < piece.shape.cells.length; k++) {
         const [dr, dc] = piece.shape.cells[k];
@@ -591,9 +843,10 @@ class Renderer {
           oy + dr * miniCell,
           miniCell,
           { color: piece.color, gem: gemMap[k] || null },
-          { alpha: canFit ? 1 : 0.38, pad: 0.8 }
+          { alpha: (canFit ? 1 : 0.38) * anim.alpha, pad: 0.8 }
         );
       }
+      ctx.restore();
     }
   }
 
@@ -602,16 +855,27 @@ class Renderer {
     const cellSize = layout.cellSize;
     const pw = piece.shape.cols * cellSize;
     const ph = piece.shape.rows * cellSize;
-    const ox = state.drag.pointerX - pw / 2;
-    const oy = state.drag.pointerY - state.drag.liftY - ph / 2;
+    const cx = state.drag.visualX || state.drag.pointerX;
+    const cy = state.drag.visualY || (state.drag.pointerY - state.drag.liftY);
+    const scale = state.drag.scale || 1.04;
     const gemMap = piece.cellGems || {};
 
     ctx.save();
-    // 抬升悬空投影
-    ctx.fillStyle = 'rgba(0,0,0,0.32)';
+    ctx.translate(cx, cy);
+    ctx.scale(scale, scale);
+    const ox = -pw / 2;
+    const oy = -ph / 2;
+
+    // 柔和双层悬空投影
+    ctx.fillStyle = 'rgba(0,0,0,0.18)';
     for (let k = 0; k < piece.shape.cells.length; k++) {
       const [dr, dc] = piece.shape.cells[k];
-      ctx.fillRect(ox + dc * cellSize + 5, oy + dr * cellSize + 9, cellSize - 2, cellSize - 2);
+      ctx.fillRect(ox + dc * cellSize + 7, oy + dr * cellSize + 13, cellSize, cellSize);
+    }
+    ctx.fillStyle = 'rgba(0,0,0,0.28)';
+    for (let k = 0; k < piece.shape.cells.length; k++) {
+      const [dr, dc] = piece.shape.cells[k];
+      ctx.fillRect(ox + dc * cellSize + 4, oy + dr * cellSize + 8, cellSize - 2, cellSize - 2);
     }
 
     for (let k = 0; k < piece.shape.cells.length; k++) {
@@ -628,45 +892,122 @@ class Renderer {
   }
 
   _renderFx(ctx, fx, layout) {
-    // 粒子与碎块
+    // 1. 拖拽放偏弹性回弹归位中的方块
+    if (fx.returnAnim) {
+      const ra = fx.returnAnim;
+      const u = Math.min(1, ra.life / ra.duration);
+      const ease = 1 - Math.pow(1 - u, 3);
+      const cx = ra.fromX + (ra.toX - ra.fromX) * ease;
+      const cy = ra.fromY + (ra.toY - ra.fromY) * ease - Math.sin(u * Math.PI) * 16;
+      const cellSz = ra.fromCellSize + (ra.toCellSize - ra.fromCellSize) * ease;
+      const pw = ra.piece.shape.cols * cellSz;
+      const ph = ra.piece.shape.rows * cellSz;
+      const gemMap = ra.piece.cellGems || {};
+
+      ctx.save();
+      ctx.translate(cx - pw / 2, cy - ph / 2);
+      for (let k = 0; k < ra.piece.shape.cells.length; k++) {
+        const [dr, dc] = ra.piece.shape.cells[k];
+        drawTileCell(
+          ctx,
+          dc * cellSz,
+          dr * cellSz,
+          cellSz,
+          { color: ra.piece.color, gem: gemMap[k] || null },
+          { pad: 0.9 }
+        );
+      }
+      ctx.restore();
+    }
+
+    // 2. 全清 / 通关冲击波光环
+    for (const sw of fx.shockwaves) {
+      if (sw.life < 0) continue;
+      const u = Math.min(1, sw.life / sw.maxLife);
+      const ease = 1 - Math.pow(1 - u, 3);
+      const rad = 16 + ease * sw.maxRadius;
+      const alpha = (1 - u) * 0.78;
+      ctx.save();
+      ctx.globalAlpha = alpha * 0.4;
+      ctx.strokeStyle = sw.color;
+      ctx.lineWidth = 10 * (1 - u * 0.6);
+      ctx.beginPath();
+      ctx.arc(sw.x, sw.y, rad, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.globalAlpha = alpha;
+      ctx.strokeStyle = '#FFFFFF';
+      ctx.lineWidth = 3 * (1 - u * 0.5);
+      ctx.beginPath();
+      ctx.arc(sw.x, sw.y, rad, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // 3. 粒子（立体高光彩色碎块 / 亮白四角星芒 / 宝石箱木金碎屑 / 彩带）
     for (const p of fx.particles) {
       ctx.save();
       ctx.globalAlpha = Math.max(0, p.alpha);
       ctx.translate(p.x, p.y);
       ctx.rotate(p.rot);
-      ctx.fillStyle = p.color;
-      if (p.kind === 'spark') {
+      if (p.kind === 'star4') {
+        drawStar4(ctx, 0, 0, p.size * 0.85, p.color);
+      } else if (p.kind === 'spark') {
+        ctx.fillStyle = p.color;
         ctx.beginPath();
         ctx.arc(0, 0, p.size * 0.65, 0, Math.PI * 2);
         ctx.fill();
       } else if (p.kind === 'confetti') {
-        ctx.fillRect(-p.size * 0.6, -p.size * 0.35, p.size * 1.2, p.size * 0.7);
+        ctx.fillStyle = p.color;
+        ctx.fillRect(-p.size * 0.65, -p.size * 0.35, p.size * 1.3, p.size * 0.7);
+      } else if (p.kind === 'splinter') {
+        ctx.fillStyle = p.color;
+        ctx.fillRect(-p.size * 0.7, -p.size * 0.25, p.size * 1.4, p.size * 0.5);
       } else {
-        ctx.fillRect(-p.size / 2, -p.size / 2, p.size, p.size);
+        // 立体高光彩色小碎块（带斜切高光面）
+        const hs = p.size / 2;
+        ctx.fillStyle = p.color;
+        ctx.fillRect(-hs, -hs, p.size, p.size);
+        ctx.fillStyle = p.topColor || 'rgba(255,255,255,0.45)';
+        ctx.beginPath();
+        ctx.moveTo(-hs, -hs);
+        ctx.lineTo(hs, -hs);
+        ctx.lineTo(hs * 0.4, -hs * 0.2);
+        ctx.lineTo(-hs, hs * 0.2);
+        ctx.closePath();
+        ctx.fill();
       }
       ctx.restore();
     }
 
-    // 贝塞尔飞行宝石
+    // 4. 三阶贝塞尔弧线飞行宝石
     for (const g of fx.flyingGems) {
-      if (g.t < 0) continue;
-      const u = Math.min(1, g.t / g.duration);
-      const inv = 1 - u;
-      const x = inv * inv * g.sx + 2 * inv * u * g.cx + u * u * g.tx;
-      const y = inv * inv * g.sy + 2 * inv * u * g.cy + u * u * g.ty;
-      const scale = 1 + Math.sin(u * Math.PI) * 0.45;
-      drawGemIcon(ctx, x, y, 13 * scale, g.gem);
+      const pos = fx._evalGemPosition(g);
+      if (!pos.visible) continue;
+      const gemPal = PALETTE.gems[g.gem] || PALETTE.gems.diamond;
+      ctx.save();
+      ctx.globalAlpha = 0.32;
+      ctx.fillStyle = gemPal.glow;
+      ctx.beginPath();
+      ctx.arc(pos.x, pos.y, 17 * pos.scale, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+      drawGemIcon(ctx, pos.x, pos.y, 13 * pos.scale, g.gem);
     }
 
-    // 进度里程碑飘带（如 已完成 50% / 已完成 80%）
+    // 5. 进度里程碑飘带（弹性滑入）
     if (fx.ribbon) {
       const r = fx.ribbon;
-      const a = r.life < 0.2 ? r.life / 0.2 : (r.life > r.maxLife - 0.35 ? (r.maxLife - r.life) / 0.35 : 1);
+      const enterU = Math.min(1, r.life / 0.22);
+      const exitA = r.life > r.maxLife - 0.35 ? (r.maxLife - r.life) / 0.35 : 1;
+      const alpha = Math.max(0, Math.min(1, Math.min(enterU * 2, exitA)));
+      const slideX = (1 - (1 - Math.pow(1 - enterU, 3))) * 46;
+
       ctx.save();
-      ctx.globalAlpha = Math.max(0, Math.min(1, a));
+      ctx.globalAlpha = alpha;
       const rw = 216;
       const rh = 38;
-      const rx = r.x - rw / 2;
+      const rx = r.x - rw / 2 + slideX;
       const ry = r.y - rh / 2;
 
       const grad = ctx.createLinearGradient(rx, ry, rx + rw, ry);
@@ -686,25 +1027,50 @@ class Renderer {
       ctx.fillStyle = '#FFF5B8';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText(r.text, r.x + 12, r.y + 1);
+      ctx.fillText(r.text, r.x + 12 + slideX, r.y + 1);
       ctx.restore();
     }
 
-    // 连击与夸赞飘字
+    // 6. 连击与夸赞飘字（弹性过冲缩放 Overshoot Spring + 温暖光晕光斑）
     for (const f of fx.floatingTexts) {
       const progress = f.life / f.maxLife;
-      const scale = progress < 0.16 ? 0.55 + (progress / 0.16) * 0.6 : 1.15 - (progress - 0.16) * 0.18;
+      let scale;
+      if (progress < 0.14) {
+        const k = progress / 0.14;
+        scale = 0.42 + (1 - Math.pow(1 - k, 3)) * 0.82; // -> 1.24
+      } else if (progress < 0.28) {
+        const k = (progress - 0.14) / 0.14;
+        scale = 1.24 - Math.sin(k * Math.PI * 0.5) * 0.26; // -> 0.98
+      } else {
+        scale = 0.98 + Math.sin((progress - 0.28) * Math.PI) * 0.04;
+      }
       const alpha = progress > 0.65 ? 1 - (progress - 0.65) / 0.35 : 1;
+
       ctx.save();
       ctx.globalAlpha = Math.max(0, alpha);
       ctx.translate(f.x, f.y);
       ctx.scale(scale, scale);
+
+      // 温暖光晕光斑背景（针对大号夸赞词）
+      if (f.fontSize >= 24) {
+        ctx.save();
+        ctx.globalAlpha = Math.max(0, alpha) * 0.22;
+        ctx.fillStyle = f.color;
+        ctx.beginPath();
+        ctx.ellipse(0, 0, f.fontSize * 2.1, f.fontSize * 0.82, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+
       ctx.font = `900 ${f.fontSize}px ${FONT_FAMILY}`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.lineJoin = 'round';
-      ctx.lineWidth = 6;
-      ctx.strokeStyle = '#182454';
+      ctx.lineWidth = 7;
+      ctx.strokeStyle = '#141E48';
+      ctx.strokeText(f.text, 0, 2);
+      ctx.lineWidth = 5;
+      ctx.strokeStyle = '#203170';
       ctx.strokeText(f.text, 0, 0);
       ctx.fillStyle = f.color;
       ctx.fillText(f.text, 0, 0);
@@ -715,16 +1081,21 @@ class Renderer {
   _renderDeadlockOverlay(ctx, state, layout) {
     const W = layout.width;
     const H = layout.height;
+    const pop = overshootScale(state.screenAnim);
+
     ctx.save();
     ctx.fillStyle = 'rgba(10, 15, 36, 0.78)';
     ctx.fillRect(0, 0, W, H);
+
+    ctx.translate(W / 2, H / 2);
+    ctx.scale(pop, pop);
+    ctx.translate(-W / 2, -H / 2);
 
     const cx = W / 2;
     const cy = layout.boardRect.y + layout.boardRect.h * 0.34;
     const radius = 44;
     const ratio = Math.max(0, Math.min(1, state.deadlockTimer / 5.0));
 
-    // 圆形 5 秒倒计时环
     ctx.strokeStyle = 'rgba(255,255,255,0.22)';
     ctx.lineWidth = 7;
     ctx.beginPath();
@@ -751,15 +1122,14 @@ class Renderer {
     ctx.fillStyle = '#CFE0FF';
     ctx.fillText(STRINGS.DEADLOCK_HINT, cx, cy + 68);
 
-    // 激励视频复活按钮
     draw3DButton(ctx, layout.btnRevive, STRINGS.BTN_REVIVE_AD, {
       topColor: '#56E83E',
       bottomColor: '#22B51A',
       lipColor: '#13730E',
       fontSize: 20,
+      pressed: state.pressedBtn === 'btnRevive',
     });
 
-    // 跳过按钮
     ctx.fillStyle = 'rgba(255,255,255,0.16)';
     drawRoundedRect(ctx, layout.btnSkip.x, layout.btnSkip.y, layout.btnSkip.w, layout.btnSkip.h, 19);
     ctx.fill();
@@ -773,6 +1143,7 @@ class Renderer {
   _renderFailScreen(ctx, state, layout) {
     const W = layout.width;
     const H = layout.height;
+    const pop = overshootScale(state.screenAnim);
 
     const bg = ctx.createLinearGradient(0, 0, 0, H);
     bg.addColorStop(0, PALETTE.homeBgTop);
@@ -781,6 +1152,11 @@ class Renderer {
     ctx.fillRect(0, 0, W, H);
 
     this._drawBackIcon(ctx, layout.btnBack);
+
+    ctx.save();
+    ctx.translate(W / 2, H * 0.45);
+    ctx.scale(pop, pop);
+    ctx.translate(-W / 2, -H * 0.45);
 
     ctx.font = `900 36px ${FONT_FAMILY}`;
     ctx.fillStyle = '#6CE6FF';
@@ -818,6 +1194,7 @@ class Renderer {
       bottomColor: '#22B51A',
       lipColor: '#13730E',
       fontSize: 22,
+      pressed: state.pressedBtn === 'btnRetry',
     });
 
     draw3DButton(ctx, layout.btnSecondary, STRINGS.BTN_HOME, {
@@ -826,12 +1203,16 @@ class Renderer {
       lipColor: '#1B358C',
       fontSize: 16,
       radius: 14,
+      pressed: state.pressedBtn === 'btnSecondary',
     });
+
+    ctx.restore();
   }
 
   _renderWinScreen(ctx, state, layout) {
     const W = layout.width;
     const H = layout.height;
+    const pop = overshootScale(state.screenAnim);
 
     const bg = ctx.createLinearGradient(0, 0, 0, H);
     bg.addColorStop(0, PALETTE.homeBgTop);
@@ -841,7 +1222,13 @@ class Renderer {
 
     this._drawBackIcon(ctx, layout.btnBack);
 
-    drawChineseLogo(ctx, W / 2, H * 0.25, 0.86);
+    ctx.save();
+    ctx.translate(W / 2, H * 0.45);
+    ctx.scale(pop, pop);
+    ctx.translate(-W / 2, -H * 0.45);
+
+    const logoBreath = 0.86 * (1 + Math.sin(this.time * 2.4) * 0.02);
+    drawChineseLogo(ctx, W / 2, H * 0.25, logoBreath);
 
     if (state.levelConfig.mode === 'gem') {
       ctx.font = `700 15px ${FONT_FAMILY}`;
@@ -854,7 +1241,8 @@ class Renderer {
       const sp = 74;
       const sx = W / 2 - ((keys.length - 1) * sp) / 2;
       for (let i = 0; i < keys.length; i++) {
-        drawGemIcon(ctx, sx + i * sp, H * 0.47, 22, keys[i]);
+        const gBob = Math.sin(this.time * 3.2 + i) * 3;
+        drawGemIcon(ctx, sx + i * sp, H * 0.47 + gBob, 22, keys[i]);
         ctx.font = `900 20px ${FONT_FAMILY}`;
         ctx.fillStyle = '#56F26D';
         ctx.fillText('✓', sx + i * sp, H * 0.47 + 34);
@@ -875,12 +1263,15 @@ class Renderer {
       bottomColor: '#E56D0E',
       lipColor: '#9E4104',
       fontSize: 22,
+      pressed: state.pressedBtn === 'btnRetry',
     });
 
     ctx.font = `800 17px ${FONT_FAMILY}`;
     ctx.fillStyle = '#FFE88A';
     ctx.textAlign = 'center';
     ctx.fillText(STRINGS.streakLabel(state.winStreak), W / 2, layout.btnRetry.y + layout.btnRetry.h + 34);
+
+    ctx.restore();
 
     if (state.fx) {
       this._renderFx(ctx, state.fx, layout);
@@ -891,10 +1282,17 @@ class Renderer {
     const W = layout.width;
     const H = layout.height;
     const p = layout.settingsPanel;
+    const pop = overshootScale(state.settingsAnim || 1);
 
     ctx.save();
     ctx.fillStyle = 'rgba(8, 14, 34, 0.72)';
     ctx.fillRect(0, 0, W, H);
+
+    const pcx = p.x + p.w / 2;
+    const pcy = p.y + p.h / 2;
+    ctx.translate(pcx, pcy);
+    ctx.scale(pop, pop);
+    ctx.translate(-pcx, -pcy);
 
     ctx.fillStyle = '#3B52A3';
     drawRoundedRect(ctx, p.x, p.y, p.w, p.h, 20);
@@ -907,7 +1305,7 @@ class Renderer {
     ctx.fillStyle = '#FFFFFF';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(STRINGS.SETTINGS_TITLE, p.x + p.w / 2, p.y + 34);
+    ctx.fillText(STRINGS.SETTINGS_TITLE, pcx, p.y + 34);
 
     const rows = [
       { label: STRINGS.SETTINGS_BGM, rect: layout.settingsToggles.bgm, on: state.bgmEnabled },
@@ -936,6 +1334,7 @@ class Renderer {
       lipColor: '#9E4206',
       fontSize: 16,
       radius: 12,
+      pressed: state.pressedBtn === 'settingsRestart',
     });
 
     draw3DButton(ctx, layout.settingsActions.home, STRINGS.BTN_BACK_HOME, {
@@ -944,6 +1343,7 @@ class Renderer {
       lipColor: '#1B358C',
       fontSize: 16,
       radius: 12,
+      pressed: state.pressedBtn === 'settingsHome',
     });
 
     draw3DButton(ctx, layout.settingsActions.close, STRINGS.BTN_CLOSE, {
@@ -952,6 +1352,7 @@ class Renderer {
       lipColor: '#116B1D',
       fontSize: 17,
       radius: 12,
+      pressed: state.pressedBtn === 'settingsClose',
     });
 
     ctx.restore();

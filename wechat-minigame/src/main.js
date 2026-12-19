@@ -15,7 +15,11 @@ function startGame(options) {
 
   const sound = new SoundEngine();
   const ads = new AdAdapter(opts.adUnitIds);
-  const fx = new FxSystem();
+  const fx = new FxSystem({
+    onGemHit: (_gem, orderIdx) => {
+      sound.playGemHit(orderIdx);
+    },
+  });
   const state = new GameState({ sound, ads, fx });
   const renderer = new Renderer();
 
@@ -90,6 +94,7 @@ function startGame(options) {
 
   function handleDown(x, y) {
     sound.unlock();
+    state.pressedBtn = null;
 
     // 设置弹窗优先拦截点击
     if (state.settingsOpen) {
@@ -103,32 +108,37 @@ function startGame(options) {
         sound.playTap();
         state.toggleVibrate();
       } else if (hitTest(layout.settingsActions.restart, x, y)) {
+        state.pressedBtn = 'settingsRestart';
         sound.playTap();
         if (state.screen === SCREENS.HOME) {
-          state.settingsOpen = false;
+          state.closeSettings();
         } else {
           state.restartCurrentRun();
         }
       } else if (hitTest(layout.settingsActions.home, x, y)) {
+        state.pressedBtn = 'settingsHome';
         sound.playTap();
         state.goHome();
       } else if (hitTest(layout.settingsActions.close, x, y) || !hitTest(layout.settingsPanel, x, y)) {
+        state.pressedBtn = 'settingsClose';
         sound.playTap();
-        state.settingsOpen = false;
+        state.closeSettings();
       }
       return;
     }
 
     if (state.screen === SCREENS.HOME) {
       if (hitTest(layout.btnAdventure, x, y)) {
+        state.pressedBtn = 'btnAdventure';
         sound.playTap();
         state.openAdventureMap();
       } else if (hitTest(layout.btnClassic, x, y)) {
+        state.pressedBtn = 'btnClassic';
         sound.playTap();
         state.startClassicMode(false);
       } else if (hitTest(layout.btnSettings, x, y)) {
         sound.playTap();
-        state.settingsOpen = true;
+        state.openSettings();
       }
       return;
     }
@@ -140,6 +150,7 @@ function startGame(options) {
         return;
       }
       if (hitTest(layout.btnStartLevel, x, y)) {
+        state.pressedBtn = 'btnStartLevel';
         sound.playTap();
         state.startAdventureLevel(state.currentLevelNum, false);
         return;
@@ -156,6 +167,7 @@ function startGame(options) {
 
     if (state.screen === SCREENS.DEADLOCK_COUNTDOWN) {
       if (hitTest(layout.btnRevive, x, y)) {
+        state.pressedBtn = 'btnRevive';
         sound.playTap();
         state.requestRevive(layout);
       } else if (hitTest(layout.btnSkip, x, y)) {
@@ -167,9 +179,11 @@ function startGame(options) {
 
     if (state.screen === SCREENS.FAIL) {
       if (hitTest(layout.btnRetry, x, y)) {
+        state.pressedBtn = 'btnRetry';
         sound.playTap();
         state.restartCurrentRun();
       } else if (hitTest(layout.btnSecondary, x, y) || hitTest(layout.btnBack, x, y)) {
+        state.pressedBtn = 'btnSecondary';
         sound.playTap();
         state.goHome();
       }
@@ -178,6 +192,7 @@ function startGame(options) {
 
     if (state.screen === SCREENS.WIN) {
       if (hitTest(layout.btnRetry, x, y)) {
+        state.pressedBtn = 'btnRetry';
         sound.playTap();
         state.startAdventureLevel(state.currentLevelNum + 1, false);
       } else if (hitTest(layout.btnBack, x, y)) {
@@ -196,20 +211,25 @@ function startGame(options) {
       }
       if (hitTest(layout.btnSettings, x, y)) {
         sound.playTap();
-        state.settingsOpen = true;
+        state.openSettings();
         return;
       }
 
-      // 托盘拾取拖拽
+      // 托盘拾取拖拽（触发原槽位青白方框涟漪 + 平滑缩放抬升）
       for (let i = 0; i < 3; i++) {
         const piece = state.tray[i];
         if (!piece) continue;
-        if (hitTest(layout.traySlots[i], x, y)) {
+        const slot = layout.traySlots[i];
+        if (hitTest(slot, x, y)) {
           sound.playPickup();
+          fx.spawnPickupRipple(slot.cx, slot.cy, piece.color);
           state.drag.active = true;
           state.drag.slotIndex = i;
           state.drag.piece = piece;
           state.drag.liftY = Math.max(66, layout.cellSize * 1.85);
+          state.drag.visualX = slot.cx;
+          state.drag.visualY = slot.cy;
+          state.drag.scale = 0.62;
           updateDragPreview(x, y);
           return;
         }
@@ -224,15 +244,31 @@ function startGame(options) {
   }
 
   function handleUp(x, y) {
+    state.pressedBtn = null;
     if (!state.drag.active) return;
     if (x !== null && y !== null) {
       updateDragPreview(x, y);
     }
-    const { slotIndex, preview, snapR, snapC } = state.drag;
+    const { slotIndex, preview, snapR, snapC, piece, visualX, visualY } = state.drag;
     if (preview && preview.valid) {
       state.placePiece(slotIndex, snapR, snapC, layout);
     } else {
       sound.playInvalid();
+      // 平滑弹性回弹归位到原托盘槽，绝不瞬间闪回
+      const slot = layout.traySlots[slotIndex];
+      if (piece && slot) {
+        const miniCell = Math.max(15, Math.floor(layout.cellSize * 0.50));
+        fx.spawnReturnAnim(
+          piece,
+          slotIndex,
+          visualX || x,
+          visualY || (y - state.drag.liftY),
+          slot.cx,
+          slot.cy,
+          layout.cellSize,
+          miniCell
+        );
+      }
       state.drag.active = false;
       state.drag.piece = null;
       state.drag.slotIndex = -1;
@@ -259,7 +295,7 @@ function startGame(options) {
     const now = Date.now();
     const dt = Math.min(0.05, Math.max(0.001, (now - lastTs) / 1000));
     lastTs = now;
-    state.update(dt);
+    state.update(dt, layout);
     if (ctx) {
       renderer.render(ctx, state, layout, dt);
     }

@@ -41,6 +41,7 @@ const STRINGS = {
   PRAISE_NICE: '漂亮！',
   PRAISE_GREAT: '超赞！',
   PRAISE_PERFECT: '完美！',
+  PRAISE_AMAZING: '惊艳！',
   PRAISE_UNSTOPPABLE: '无敌！',
   PRAISE_ALL_CLEAR: '全清！',
   FEVER_BANNER: '热潮暴走！',

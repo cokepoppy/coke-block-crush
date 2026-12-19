@@ -175,6 +175,18 @@ function buildSelfContainedTestHtml() {
   <div id="wx-capsule-preview"><span></span><span></span><span></span><span class="sep"></span><span class="ring"></span></div>
   <script>
   (() => {
+    window.__DRAWN_TEXTS__ = [];
+    const origFillText = CanvasRenderingContext2D.prototype.fillText;
+    const origStrokeText = CanvasRenderingContext2D.prototype.strokeText;
+    CanvasRenderingContext2D.prototype.fillText = function(text, ...rest) {
+      window.__DRAWN_TEXTS__.push(String(text));
+      return origFillText.call(this, text, ...rest);
+    };
+    CanvasRenderingContext2D.prototype.strokeText = function(text, ...rest) {
+      window.__DRAWN_TEXTS__.push(String(text));
+      return origStrokeText.call(this, text, ...rest);
+    };
+
     const __MODS__ = ${modsJson};
     const __CACHE__ = {};
     function resolvePath(baseDir, req) {
@@ -285,7 +297,7 @@ async function runE2E() {
       await wait(250);
     };
 
-    // 1. 三大目标视口（390x844, 375x667, 360x800）实渲染 + 胶囊 0 遮挡验证
+    // 1. 三大目标视口（390x844, 375x667, 360x800）实渲染 + 胶囊 0 遮挡 + 0 英文验证
     const viewports = [
       [390, 844],
       [375, 667],
@@ -299,11 +311,14 @@ async function runE2E() {
         const l = g.getLayout();
         const cap = l.capsuleRect;
         const overlap = (a, b) => a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
+        const englishTexts = (window.__DRAWN_TEXTS__ || []).filter((t) => /[A-Za-z]/.test(t));
         return {
           screen: g.state.screen,
           backOverlap: overlap(cap, l.btnBack),
           settingsOverlap: overlap(cap, l.btnSettings),
           boardOverlap: overlap(cap, l.boardRect),
+          englishCount: englishTexts.length,
+          englishSample: englishTexts.slice(0, 3),
           width: l.width,
           height: l.height,
         };
@@ -313,11 +328,12 @@ async function runE2E() {
       assert.strictEqual(check.backOverlap, false, `${w}x${h} btnBack overlaps capsule`);
       assert.strictEqual(check.settingsOverlap, false, `${w}x${h} btnSettings overlaps capsule`);
       assert.strictEqual(check.boardOverlap, false, `${w}x${h} board overlaps capsule`);
+      assert.strictEqual(check.englishCount, 0, `${w}x${h} drew English text: ${JSON.stringify(check.englishSample)}`);
       await screenshot(`01_home_${w}x${h}`);
-      console.log(`  [PASS] Viewport ${w}x${h} rendered HOME cleanly with 0 capsule overlap`);
+      console.log(`  [PASS] Viewport ${w}x${h} rendered HOME cleanly with 0 capsule overlap & 0 English`);
     }
 
-    // 2. 在 390x844 主视口下完整端到端流程验证
+    // 2. 在 390x844 主视口下完整端到端流程 + v2 特效实渲染验证
     await loadAtViewport(390, 844);
 
     // 点击「冒险模式」进入地图
@@ -331,28 +347,55 @@ async function runE2E() {
     assert.strictEqual(await evalJs('window.__GAME__.state.screen'), 'ADVENTURE_MAP');
     await screenshot('02_adventure_map');
 
-    // 进入第 1 关实玩棋盘
+    // 进入第 1 关实玩棋盘 + 触发拾起涟漪与落块消除波浪特效
     await evalJs(`(() => {
       const g = window.__GAME__;
       g.state.startAdventureLevel(1, true);
+      const slot = g.getLayout().traySlots[0];
+      g.fx.spawnPickupRipple(slot.cx, slot.cy, 'green');
       g.renderOnce();
     })()`);
     await wait(80);
     assert.strictEqual(await evalJs('window.__GAME__.state.screen'), 'PLAYING');
     await screenshot('03_level1_board');
 
-    // 模拟 L2 蓝钻收集关 + Fever 红底热潮 + 里程碑飘带 + 完美飘字
-    await evalJs(`(() => {
+    // 模拟 L2 蓝钻收集关 + Fever 红底热潮 + 十字波浪消除 + 宝石弧线飞行 + 里程碑飘带
+    const fxCheck = await evalJs(`(() => {
       const g = window.__GAME__;
       g.state.startAdventureLevel(2, true);
       g.state.combo = 4;
       g.state.feverBlend = 1.0;
-      g.fx.spawnPraise('完美！', 195, 360, '#FFB833', 32);
+      const cells = [];
+      for (let c = 0; c < 8; c++) cells.push({ r: 3, c, color: 'cyan', gem: c % 3 === 0 ? 'diamond' : null });
+      g.fx.onPlacementResult({
+        placedCells: [{ r: 3, c: 3 }],
+        clearedRows: [3],
+        clearedCols: [3],
+        clearedCells: cells,
+        linesCleared: 2,
+        isAllClear: false,
+        collectedGems: [{ r: 3, c: 0, gem: 'diamond' }, { r: 3, c: 3, gem: 'diamond' }],
+      }, {
+        layout: g.getLayout(),
+        combo: 4,
+        gainedScore: 148,
+        pieceColor: 'cyan',
+        targetGems: g.state.targetGems,
+      });
       g.fx.spawnMilestoneRibbon('已完成 50%', g.getLayout());
+      g.state.update(0.06, g.getLayout());
       g.renderOnce();
+      return {
+        particles: g.fx.particles.length,
+        beams: g.fx.beams.length,
+        flyingGems: g.fx.flyingGems.length,
+      };
     })()`);
+    assert.ok(fxCheck.particles <= 220, `Particle cap exceeded: ${fxCheck.particles}`);
+    assert.ok(fxCheck.beams >= 2, 'Should render cross clear beams');
+    assert.strictEqual(fxCheck.flyingGems, 2, 'Should render flying gems');
     await wait(80);
-    await screenshot('04_level2_fever_milestone');
+    await screenshot('04_level2_fever_v2fx');
 
     // 模拟死局倒计时 + 取消广告盘面不变 + 完整观看真实救盘
     const reviveCheck = await evalJs(`(async () => {
@@ -390,21 +433,33 @@ async function runE2E() {
     assert.strictEqual(rescueRes.screen, 'PLAYING');
     assert.strictEqual(rescueRes.hasMove, true);
 
-    // 模拟 L3 双宝石通关结算画面
-    await evalJs(`(() => {
+    // 模拟 L3 双宝石通关结算画面 + 打开设置弹窗检查 0 英文
+    const finalCheck = await evalJs(`(() => {
       const g = window.__GAME__;
       g.state.startAdventureLevel(3, true);
       g.state.remainingGems = { diamond: 0, amber: 0 };
       g.state._triggerWin(g.getLayout());
       g.renderOnce();
+      g.state.openSettings();
+      g.state.update(0.15, g.getLayout());
+      g.renderOnce();
+      g.state.closeSettings();
+      g.renderOnce();
+      const englishTexts = (window.__DRAWN_TEXTS__ || []).filter((t) => /[A-Za-z]/.test(t));
+      return {
+        screen: g.state.screen,
+        englishCount: englishTexts.length,
+        englishSample: englishTexts.slice(0, 5),
+      };
     })()`);
     await wait(80);
-    assert.strictEqual(await evalJs('window.__GAME__.state.screen'), 'WIN');
+    assert.strictEqual(finalCheck.screen, 'WIN');
+    assert.strictEqual(finalCheck.englishCount, 0, `Found English on Canvas: ${JSON.stringify(finalCheck.englishSample)}`);
     await screenshot('06_level3_win');
 
     const exceptions = cdp.events.filter((e) => e.method === 'Runtime.exceptionThrown');
     assert.strictEqual(exceptions.length, 0, `Unexpected runtime exceptions: ${JSON.stringify(exceptions)}`);
-    console.log('  [PASS] Full Chromium E2E flow passed with 0 runtime exceptions');
+    console.log('  [PASS] Full Chromium E2E flow passed with 0 runtime exceptions & 0 Canvas English letters');
   } finally {
     if (cdp) cdp.close();
     chrome.kill('SIGKILL');
