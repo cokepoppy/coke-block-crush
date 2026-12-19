@@ -302,7 +302,8 @@ class GameState {
       }
 
       if (this.sound) {
-        this.sound.playClear(result.linesCleared, this.combo);
+        const isCross = result.clearedRows.length > 0 && result.clearedCols.length > 0;
+        this.sound.playClear(result.linesCleared, this.combo, isCross);
         if (result.isAllClear) this.sound.playAllClear();
         result.collectedGems.forEach((_, idx) => this.sound.playGemCollect(idx));
       }
@@ -310,7 +311,7 @@ class GameState {
         vibrateShort(result.linesCleared >= 2 || result.isAllClear ? 'heavy' : 'medium');
       }
     } else {
-      if (this.sound) this.sound.playPlace();
+      if (this.sound) this.sound.playPlace(result.placedCells ? result.placedCells.length : 4);
       if (this.vibrateEnabled) vibrateShort('light');
     }
 

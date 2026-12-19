@@ -221,7 +221,7 @@ function startGame(options) {
         if (!piece) continue;
         const slot = layout.traySlots[i];
         if (hitTest(slot, x, y)) {
-          sound.playPickup();
+          sound.playPickup(piece && piece.shape ? piece.shape.cells.length : 4);
           fx.spawnPickupRipple(slot.cx, slot.cy, piece.color);
           state.drag.active = true;
           state.drag.slotIndex = i;

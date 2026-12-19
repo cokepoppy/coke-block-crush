@@ -14,7 +14,7 @@ const { AdAdapter, DEFAULT_AD_IDS } = require('../wechat-minigame/src/platform/a
 const { getSystemMetrics } = require('../wechat-minigame/src/platform/env');
 const { computeLayout, checkCapsuleSafe } = require('../wechat-minigame/src/render/layout');
 const { FxSystem, MAX_PARTICLES } = require('../wechat-minigame/src/render/fx');
-const { SoundEngine, COMBO_SCALE_HZ, GEM_SCALE_HZ, MASTER_LPF_HZ } = require('../wechat-minigame/src/audio/soundEngine');
+const { SoundEngine, COMBO_CHORD_SEMITONES, COMBO_SCALE_HZ, GEM_SCALE_HZ, MASTER_LPF_HZ, renderSfxBuffer, renderBgmStepBuffer } = require('../wechat-minigame/src/audio/soundEngine');
 
 const results = [];
 
@@ -446,36 +446,35 @@ async function main() {
     scanNoShadowBlur(srcRoot);
   });
 
-  // 12. [v3 Audio DSP] 10.2kHz 透亮母线、crisp/soft 双噪声瞬态钩子、playReviveBlast 与低版本降级
-  await runTest('v3 Audio DSP: 10.2kHz master LPF, crisp transient noise, playReviveBlast & legacy fallback', () => {
+  // 12. [v3->v4 Audio DSP] 10.2kHz 透亮母线、统一 _playBufferEvent 调度钩子、playReviveBlast 与低版本降级
+  await runTest('v4 Audio DSP Bus: 10.2kHz master LPF, unified _playBufferEvent hook, playReviveBlast & legacy fallback', () => {
     assert.ok(MASTER_LPF_HZ >= 9500 && MASTER_LPF_HZ <= 11000, `Master LPF must be 9500-11000Hz, got ${MASTER_LPF_HZ}`);
 
     const sound = new SoundEngine();
-    const toneCalls = [];
-    const noiseCalls = [];
-    sound._playTone = (freq, duration, opts) => toneCalls.push({ freq, duration, opts: opts || {} });
-    sound._playNoise = (duration, opts) => noiseCalls.push({ duration, opts: opts || {} });
+    const events = [];
+    sound._playBufferEvent = (eventName, params, samples, sr) => {
+      events.push({ eventName, params, len: samples.length, sr });
+    };
 
-    sound.playPickup();
-    sound.playPlace();
-    sound.playClear(2, 6);
+    sound.playTap();
+    sound.playPickup(6);
+    sound.playPlace(6);
+    sound.playInvalid();
+    sound.playClear(2, 6, true);
     sound.playGemCollect(0);
     sound.playGemHit(2);
     sound.playMilestone();
     sound.playAllClear();
     sound.playWin();
+    sound.playFail();
     sound.playReviveBlast();
 
-    assert.ok(toneCalls.length >= 28, `Expected rich v3 layered tones, got ${toneCalls.length}`);
-    const crispCalls = noiseCalls.filter((n) => n.opts.noiseKind === 'crisp');
-    const softCalls = noiseCalls.filter((n) => n.opts.noiseKind === 'soft');
-    assert.ok(crispCalls.length >= 5, `Expected >=5 crisp transient noise calls, got ${crispCalls.length}`);
-    assert.ok(softCalls.length >= 2, `Expected >=2 soft swoosh noise calls, got ${softCalls.length}`);
-    assert.ok(crispCalls.some((n) => n.opts.attack <= 0.004 && n.opts.filterFreq >= 2600),
-      'Must trigger 2-4ms crisp high-frequency transient');
+    assert.strictEqual(events.length, 12, `Expected all 12 SFX events dispatched via _playBufferEvent, got ${events.length}`);
+    assert.ok(events.every((e) => e.len > 1000 && e.sr === 44100), 'Every dispatched buffer must have valid PCM samples');
 
-    // 验证无 createBiquadFilter / createWaveShaper 低版本环境优雅降级不报错
+    // 验证无 createBuffer / createBiquadFilter / createWaveShaper 极老版本环境优雅降级回基础振荡器不报错
     const legacySound = new SoundEngine();
+    let oscStarted = 0;
     legacySound.ctx = {
       currentTime: 0,
       destination: {},
@@ -483,7 +482,7 @@ async function main() {
         type: 'sine',
         frequency: { setValueAtTime() {}, exponentialRampToValueAtTime() {} },
         connect() {},
-        start() {},
+        start() { oscStarted++; },
         stop() {},
       }),
       createGain: () => ({
@@ -491,10 +490,144 @@ async function main() {
         connect() {},
       }),
     };
-    legacySound.playPlace();
-    legacySound.playClear(2, 5);
+    legacySound.playPlace(4);
+    legacySound.playClear(2, 5, false);
     legacySound.playGemHit(1);
     legacySound.playReviveBlast();
+    assert.strictEqual(oscStarted, 4, 'Legacy environment without createBuffer must gracefully fall back to oscillator');
+  });
+
+  // 13. [v4 Studio DSP] 全量 12 类 renderSfxBuffer 与 renderBgmStepBuffer 有效性、确定性、峰值与混响尾韵校验
+  await runTest('v4 Studio DSP Buffers: all 12 SFX + BGM valid, deterministic, no NaN/clip & lush clear reverb tail', () => {
+    const sr = 44100;
+    const sfxCases = [
+      ['tap', {}],
+      ['pickup', { cellCount: 4 }],
+      ['pickup', { cellCount: 9 }],
+      ['place', { cellCount: 4 }],
+      ['place', { cellCount: 9 }],
+      ['invalid', {}],
+      ['clear', { linesCleared: 1, combo: 1, isCross: false }],
+      ['clear', { linesCleared: 3, combo: 5, isCross: true }],
+      ['gemCollect', { orderIdx: 0 }],
+      ['gemHit', { orderIdx: 2 }],
+      ['milestone', {}],
+      ['allClear', {}],
+      ['win', {}],
+      ['fail', {}],
+      ['reviveBlast', {}],
+    ];
+
+    for (const [ev, params] of sfxCases) {
+      const bufA = renderSfxBuffer(ev, params, sr);
+      const bufB = renderSfxBuffer(ev, params, sr);
+      assert.ok(bufA instanceof Float32Array && bufA.length > 0, `${ev} must return non-empty Float32Array`);
+      assert.strictEqual(bufA.length, bufB.length, `${ev} length must be deterministic`);
+
+      let maxAbs = 0;
+      let energy = 0;
+      for (let i = 0; i < bufA.length; i++) {
+        const v = bufA[i];
+        assert.ok(Number.isFinite(v), `${ev} contains NaN/Infinity at sample ${i}`);
+        assert.strictEqual(v, bufB[i], `${ev} must be 100% deterministic at sample ${i}`);
+        const a = Math.abs(v);
+        if (a > maxAbs) maxAbs = a;
+        energy += v * v;
+      }
+      assert.ok(maxAbs > 0.05 && maxAbs <= 0.98, `${ev} peak ${maxAbs.toFixed(3)} out of safe non-silent range (0.05, 0.98]`);
+      assert.ok(Math.sqrt(energy / bufA.length) > 0.005, `${ev} RMS too low (silent)`);
+    }
+
+    // 验证 clear 在 150–450ms 混响尾韵段仍有饱满平滑能量而非骤断
+    const clearBuf = renderSfxBuffer('clear', { linesCleared: 1, combo: 1, isCross: false }, sr);
+    const s150 = Math.floor(0.15 * sr);
+    const s450 = Math.floor(0.45 * sr);
+    let tailSum = 0;
+    for (let i = s150; i < s450; i++) tailSum += clearBuf[i] * clearBuf[i];
+    const tailRmsDb = 20 * Math.log10(Math.sqrt(tailSum / (s450 - s150)));
+    assert.ok(tailRmsDb > -28, `Expected lush clear reverb tail (150-450ms RMS > -28dB), got ${tailRmsDb.toFixed(1)}dB`);
+
+    // 验证 BGM 16 步均非静音、无削顶且柔和低于 SFX
+    for (let step = 0; step < 16; step++) {
+      const bgm = renderBgmStepBuffer(step, sr);
+      assert.ok(bgm instanceof Float32Array && bgm.length > 0);
+      let maxAbs = 0;
+      for (let i = 0; i < bgm.length; i++) {
+        assert.ok(Number.isFinite(bgm[i]));
+        const a = Math.abs(bgm[i]);
+        if (a > maxAbs) maxAbs = a;
+      }
+      assert.ok(maxAbs > 0.01 && maxAbs <= 0.25, `BGM step ${step} peak ${maxAbs.toFixed(3)} should be gentle & non-silent`);
+    }
+  });
+
+  // 14. [v4 Studio DSP] Combo 1→6 精确匹配原版 +0,+1,+2,+3,+5,+6 半音且 Combo 1→15 严格单调升调
+  await runTest('v4 Combo Chord Semitones: Combo 1-6 exact [0,1,2,3,5,6] (C->F#) & Combo 1-15 strictly ascending', () => {
+    assert.deepStrictEqual(COMBO_CHORD_SEMITONES.slice(0, 6), [0, 1, 2, 3, 5, 6]);
+    assert.strictEqual(COMBO_CHORD_SEMITONES.length, 15);
+    for (let i = 1; i < COMBO_CHORD_SEMITONES.length; i++) {
+      assert.ok(COMBO_CHORD_SEMITONES[i] > COMBO_CHORD_SEMITONES[i - 1], 'COMBO_CHORD_SEMITONES must strictly ascend');
+    }
+    // Combo 1 = C4 (~261.63Hz), Combo 5 = F4 (~349.23Hz), Combo 6 = F#4 (~369.99Hz)
+    assert.ok(Math.abs(COMBO_SCALE_HZ[0] - 261.63) < 0.05);
+    assert.ok(Math.abs(COMBO_SCALE_HZ[4] - 349.23) < 0.05);
+    assert.ok(Math.abs(COMBO_SCALE_HZ[5] - 369.99) < 0.05);
+  });
+
+  // 15. [v4 WeChat WebAudio] 模拟微信 wx.createWebAudioContext()（含 createBuffer/createBufferSource）0 报错播放与缓存复用
+  await runTest('v4 WeChat wx.createWebAudioContext() BufferSource zero-error playback & LRU cache reuse', () => {
+    let createdBuffers = 0;
+    let startedSources = 0;
+    const prevWx = global.wx;
+    global.wx = {
+      createWebAudioContext: () => ({
+        sampleRate: 44100,
+        currentTime: 0,
+        state: 'running',
+        destination: {},
+        createGain: () => ({ gain: { setValueAtTime() {} }, connect() {} }),
+        createWaveShaper: () => ({ connect() {} }),
+        createBiquadFilter: () => ({
+          type: 'lowpass',
+          frequency: { setValueAtTime() {} },
+          Q: { setValueAtTime() {} },
+          connect() {},
+        }),
+        createBuffer: (_ch, len, sr) => {
+          createdBuffers++;
+          const data = new Float32Array(len);
+          return {
+            length: len,
+            sampleRate: sr,
+            getChannelData: () => data,
+            copyToChannel: (srcArr) => data.set(srcArr),
+          };
+        },
+        createBufferSource: () => ({
+          buffer: null,
+          connect() {},
+          start() { startedSources++; },
+        }),
+      }),
+    };
+
+    try {
+      const sound = new SoundEngine();
+      sound.playTap();
+      sound.playTap(); // 命中 LRU 缓存，不重复 createBuffer
+      sound.playPickup(4);
+      sound.playPlace(9);
+      sound.playClear(2, 5, true);
+      sound.playClear(2, 5, true); // 命中 LRU 缓存
+      sound.playGemHit(0);
+      sound.playAllClear();
+      sound.playWin();
+      assert.strictEqual(startedSources, 9, `Expected 9 BufferSource starts, got ${startedSources}`);
+      assert.strictEqual(createdBuffers, 7, `Expected LRU cache reuse (7 created buffers for 9 plays), got ${createdBuffers}`);
+    } finally {
+      if (prevWx === undefined) delete global.wx;
+      else global.wx = prevWx;
+    }
   });
 
   // 打印结果摘要
