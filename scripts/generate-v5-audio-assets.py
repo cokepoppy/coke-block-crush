@@ -61,14 +61,14 @@ GEM_HIT_NOTES = [
     ("gem_hit_5.mp3", 2093.00, "C7"),
 ]
 
-# 6 条元气中文人声播报
+# 6 条元气中文人声播报（采用微软神经网络 zh-CN-YunjianNeural 热血播音腔，贴合原版 Block Blast 充满感染力的男声解说质感）
 VOICE_SPECS = [
-    ("voice_good.mp3", "v5_voice_good.wav", "漂亮！", "+12%", "+12Hz"),
-    ("voice_great.mp3", "v5_voice_great.wav", "太棒了！", "+10%", "+14Hz"),
-    ("voice_perfect.mp3", "v5_voice_perfect.wav", "完美！", "+12%", "+14Hz"),
-    ("voice_unbelievable.mp3", "v5_voice_unbelievable.wav", "不可思议！", "+12%", "+16Hz"),
-    ("voice_allclear.mp3", "v5_voice_allclear.wav", "全清！", "+14%", "+16Hz"),
-    ("voice_win.mp3", "v5_voice_win.wav", "过关啦！", "+8%", "+15Hz"),
+    ("voice_good.mp3", "v5_voice_good.wav", "漂亮！", "+16%", "+8Hz"),
+    ("voice_great.mp3", "v5_voice_great.wav", "太棒了！", "+14%", "+10Hz"),
+    ("voice_perfect.mp3", "v5_voice_perfect.wav", "完美！", "+15%", "+10Hz"),
+    ("voice_unbelievable.mp3", "v5_voice_unbelievable.wav", "不可思议！", "+16%", "+12Hz"),
+    ("voice_allclear.mp3", "v5_voice_allclear.wav", "全清！", "+14%", "+12Hz"),
+    ("voice_win.mp3", "v5_voice_win.wav", "过关啦！", "+12%", "+12Hz"),
 ]
 
 
@@ -170,26 +170,30 @@ def glass_celesta_note(
     mallet_click: float = 0.12,
 ) -> np.ndarray:
     """
-    清脆玻璃木琴 / 钢片琴晶体打击乐原语：
-    极快衰减、晶莹明亮、零风琴长延音！
+    清脆丝滑玻璃木琴 / 钢片琴晶体打击乐原语：
+    带极快衰减 2-Op FM 水晶光泽起音（14ms 迅速回归纯净晶莹基音）、紧致衰减、零风琴长延音！
     """
     n = max(32, int(round(dur * SR)))
     t = np.arange(n, dtype=np.float64) / SR
     atk = np.minimum(1.0, t / max(1e-4, attack))
 
-    # 主基音 + 晶莹泛音（玻璃/钢片琴特征比例：1.0, 2.0, 3.005, 4.02）
-    sig = np.sin(TWO_PI * freq * t) * np.exp(-t / tau)
+    # 丝滑 FM 水晶起音光泽（仅在首 14ms 闪亮，不尖锐不呆板）
+    mod_idx = (0.42 + 0.35 * brightness) * np.exp(-t / 0.014)
+    mod_phase = TWO_PI * (freq * 2.0) * t
+    sig = np.sin(TWO_PI * freq * t + mod_idx * np.sin(mod_phase)) * np.exp(-t / tau)
+
+    # 晶莹泛音簇（玻璃/钢片琴特征比例：2.0, 3.004, 4.015）
     if freq * 2.0 < 15000:
-        sig += (0.34 * brightness) * np.sin(TWO_PI * (freq * 2.0) * t) * np.exp(-t / (tau * 0.48))
-    if freq * 3.005 < 15500:
-        sig += (0.18 * brightness) * np.sin(TWO_PI * (freq * 3.005) * t) * np.exp(-t / (tau * 0.28))
-    if freq * 4.02 < 16000:
-        sig += (0.09 * brightness) * np.sin(TWO_PI * (freq * 4.02) * t) * np.exp(-t / (tau * 0.18))
+        sig += (0.30 * brightness) * np.sin(TWO_PI * (freq * 2.0) * t) * np.exp(-t / (tau * 0.46))
+    if freq * 3.004 < 15500:
+        sig += (0.15 * brightness) * np.sin(TWO_PI * (freq * 3.004) * t) * np.exp(-t / (tau * 0.26))
+    if freq * 4.015 < 16000:
+        sig += (0.08 * brightness) * np.sin(TWO_PI * (freq * 4.015) * t) * np.exp(-t / (tau * 0.16))
 
     # 极短玻璃槌轻触瞬态（提供俏皮晶脆起音）
     if mallet_click > 0:
-        f_click = min(7800.0, freq * 2.756)
-        sig += mallet_click * np.sin(TWO_PI * f_click * t) * np.exp(-t / 0.0045)
+        f_click = min(7400.0, freq * 2.756)
+        sig += mallet_click * np.sin(TWO_PI * f_click * t) * np.exp(-t / 0.0042)
 
     return amp * atk * sig
 
@@ -462,23 +466,31 @@ def synth_gem_break() -> np.ndarray:
 
 
 def synth_gem_hit(idx: int, freq: float) -> np.ndarray:
-    """S08b 宝石收集命中：230ms 超快闪亮精灵尘/水晶币连珠滚响（"tinkle-tinkle-ding!"）。"""
-    dur = 0.235
+    """S08b 宝石收集命中：250ms 超快闪亮精灵尘/水晶币连珠滚响（"brrr-tinkle-tinkle-DING!"）。"""
+    dur = 0.255
     buf = np.zeros(int(round(dur * SR)), dtype=np.float64)
 
-    # 两颗极短高八度精灵尘前奏微闪（"tinkle-tinkle-"）
-    f_t1 = min(6200.0, freq * 1.5)
-    f_t2 = min(6800.0, freq * 2.0)
-    _place_add(buf, glass_celesta_note(f_t1, 0.065, tau=0.016, amp=0.26, brightness=0.95, mallet_click=0.12), 0.000)
-    _place_add(buf, glass_celesta_note(f_t2, 0.070, tau=0.018, amp=0.30, brightness=1.0, mallet_click=0.12), 0.024)
+    # 4 颗极速 15ms 错峰精灵尘水晶滚音前奏（灵动闪耀、彻底告别呆板单敲）
+    trill_mults = [1.25, 1.50, 1.875, 2.0]
+    for k, mult in enumerate(trill_mults):
+        f_t = min(7200.0, freq * mult)
+        d_t = k * 0.015
+        _place_add(
+            buf,
+            glass_celesta_note(f_t, 0.072, tau=0.018 + 0.003 * k, amp=0.22 + 0.03 * k, brightness=0.98, mallet_click=0.11),
+            d_t,
+        )
 
-    # 晶莹水晶币/钢片琴清脆主响（"-DING!"）+ 轻盈水珠微弹
-    _place_add(buf, bubble_chirp(freq * 0.72, freq * 1.22, 0.045, tau_amp=0.010, tau_pitch=0.008, amp=0.24, harm2=0.0), 0.036)
-    _place_add(buf, glass_celesta_note(freq, dur - 0.042, tau=0.056, amp=0.52, brightness=0.92, mallet_click=0.14), 0.042)
-    _place_add(buf, glass_celesta_note(min(7200.0, freq * 2.0), dur - 0.050, tau=0.038, amp=0.22, brightness=1.0, mallet_click=0.06), 0.050)
+    # 轻盈水珠气泡上挑 + 晶莹水晶币/钢片琴清脆主响（"-DING!"）
+    _place_add(buf, bubble_chirp(freq * 0.68, freq * 1.38, 0.048, tau_amp=0.011, tau_pitch=0.008, amp=0.28, harm2=0.04), 0.042)
+    _place_add(buf, glass_celesta_note(freq, dur - 0.052, tau=0.062, amp=0.52, brightness=0.94, mallet_click=0.14), 0.052)
+    _place_add(buf, glass_celesta_note(min(7400.0, freq * 1.5), dur - 0.064, tau=0.048, amp=0.26, brightness=0.98, mallet_click=0.07), 0.064)
+    _place_add(buf, glass_celesta_note(min(7800.0, freq * 2.0), dur - 0.076, tau=0.042, amp=0.22, brightness=1.0, mallet_click=0.05), 0.076)
+    _place_add(buf, water_sparkle_burst(0.065, seed=820 + idx, f_lo=3200.0, f_hi=8200.0, tau=0.015, amp=0.12), 0.048)
 
-    buf = tight_room_sheen(buf, wet=0.16)
-    return finalize_sfx(buf, target_db=-2.8, hpf_hz=280.0, lpf_hz=13500.0, fade_out_ms=18.0)
+    buf = tight_room_sheen(buf, wet=0.18)
+    buf = high_shelf_eq(buf, freq=3600.0, gain_db=2.2)
+    return finalize_sfx(buf, target_db=-2.6, hpf_hz=280.0, lpf_hz=13500.0, fade_out_ms=20.0)
 
 
 def synth_milestone_80() -> np.ndarray:
@@ -661,30 +673,30 @@ def process_neural_voice_wav(wav_path: Path) -> np.ndarray:
         gcd = math.gcd(src_sr, SR)
         y = signal.resample_poly(y, SR // gcd, src_sr // gcd)
 
-    # 去除首尾静音（保留 12ms 前导与 35ms 尾韵）
+    # 去除首尾静音（保留 12ms 前导与 65ms 尾韵，绝不切断字尾！）
     abs_y = np.abs(y)
     peak = float(np.max(abs_y)) + 1e-9
-    thresh = peak * 0.025
+    thresh = peak * 0.014
     idx = np.where(abs_y > thresh)[0]
     if len(idx) > 0:
         s0 = max(0, int(idx[0]) - int(0.012 * SR))
-        s1 = min(len(y), int(idx[-1]) + int(0.035 * SR))
+        s1 = min(len(y), int(idx[-1]) + int(0.065 * SR))
         y = y[s0:s1]
 
-    # 广播级明亮人声 EQ：高通 115Hz 去闷糊 + 3.2kHz 清晰度 +2.8dB + 7.5kHz 空气光泽 +2.2dB
-    y = butter_filter(y, "highpass", 115.0, order=2)
-    y = peaking_eq(y, freq=3200.0, gain_db=2.8, q=1.1)
-    y = high_shelf_eq(y, freq=7500.0, gain_db=2.2, slope=0.9)
+    # 广播级明亮游戏解说人声 EQ：高通 105Hz 去闷糊 + 3.0kHz 清晰度 +3.0dB + 7.5kHz 空气光泽 +2.0dB
+    y = butter_filter(y, "highpass", 105.0, order=2)
+    y = peaking_eq(y, freq=3000.0, gain_db=3.0, q=1.15)
+    y = high_shelf_eq(y, freq=7500.0, gain_db=2.0, slope=0.9)
 
     # 轻柔动态压缩（软膝压限，提升语音饱满度与响度一致性）
     pk = float(np.max(np.abs(y))) + 1e-9
     y = y / pk
-    y = np.tanh(y * 1.45) / math.tanh(1.45)
+    y = np.tanh(y * 1.48) / math.tanh(1.48)
 
-    return finalize_sfx(y, target_db=-2.2, hpf_hz=110.0, lpf_hz=13500.0, fade_out_ms=18.0, soft_drive=1.0)
+    return finalize_sfx(y, target_db=-2.0, hpf_hz=100.0, lpf_hz=13500.0, fade_out_ms=22.0, soft_drive=1.0)
 
 
-async def try_edge_tts_to_wav(text: str, out_wav: Path, rate: str, pitch: str, voice: str = "zh-CN-XiaoyiNeural") -> bool:
+async def try_edge_tts_to_wav(text: str, out_wav: Path, rate: str, pitch: str, voice: str = "zh-CN-YunjianNeural") -> bool:
     """宿主机联网可选入口：调用 edge-tts 合成元气神经网络中文语音。"""
     try:
         import edge_tts  # type: ignore
