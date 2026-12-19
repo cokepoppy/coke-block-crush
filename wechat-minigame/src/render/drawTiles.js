@@ -129,16 +129,19 @@ function drawBeveledTile(ctx, x, y, size, colorKey, opts) {
     ctx.fillRect(tx, ty, s, s);
   }
 
-  // 即将消除行/列的高亮外框 + 十字交叉点融合高光
+  // A05 即将消除行/列的颜色接管高能脉冲外框 + 十字交叉点白金爆亮
   if (opts && opts.crossGlow) {
-    ctx.fillStyle = 'rgba(255,255,255,0.34)';
+    ctx.fillStyle = 'rgba(255,255,240,0.46)';
     ctx.fillRect(tx + 1, ty + 1, s - 2, s - 2);
     ctx.strokeStyle = '#FFFCE0';
-    ctx.lineWidth = 2.6;
+    ctx.lineWidth = 3;
     ctx.strokeRect(tx + 1, ty + 1, s - 2, s - 2);
   } else if (opts && opts.glow) {
-    ctx.strokeStyle = 'rgba(255,255,255,0.92)';
-    ctx.lineWidth = 2;
+    const gPulse = opts.glowPulse !== undefined ? opts.glowPulse : 0.7;
+    ctx.fillStyle = `rgba(255,255,255,${0.12 + gPulse * 0.14})`;
+    ctx.fillRect(tx + 1, ty + 1, s - 2, s - 2);
+    ctx.strokeStyle = `rgba(255,255,255,${0.72 + gPulse * 0.28})`;
+    ctx.lineWidth = 2.2;
     ctx.strokeRect(tx + 1, ty + 1, s - 2, s - 2);
   }
 
@@ -377,9 +380,30 @@ function draw3DButton(ctx, rect, label, opts) {
   ctx.fill();
 
   // 顶部柔和高光
-  ctx.fillStyle = 'rgba(255,255,255,0.22)';
+  ctx.fillStyle = 'rgba(255,255,255,0.24)';
   drawRoundedRect(ctx, rect.x + 6, rect.y + 4, rect.w - 12, rect.h * 0.36, radius * 0.6);
   ctx.fill();
+
+  // A01 周期性斜向高光扫过（零渐变开销）
+  if (o.glossTime !== undefined) {
+    const cycle = (o.glossTime * 0.42 + (o.glossPhase || 0)) % 1;
+    if (cycle < 0.32) {
+      const k = cycle / 0.32;
+      const sx = rect.x - rect.w * 0.35 + k * rect.w * 1.7;
+      ctx.save();
+      drawRoundedRect(ctx, rect.x, rect.y, rect.w, rect.h, radius);
+      ctx.clip();
+      ctx.fillStyle = 'rgba(255,255,255,0.26)';
+      ctx.beginPath();
+      ctx.moveTo(sx, rect.y);
+      ctx.lineTo(sx + rect.w * 0.22, rect.y);
+      ctx.lineTo(sx + rect.w * 0.04, rect.y + rect.h);
+      ctx.lineTo(sx - rect.w * 0.18, rect.y + rect.h);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
+  }
 
   // 边框微描边
   ctx.strokeStyle = 'rgba(255,255,255,0.35)';

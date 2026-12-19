@@ -366,7 +366,7 @@ class GameState {
         this.milestonesTriggered[pct] = true;
         if (this.sound) this.sound.playMilestone();
         if (this.fx && layout) {
-          this.fx.spawnMilestoneRibbon(STRINGS.milestoneDone(pct), layout);
+          this.fx.spawnMilestoneRibbon(STRINGS.milestoneDone(pct), layout, pct);
         }
         break;
       }
@@ -430,7 +430,7 @@ class GameState {
     this._dealNextRack(true);
     this.screen = SCREENS.PLAYING;
     this.showToast(STRINGS.REVIVE_SUCCESS_TOAST);
-    if (this.sound) this.sound.playAllClear();
+    if (this.sound) { if (typeof this.sound.playReviveBlast === 'function') this.sound.playReviveBlast(); else this.sound.playAllClear(); }
     if (this.fx && layout) {
       this.fx.spawnRescueExplosion(cleared, layout);
     }

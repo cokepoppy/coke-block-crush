@@ -33,16 +33,17 @@ const STRINGS = {
   TARGET_LABEL: '目标',
   COLLECTION_LABEL: '收集目标',
 
-  // 里程碑飘带
-  milestoneDone: (pct) => `已完成 ${pct}%`,
+  // 里程碑冲刺飘带（纯中文，对标原版 80% 冲刺）
+  milestoneDone: (pct) => `进度 ${pct}%！`,
 
-  // 连击与夸赞飘字
+  // 连击与大号赞美词飘字
   comboLabel: (n) => `连击 ×${n}`,
   PRAISE_NICE: '漂亮！',
-  PRAISE_GREAT: '超赞！',
+  PRAISE_GREAT: '太棒了！',
   PRAISE_PERFECT: '完美！',
-  PRAISE_AMAZING: '惊艳！',
+  PRAISE_AMAZING: '不可思议！',
   PRAISE_UNSTOPPABLE: '无敌！',
+  PRAISE_GODLIKE: '超神！',
   PRAISE_ALL_CLEAR: '全清！',
   FEVER_BANNER: '热潮暴走！',
 

@@ -3,16 +3,19 @@
 const { PALETTE } = require('../config/palette');
 const STRINGS = require('../config/strings');
 
-const MAX_PARTICLES = 220;
+// 60fps 手机性能铁闸：硬上限 260 粒，零 shadowBlur
+const MAX_PARTICLES = 260;
 
 /**
- * v2 视觉特效与微动效系统（严控 60fps 手机性能铁闸：粒子硬上限 220 粒）：
- * - 110ms 落块 Q 弹果冻回弹（Squash & Stretch）+ 斜向高光扫过
- * - 30ms 顿帧耀眼激光扫描光带 + 距离错峰（22ms/格）波浪级联爆裂残影
- * - 立体高光彩色小碎块 + 亮白四角星芒 + 宝石箱木屑/金屑碎粒
- * - 宝石破箱放大 1.5x 悬停微弹（85ms）→ 三阶贝塞尔弧线流光飞入顶部计数 → 命中瞬间星爆 + 图标 Q 弹膨胀 + 数字跳动
- * - 拾起青白方框涟漪、回弹归位弹簧曲线、底部新 3 块错峰 60ms 弹入
- * - 全清棋盘冲击波光环 + 彩带星芒喷泉 + 平滑阻尼微震屏
+ * v3 爆裂爽感视觉特效引擎（对照 docs/V3_ORIGINAL_FX_AUDIO_CATALOG.md A01–A14）：
+ * - A06: 110ms 落块 Q 弹果冻挤压回弹 + 贴合高光白闪 + 斜向高光扫过
+ * - A07: 38–42ms 干脆顿帧闪白 → 耀眼白芯+炫彩能量光柱 → 每格炸裂 4~6 块带体积感斜切高光立体碎块
+ *        （高初速 180–420 px/s 向外炸飞 + 强重力抛物线 + 高速自旋渐隐）+ 强四角星芒火花 + 彩雾微光
+ * - A08: 多行/十字同消超级爆发：横竖交叉冲击波 + 交叉白金爆闪 + 6 级巨型立体过冲弹跳中文大赞美词 + 阻尼震屏
+ * - A09: 破箱木屑/古铜金屑爆散 → 1.85× 超大晶莹多面体立体宝石微停顿闪光微旋（95ms）→ 三阶贝塞尔流光飞入
+ *        → 命中顶部剧烈 Q 弹（1.0->1.45->1.0）+ 10 射线金白星芒炸开
+ * - A10: 纯中文「进度 80%！」冲刺红金飘带 + 棋盘金光脉冲
+ * - A12–A14: 全清双层冲击波+礼花喷泉、通关持续彩带雨、复活清中央 4×4 震撼爆破
  */
 class FxSystem {
   constructor(opts) {
@@ -20,25 +23,27 @@ class FxSystem {
 
     this.particles = [];
     this.beams = [];
+    this.crossFlares = []; // 横竖交叉点瞬间爆裂星芒
     this.clearingCells = [];
     this.placedAnims = [];
     this.floatingTexts = [];
     this.flyingGems = [];
     this.gemHudImpacts = {}; // { [gemType]: { life, duration, color } }
-    this.pendingGemCounts = {}; // { [gemType]: number } 飞行中尚未入账的宝石数
+    this.pendingGemCounts = {}; // { [gemType]: number }
     this.slotRipples = [];
     this.shockwaves = [];
     this.returnAnim = null;
 
-    // 底部新 3 块错峰 60ms 弹入状态
+    // 底部新 3 块错峰 55ms 弹性过冲弹入
     this.trayEntry = [
-      { delay: 0, elapsed: 1, duration: 0.26 },
-      { delay: 0.06, elapsed: 1, duration: 0.26 },
-      { delay: 0.12, elapsed: 1, duration: 0.26 },
+      { delay: 0, elapsed: 1, duration: 0.24 },
+      { delay: 0.055, elapsed: 1, duration: 0.24 },
+      { delay: 0.11, elapsed: 1, duration: 0.24 },
     ];
 
     this.ribbon = null;
     this.boardGoldGlow = 0;
+    this.boardAllClearFlash = 0;
 
     // 阻尼微震屏
     this.shakeTime = 0;
@@ -46,13 +51,13 @@ class FxSystem {
     this.shakePower = 0;
     this.shakePhase = 0;
 
-    // 通关持续彩带喷泉计时器
     this._winFountainTimer = 0;
   }
 
   clearTransient() {
     this.particles = [];
     this.beams = [];
+    this.crossFlares = [];
     this.clearingCells = [];
     this.placedAnims = [];
     this.floatingTexts = [];
@@ -64,6 +69,7 @@ class FxSystem {
     this.returnAnim = null;
     this.ribbon = null;
     this.boardGoldGlow = 0;
+    this.boardAllClearFlash = 0;
     this.shakeTime = 0;
     this.shakePower = 0;
     this.shakePhase = 0;
@@ -71,12 +77,19 @@ class FxSystem {
   }
 
   /**
-   * 粒子池硬上限保护（<= 220 粒），避免手机真机高连击掉帧
+   * 粒子池硬上限保护（<= 260 粒），优先淘汰最老的微雾/拖尾以保主角 3D 碎块
    */
   _pushParticle(p) {
     if (this.particles.length >= MAX_PARTICLES) {
-      // 优先替换最老的普通拖尾/微粒
-      this.particles.shift();
+      let evictIdx = -1;
+      for (let i = 0; i < this.particles.length; i++) {
+        if (this.particles[i].kind === 'mist' || this.particles[i].kind === 'spark') {
+          evictIdx = i;
+          break;
+        }
+      }
+      if (evictIdx >= 0) this.particles.splice(evictIdx, 1);
+      else this.particles.shift();
     }
     this.particles.push(p);
   }
@@ -86,49 +99,45 @@ class FxSystem {
   }
 
   /**
-   * 触发底部 3 块错峰 60ms 弹性滑入
+   * A03 触发底部 3 块错峰 55ms 利落弹性滑入
    */
   triggerTrayDeal() {
     for (let i = 0; i < 3; i++) {
       this.trayEntry[i] = {
-        delay: i * 0.06,
+        delay: i * 0.055,
         elapsed: 0,
-        duration: 0.26,
+        duration: 0.24,
       };
     }
   }
 
-  /**
-   * 获取底部第 i 个托盘槽的入场动画参数 { scale, offsetY, alpha }
-   */
   getTraySlotAnim(slotIndex) {
     const entry = this.trayEntry[slotIndex];
     if (!entry) return { scale: 1, offsetY: 0, alpha: 1 };
     if (entry.elapsed < entry.delay) {
-      return { scale: 0.01, offsetY: 42, alpha: 0 };
+      return { scale: 0.01, offsetY: 44, alpha: 0 };
     }
     const raw = (entry.elapsed - entry.delay) / entry.duration;
     if (raw >= 1) return { scale: 1, offsetY: 0, alpha: 1 };
-    // 弹性过冲曲线（Overshoot Spring）
     let scale;
-    if (raw < 0.65) {
-      const k = raw / 0.65;
+    if (raw < 0.62) {
+      const k = raw / 0.62;
       const easeOut = 1 - Math.pow(1 - k, 3);
-      scale = 0.25 + easeOut * 0.83; // -> 1.08
+      scale = 0.24 + easeOut * 0.87; // -> 1.11
     } else {
-      const k = (raw - 0.65) / 0.35;
-      scale = 1.08 - Math.sin(k * Math.PI * 0.5) * 0.08; // -> 1.0
+      const k = (raw - 0.62) / 0.38;
+      scale = 1.11 - Math.sin(k * Math.PI * 0.5) * 0.11; // -> 1.0
     }
     const easeY = 1 - Math.pow(1 - raw, 3);
     return {
       scale,
-      offsetY: (1 - easeY) * 42,
-      alpha: Math.min(1, raw * 3.5),
+      offsetY: (1 - easeY) * 44,
+      alpha: Math.min(1, raw * 3.8),
     };
   }
 
   /**
-   * 托盘拾起瞬间青白方框涟漪（1:1 复刻原版视频手感）
+   * A04 托盘拾起瞬间青白方框涟漪
    */
   spawnPickupRipple(cx, cy, colorKey) {
     const glow = (PALETTE.tiles[colorKey] && PALETTE.tiles[colorKey].glow) || '#5CEBFF';
@@ -137,13 +146,10 @@ class FxSystem {
       y: cy,
       color: glow,
       life: 0,
-      maxLife: 0.28,
+      maxLife: 0.26,
     });
   }
 
-  /**
-   * 拖拽未落盘时平滑弹性回弹归位动画
-   */
   spawnReturnAnim(piece, slotIndex, fromX, fromY, toX, toY, fromCellSize, toCellSize) {
     this.returnAnim = {
       piece,
@@ -155,7 +161,7 @@ class FxSystem {
       fromCellSize,
       toCellSize,
       life: 0,
-      duration: 0.19,
+      duration: 0.18,
     };
   }
 
@@ -164,20 +170,17 @@ class FxSystem {
   }
 
   triggerShake(power, duration) {
-    const p = power || 4.5;
-    const d = duration || 0.20;
+    const p = power || 5.0;
+    const d = duration || 0.22;
     if (p >= this.shakePower || this.shakeTime <= 0.02) {
       this.shakePower = p;
       this.shakeDuration = d;
       this.shakeTime = d;
     } else {
-      this.shakeTime = Math.max(this.shakeTime, d * 0.8);
+      this.shakeTime = Math.max(this.shakeTime, d * 0.85);
     }
   }
 
-  /**
-   * 阻尼振荡微震屏（平滑衰减，干脆有力绝不晕屏）
-   */
   getShakeOffset() {
     if (this.shakeTime <= 0 || this.shakePower <= 0) return { x: 0, y: 0 };
     const ratio = Math.max(0, Math.min(1, this.shakeTime / Math.max(0.05, this.shakeDuration)));
@@ -185,12 +188,12 @@ class FxSystem {
     const mag = this.shakePower * decay;
     return {
       x: Math.sin(this.shakePhase * 1.0) * mag,
-      y: Math.cos(this.shakePhase * 1.37) * mag * 0.82,
+      y: Math.cos(this.shakePhase * 1.37) * mag * 0.84,
     };
   }
 
   /**
-   * 查询指定格子的 110ms 落块 Q 弹果冻形变参数
+   * A06 落块 110ms Q 弹果冻挤压回弹 + 贴合高光白闪
    */
   getPlacedCellAnim(r, c) {
     for (let i = 0; i < this.placedAnims.length; i++) {
@@ -199,24 +202,24 @@ class FxSystem {
         const u = Math.min(1, a.life / a.duration);
         let scaleX = 1;
         let scaleY = 1;
-        if (u < 0.36) {
-          const k = u / 0.36;
-          scaleX = 1 + 0.12 * Math.sin(k * Math.PI * 0.5);
-          scaleY = 1 - 0.12 * Math.sin(k * Math.PI * 0.5);
-        } else if (u < 0.72) {
-          const k = (u - 0.36) / 0.36;
-          scaleX = 1.12 - 0.15 * k; // -> 0.97
-          scaleY = 0.88 + 0.16 * k; // -> 1.04
+        if (u < 0.34) {
+          const k = u / 0.34;
+          scaleX = 1 + 0.15 * Math.sin(k * Math.PI * 0.5);
+          scaleY = 1 - 0.14 * Math.sin(k * Math.PI * 0.5);
+        } else if (u < 0.70) {
+          const k = (u - 0.34) / 0.36;
+          scaleX = 1.15 - 0.19 * k; // -> 0.96
+          scaleY = 0.86 + 0.19 * k; // -> 1.05
         } else {
-          const k = (u - 0.72) / 0.28;
-          scaleX = 0.97 + 0.03 * k;
-          scaleY = 1.04 - 0.04 * k;
+          const k = (u - 0.70) / 0.30;
+          scaleX = 0.96 + 0.04 * k;
+          scaleY = 1.05 - 0.05 * k;
         }
         return {
           scaleX,
           scaleY,
           glossProgress: u,
-          flashAlpha: u < 0.45 ? (1 - u / 0.45) * 0.45 : 0,
+          flashAlpha: u < 0.42 ? (1 - u / 0.42) * 0.58 : 0,
         };
       }
     }
@@ -227,7 +230,7 @@ class FxSystem {
     const { layout, combo, gainedScore, pieceColor, targetGems } = ctx;
     const { boardRect, cellSize } = layout;
 
-    // 1. 无论是否消除，所有刚落下的格子都触发 110ms 果冻回弹
+    // 1. A06 刚落下格子触发 110ms Q 弹果冻形变与高亮扫光
     let sumR = 0;
     let sumC = 0;
     for (const cell of result.placedCells) {
@@ -245,26 +248,26 @@ class FxSystem {
     const originC = result.placedCells.length > 0 ? sumC / result.placedCells.length : 3.5;
 
     if (result.linesCleared === 0) {
-      // 柔和落子边沿尘光微粒
+      // 落块边沿清脆闪光尘点
       for (const cell of result.placedCells) {
         const cx = boardRect.x + (cell.c + 0.5) * cellSize;
         const cy = boardRect.y + (cell.r + 0.5) * cellSize;
         for (let i = 0; i < 2; i++) {
           const ang = Math.random() * Math.PI * 2;
-          const spd = 24 + Math.random() * 44;
+          const spd = 32 + Math.random() * 52;
           this._pushParticle({
             x: cx + (Math.random() - 0.5) * cellSize * 0.5,
             y: cy + (Math.random() - 0.5) * cellSize * 0.5,
             vx: Math.cos(ang) * spd,
-            vy: Math.sin(ang) * spd - 12,
-            size: 3.2 + Math.random() * 1.8,
+            vy: Math.sin(ang) * spd - 14,
+            size: 3.4 + Math.random() * 2.0,
             color: '#FFFFFF',
-            alpha: 0.55,
+            alpha: 0.65,
             life: 0,
             maxLife: 0.22,
             rot: 0,
             vrot: 0,
-            gravity: 60,
+            gravity: 65,
             kind: 'star4',
           });
         }
@@ -272,15 +275,18 @@ class FxSystem {
       return;
     }
 
-    // 2. 阻尼微震屏（多行/高连击/全清分层递进）
+    const isCross = result.clearedRows.length > 0 && result.clearedCols.length > 0;
+
+    // 2. 干脆阻尼震屏（按多行/十字/高连击/全清分层加力）
     const shakePow = result.isAllClear
-      ? 9.5
-      : Math.min(8.0, 2.8 + result.linesCleared * 1.65 + Math.min(combo, 5) * 0.32);
-    this.triggerShake(shakePow, result.isAllClear ? 0.34 : 0.21);
+      ? 11.0
+      : Math.min(9.5, 3.6 + result.linesCleared * 1.9 + (isCross ? 1.4 : 0) + Math.min(combo, 6) * 0.35);
+    this.triggerShake(shakePow, result.isAllClear ? 0.36 : (result.linesCleared >= 2 ? 0.25 : 0.19));
 
     const tilePal = PALETTE.tiles[pieceColor] || PALETTE.tiles.green;
 
-    // 3. 行/列 30ms 顿帧耀眼激光扫描光带 + 能量光柱渐散
+    // 3. A07 38–42ms 顿帧闪白 → 耀眼白芯+炫彩外晕能量冲击光柱
+    const hitStopSec = 0.040;
     for (const r of result.clearedRows) {
       this.beams.push({
         axis: 'row',
@@ -291,8 +297,9 @@ class FxSystem {
         color: tilePal.glow,
         baseColor: tilePal.base,
         life: 0,
-        laserDuration: 0.032,
-        maxLife: 0.36,
+        laserDuration: hitStopSec,
+        maxLife: 0.38,
+        intensity: Math.min(1.6, 1 + (result.linesCleared - 1) * 0.22),
       });
     }
     for (const c of result.clearedCols) {
@@ -305,21 +312,40 @@ class FxSystem {
         color: tilePal.glow,
         baseColor: tilePal.base,
         life: 0,
-        laserDuration: 0.032,
-        maxLife: 0.36,
+        laserDuration: hitStopSec,
+        maxLife: 0.38,
+        intensity: Math.min(1.6, 1 + (result.linesCleared - 1) * 0.22),
       });
     }
 
-    // 4. 波浪级联爆裂消除（按距离落点网格距离错峰 22ms，保留膨胀→碎裂残影）
+    // 十字交叉格耀眼白金爆闪星芒 + 局部扩散光环
+    if (isCross) {
+      for (const r of result.clearedRows) {
+        for (const c of result.clearedCols) {
+          const ix = boardRect.x + (c + 0.5) * cellSize;
+          const iy = boardRect.y + (r + 0.5) * cellSize;
+          this.crossFlares.push({
+            x: ix,
+            y: iy,
+            color: tilePal.glow,
+            radius: cellSize * 1.45,
+            life: 0,
+            maxLife: 0.36,
+          });
+        }
+      }
+    }
+
+    // 4. A07 波浪级联爆裂消除（38ms 顿帧闪白后按距离利落爆裂）
     const maxDist = Math.max(1, result.clearedCells.reduce((m, cell) => {
       const d = Math.abs(cell.r - originR) + Math.abs(cell.c - originC);
       return d > m ? d : m;
     }, 0));
-    const stepDelay = maxDist > 6 ? 0.018 : 0.022;
+    const stepDelay = maxDist > 6 ? 0.014 : 0.018;
 
     for (const cell of result.clearedCells) {
       const dist = Math.abs(cell.r - originR) + Math.abs(cell.c - originC);
-      const delay = 0.030 + dist * stepDelay; // 30ms 顿帧后波浪级联
+      const delay = 0.038 + dist * stepDelay;
       this.clearingCells.push({
         r: cell.r,
         c: cell.c,
@@ -330,13 +356,15 @@ class FxSystem {
         cellSize,
         delay,
         elapsed: 0,
-        duration: 0.16,
+        duration: 0.12, // 更快更利落地炸裂成 3D 碎块，绝不软绵绵拖沓缩圆点
         burstSpawned: false,
         linesCleared: result.linesCleared,
+        originX: boardRect.x + (originC + 0.5) * cellSize,
+        originY: boardRect.y + (originR + 0.5) * cellSize,
       });
     }
 
-    // 5. 宝石破箱弹出（1.5x 悬停微弹 85ms）→ 三阶贝塞尔弧线飞入顶部 HUD 计数器
+    // 5. A09 超大立体宝石破箱喷涌（1.85× 悬停微旋 95ms）→ 三阶贝塞尔流光弧线飞向顶部
     const gemKeys = Object.keys(targetGems || {});
     const spacing = 64;
     const totalW = Math.max(0, (gemKeys.length - 1) * spacing);
@@ -348,13 +376,12 @@ class FxSystem {
       const targetY = layout.hudCenterY - 2;
 
       const dist = Math.abs(g.r - originR) + Math.abs(g.c - originC);
-      const waveDelay = 0.030 + dist * stepDelay;
+      const waveDelay = 0.038 + dist * stepDelay;
 
-      // 弧线向外微散开再优雅收束到顶部计数图标
       const sideSign = startX < targetX ? -1 : (startX > targetX ? 1 : (idx % 2 === 0 ? -1 : 1));
-      const spreadX = sideSign * (36 + (idx % 3) * 18);
-      const popDx = sideSign * (10 + (idx % 2) * 8);
-      const popDy = -12 - (idx % 2) * 6;
+      const spreadX = sideSign * (40 + (idx % 3) * 20);
+      const popDx = sideSign * (11 + (idx % 2) * 8);
+      const popDy = -16 - (idx % 2) * 7;
 
       this.pendingGemCounts[g.gem] = (this.pendingGemCounts[g.gem] || 0) + 1;
 
@@ -365,126 +392,179 @@ class FxSystem {
         sy: startY,
         popX: startX + popDx,
         popY: startY + popDy,
-        c1x: startX + spreadX * 1.25,
-        c1y: startY + 24,
-        c2x: targetX + spreadX * 0.45,
-        c2y: (startY + targetY) * 0.42,
+        c1x: startX + spreadX * 1.28,
+        c1y: startY + 26,
+        c2x: targetX + spreadX * 0.42,
+        c2y: (startY + targetY) * 0.40,
         tx: targetX,
         ty: targetY,
-        delay: waveDelay + idx * 0.022,
+        delay: waveDelay + idx * 0.026,
         elapsed: 0,
-        popDuration: 0.085,
-        flightDuration: 0.44,
+        popDuration: 0.095, // 95ms 微停顿放大至 1.85× 闪光微旋
+        flightDuration: 0.43,
         trailTimer: 0,
       });
     });
 
-    // 6. 全清棋盘（All Clear）大特效：冲击波光环 + 彩带 + 星芒喷泉
+    // 6. A08 & A12 多行/十字同消超级爆发 + 全清终极冲击波 + 6 级巨型中文大赞美词
     const midX = boardRect.x + boardRect.w / 2;
     const midY = boardRect.y + boardRect.h * 0.46;
 
-    if (result.isAllClear) {
+    if (result.linesCleared >= 2 && !result.isAllClear) {
       this.shockwaves.push({
         x: midX,
         y: midY,
-        maxRadius: Math.max(boardRect.w, boardRect.h) * 0.92,
+        maxRadius: boardRect.w * (result.linesCleared >= 3 ? 0.78 : 0.56),
+        color: tilePal.glow,
+        life: 0,
+        maxLife: 0.42,
+      });
+      if (result.linesCleared >= 3 || isCross) {
+        this.shockwaves.push({
+          x: midX,
+          y: midY,
+          maxRadius: boardRect.w * 0.62,
+          color: '#FFE359',
+          life: -0.05,
+          maxLife: 0.38,
+        });
+      }
+    }
+
+    if (result.isAllClear) {
+      this.boardAllClearFlash = 0.42;
+      this.shockwaves.push({
+        x: midX,
+        y: midY,
+        maxRadius: Math.max(boardRect.w, boardRect.h) * 0.96,
         color: '#FFE359',
         life: 0,
-        maxLife: 0.56,
+        maxLife: 0.58,
       });
       this.shockwaves.push({
         x: midX,
         y: midY,
-        maxRadius: Math.max(boardRect.w, boardRect.h) * 0.72,
+        maxRadius: Math.max(boardRect.w, boardRect.h) * 0.76,
         color: '#5CEBFF',
         life: -0.06,
-        maxLife: 0.50,
+        maxLife: 0.52,
       });
-      this.spawnPraise(STRINGS.PRAISE_ALL_CLEAR, midX, midY - 28, '#FFE359', 38);
-      this.spawnConfetti(midX, midY, 44);
-      this._spawnStarFountain(midX, midY, 16);
+      this.spawnPraise(STRINGS.PRAISE_ALL_CLEAR, midX, midY - 30, '#FFE359', 46, { hero: true, tilt: -0.05 });
+      this.spawnConfetti(midX, midY, 52);
+      this._spawnStarFountain(midX, midY, 18);
+    } else if (result.linesCleared >= 5 || combo >= 7) {
+      this.spawnPraise(STRINGS.PRAISE_GODLIKE || STRINGS.PRAISE_UNSTOPPABLE, midX, midY - 28, '#FFE359', 44, { hero: true, tilt: -0.06 });
     } else if (result.linesCleared >= 4 || combo >= 5) {
-      this.spawnPraise(STRINGS.PRAISE_UNSTOPPABLE, midX, midY - 24, '#FF6B6B', 34);
+      this.spawnPraise(STRINGS.PRAISE_UNSTOPPABLE, midX, midY - 26, '#FF6B6B', 40, { hero: true, tilt: -0.06 });
     } else if (result.linesCleared >= 3 || combo >= 4) {
-      this.spawnPraise(STRINGS.PRAISE_AMAZING || STRINGS.PRAISE_PERFECT, midX, midY - 22, '#C475FF', 32);
-    } else if (result.linesCleared >= 3 || combo >= 3) {
-      this.spawnPraise(STRINGS.PRAISE_PERFECT, midX, midY - 22, '#FFB833', 31);
+      this.spawnPraise(STRINGS.PRAISE_AMAZING, midX, midY - 24, '#C475FF', 38, { hero: true, tilt: -0.05 });
+    } else if (combo === 3 || (isCross && result.linesCleared >= 2)) {
+      this.spawnPraise(STRINGS.PRAISE_PERFECT, midX, midY - 22, '#FFB833', 36, { hero: true, tilt: -0.05 });
     } else if (result.linesCleared === 2 || combo === 2) {
-      this.spawnPraise(STRINGS.PRAISE_GREAT, midX, midY - 18, '#5CEBFF', 28);
+      this.spawnPraise(STRINGS.PRAISE_GREAT, midX, midY - 20, '#5CEBFF', 33, { hero: true, tilt: -0.04 });
     } else {
-      this.spawnPraise(STRINGS.PRAISE_NICE, midX, midY - 14, '#7CF26E', 25);
+      this.spawnPraise(STRINGS.PRAISE_NICE, midX, midY - 16, '#7CF26E', 29, { hero: false, tilt: -0.03 });
     }
 
     if (combo >= 2) {
-      this.spawnPraise(STRINGS.comboLabel(combo), midX, midY + 18, '#FFF08A', 22);
+      this.spawnPraise(STRINGS.comboLabel(combo), midX, midY + 22, '#FFF08A', 24, { hero: false, tilt: 0 });
     }
-    this.spawnPraise(`+${gainedScore}`, midX, midY + 46, '#FFFFFF', 18);
+    this.spawnPraise(`+${gainedScore}`, midX, midY + 52, '#FFFFFF', result.linesCleared >= 2 ? 22 : 19, { hero: false, tilt: 0 });
   }
 
+  /**
+   * A07 核心消除爆裂粒子生成：
+   * 每格炸裂 4~6 块带体积感斜切高光的 3D 立体碎块（高初速度 180–420 px/s + 抛物线重力 + 高速自旋）
+   * + 强四角星芒火花 + 柔和彩雾微光 + 宝石箱木/金碎屑
+   */
   _spawnCellBurst(cc) {
     const pal = PALETTE.tiles[cc.color] || PALETTE.tiles.yellow;
-    const shardCount = cc.linesCleared >= 2 ? 4 : 3;
+    // 动态控制单格碎块数：单行 5 块，多行 4~6 块（由 MAX_PARTICLES=260 兜底稳 60fps）
+    const shardCount = cc.linesCleared >= 3 ? 4 : (cc.linesCleared === 2 ? 5 : 5);
+    const outAng = Math.atan2(cc.cy - (cc.originY || cc.cy), cc.cx - (cc.originX || cc.cx));
 
-    // 立体高光彩色小碎块
+    // 1. 立体带斜切高光彩色方块碎片（高初速度 180–420 px/s）
     for (let i = 0; i < shardCount; i++) {
-      const ang = (Math.PI * 2 * i) / shardCount + (Math.random() - 0.5) * 0.75;
-      const spd = 75 + Math.random() * 165;
+      const baseAng = (Math.PI * 2 * i) / shardCount + (Math.random() - 0.5) * 0.65;
+      // 混合径向外冲与炸散方向
+      const ang = i === 0 ? outAng + (Math.random() - 0.5) * 0.5 : baseAng;
+      const spd = 180 + Math.random() * 240; // 180–420 px/s 爆裂初速度！
       this._pushParticle({
-        x: cc.cx + (Math.random() - 0.5) * cc.cellSize * 0.35,
-        y: cc.cy + (Math.random() - 0.5) * cc.cellSize * 0.35,
+        x: cc.cx + (Math.random() - 0.5) * cc.cellSize * 0.42,
+        y: cc.cy + (Math.random() - 0.5) * cc.cellSize * 0.42,
         vx: Math.cos(ang) * spd,
-        vy: Math.sin(ang) * spd - 65,
-        size: 5.5 + Math.random() * 5.5,
+        vy: Math.sin(ang) * spd - (75 + Math.random() * 65),
+        size: 6.5 + Math.random() * 6.0,
         color: pal.base,
         topColor: pal.top,
+        darkColor: pal.bottom,
         alpha: 1,
         life: 0,
-        maxLife: 0.42 + Math.random() * 0.24,
-        rot: Math.random() * Math.PI,
-        vrot: (Math.random() - 0.5) * 11,
-        gravity: 440,
+        maxLife: 0.44 + Math.random() * 0.24,
+        rot: Math.random() * Math.PI * 2,
+        vrot: (Math.random() < 0.5 ? -1 : 1) * (8 + Math.random() * 9),
+        gravity: 560,
         kind: 'cube',
       });
     }
 
-    // 亮白四角星芒粒子
-    const starAng = Math.random() * Math.PI * 2;
-    const starSpd = 55 + Math.random() * 95;
+    // 2. 强四角星芒火花（2 颗）
+    for (let s = 0; s < 2; s++) {
+      const starAng = Math.random() * Math.PI * 2;
+      const starSpd = 110 + Math.random() * 170;
+      this._pushParticle({
+        x: cc.cx + (Math.random() - 0.5) * cc.cellSize * 0.3,
+        y: cc.cy + (Math.random() - 0.5) * cc.cellSize * 0.3,
+        vx: Math.cos(starAng) * starSpd,
+        vy: Math.sin(starAng) * starSpd - 55,
+        size: 7.5 + Math.random() * 5.0,
+        color: s === 0 ? '#FFFFFF' : pal.glow,
+        alpha: 1,
+        life: 0,
+        maxLife: 0.32 + Math.random() * 0.14,
+        rot: Math.random() * Math.PI,
+        vrot: (Math.random() - 0.5) * 8,
+        gravity: 140,
+        kind: 'star4',
+      });
+    }
+
+    // 3. 轻盈彩雾微光（烘托爆裂通透体积感）
     this._pushParticle({
       x: cc.cx,
       y: cc.cy,
-      vx: Math.cos(starAng) * starSpd,
-      vy: Math.sin(starAng) * starSpd - 42,
-      size: 6 + Math.random() * 4,
-      color: '#FFFFFF',
-      alpha: 1,
+      vx: (Math.random() - 0.5) * 40,
+      vy: -25 - Math.random() * 35,
+      size: cc.cellSize * 0.55,
+      color: pal.glow,
+      alpha: 0.38,
       life: 0,
-      maxLife: 0.34 + Math.random() * 0.14,
-      rot: Math.random() * Math.PI,
-      vrot: (Math.random() - 0.5) * 6,
-      gravity: 120,
-      kind: 'star4',
+      maxLife: 0.28,
+      rot: 0,
+      vrot: 0,
+      gravity: -20,
+      kind: 'mist',
     });
 
-    // 若为宝石箱格子，额外爆出古铜金/木纹碎屑
+    // 4. A09 宝石箱破箱木屑/古铜金屑爆散
     if (cc.gem) {
-      const crateColors = ['#F5D687', '#CFA049', '#805717'];
-      for (let k = 0; k < 4; k++) {
-        const ang = (Math.PI * 2 * k) / 4 + Math.random() * 0.5;
-        const spd = 90 + Math.random() * 120;
+      const crateColors = ['#FFE299', '#CFA049', '#8B5E1A', '#F5D687'];
+      for (let k = 0; k < 5; k++) {
+        const ang = (Math.PI * 2 * k) / 5 + (Math.random() - 0.5) * 0.5;
+        const spd = 160 + Math.random() * 190;
         this._pushParticle({
           x: cc.cx,
           y: cc.cy,
           vx: Math.cos(ang) * spd,
-          vy: Math.sin(ang) * spd - 70,
-          size: 5 + Math.random() * 4,
+          vy: Math.sin(ang) * spd - 95,
+          size: 6.0 + Math.random() * 4.5,
           color: crateColors[k % crateColors.length],
           alpha: 1,
           life: 0,
-          maxLife: 0.42 + Math.random() * 0.18,
+          maxLife: 0.45 + Math.random() * 0.20,
           rot: Math.random() * Math.PI,
-          vrot: (Math.random() - 0.5) * 14,
-          gravity: 460,
+          vrot: (Math.random() - 0.5) * 16,
+          gravity: 520,
           kind: 'splinter',
         });
       }
@@ -495,88 +575,111 @@ class FxSystem {
     const colors = ['#FFFFFF', '#FFE359', '#5CEBFF'];
     for (let i = 0; i < count; i++) {
       const ang = -Math.PI * 0.85 + Math.random() * Math.PI * 0.7;
-      const spd = 140 + Math.random() * 190;
+      const spd = 160 + Math.random() * 220;
       this._pushParticle({
-        x: cx + (Math.random() - 0.5) * 30,
+        x: cx + (Math.random() - 0.5) * 32,
         y: cy,
         vx: Math.cos(ang) * spd,
         vy: Math.sin(ang) * spd,
-        size: 6 + Math.random() * 5,
+        size: 6.5 + Math.random() * 5.5,
         color: colors[i % colors.length],
         alpha: 1,
         life: 0,
-        maxLife: 0.65 + Math.random() * 0.35,
+        maxLife: 0.68 + Math.random() * 0.35,
         rot: Math.random() * Math.PI,
-        vrot: (Math.random() - 0.5) * 8,
-        gravity: 260,
+        vrot: (Math.random() - 0.5) * 9,
+        gravity: 280,
         kind: 'star4',
       });
     }
   }
 
-  spawnPraise(text, x, y, color, fontSize) {
+  spawnPraise(text, x, y, color, fontSize, opts) {
+    const o = opts || {};
     this.floatingTexts.push({
       text,
       x,
       y,
-      vy: -44,
+      vy: o.hero ? -52 : -44,
       color: color || '#FFE359',
-      fontSize: fontSize || 26,
+      fontSize: fontSize || 28,
+      hero: !!o.hero,
+      tilt: o.tilt || 0,
       life: 0,
-      maxLife: 1.08,
+      maxLife: o.hero ? 1.18 : 1.05,
     });
   }
 
-  spawnMilestoneRibbon(text, layout) {
+  /**
+   * A10 纯中文里程碑冲刺飘带（80% 特别强化为红金华丽冲刺带 + 2.8s 棋盘金框脉冲）
+   */
+  spawnMilestoneRibbon(text, layout, pct) {
+    const is80 = (pct !== undefined ? pct >= 80 : String(text).indexOf('80') !== -1);
     this.ribbon = {
       text,
+      is80,
       x: layout.width / 2,
       y: layout.boardRect.y + 34,
       life: 0,
-      maxLife: 1.9,
+      maxLife: is80 ? 2.4 : 1.9,
     };
-    this.boardGoldGlow = 1.9;
+    this.boardGoldGlow = is80 ? 2.8 : 1.9;
   }
 
+  /**
+   * A14 激励复活清理中央 4×4 震撼爆破特效
+   */
   spawnRescueExplosion(clearedCells, layout) {
     const { boardRect, cellSize } = layout;
-    this.triggerShake(8.5, 0.32);
+    this.triggerShake(10.5, 0.36);
     const midX = boardRect.x + boardRect.w / 2;
     const midY = boardRect.y + boardRect.h / 2;
+    this.boardAllClearFlash = 0.30;
     this.shockwaves.push({
       x: midX,
       y: midY,
-      maxRadius: boardRect.w * 0.68,
+      maxRadius: boardRect.w * 0.78,
       color: '#5CEBFF',
       life: 0,
-      maxLife: 0.45,
+      maxLife: 0.48,
+    });
+    this.shockwaves.push({
+      x: midX,
+      y: midY,
+      maxRadius: boardRect.w * 0.56,
+      color: '#FFE359',
+      life: -0.05,
+      maxLife: 0.42,
     });
     for (const cell of clearedCells) {
       const cx = boardRect.x + (cell.c + 0.5) * cellSize;
       const cy = boardRect.y + (cell.r + 0.5) * cellSize;
       const pal = PALETTE.tiles[cell.color] || PALETTE.tiles.cyan;
-      for (let i = 0; i < 3; i++) {
-        const ang = Math.random() * Math.PI * 2;
-        const spd = 90 + Math.random() * 140;
+      const outAng = Math.atan2(cy - midY, cx - midX);
+      for (let i = 0; i < 4; i++) {
+        const ang = outAng + (Math.random() - 0.5) * 1.1;
+        const spd = 190 + Math.random() * 220;
         this._pushParticle({
           x: cx,
           y: cy,
           vx: Math.cos(ang) * spd,
-          vy: Math.sin(ang) * spd - 45,
-          size: 6,
+          vy: Math.sin(ang) * spd - 70,
+          size: 7 + Math.random() * 4.5,
           color: pal.base,
           topColor: pal.top,
+          darkColor: pal.bottom,
           alpha: 1,
           life: 0,
-          maxLife: 0.52,
+          maxLife: 0.52 + Math.random() * 0.2,
           rot: Math.random() * Math.PI,
-          vrot: (Math.random() - 0.5) * 9,
-          gravity: 400,
+          vrot: (Math.random() - 0.5) * 14,
+          gravity: 520,
           kind: 'cube',
         });
       }
     }
-    this.spawnConfetti(midX, midY, 26);
+    this.spawnConfetti(midX, midY, 30);
+    this._spawnStarFountain(midX, midY, 12);
   }
 
   spawnWinBurst(layout, gemTypes) {
@@ -585,13 +688,13 @@ class FxSystem {
     this.shockwaves.push({
       x: cx,
       y: cy,
-      maxRadius: layout.width * 0.72,
+      maxRadius: layout.width * 0.75,
       color: '#FFE359',
       life: 0,
       maxLife: 0.62,
     });
-    this.spawnConfetti(cx, cy, 52);
-    this._spawnStarFountain(cx, cy, 14);
+    this.spawnConfetti(cx, cy, 56);
+    this._spawnStarFountain(cx, cy, 16);
     if (gemTypes && gemTypes.length > 0) {
       for (let i = 0; i < 10; i++) {
         const g = gemTypes[i % gemTypes.length];
@@ -599,15 +702,15 @@ class FxSystem {
         this._pushParticle({
           x: cx,
           y: cy,
-          vx: Math.cos(ang) * (110 + Math.random() * 90),
-          vy: Math.sin(ang) * (110 + Math.random() * 90) - 40,
-          size: 9,
+          vx: Math.cos(ang) * (120 + Math.random() * 95),
+          vy: Math.sin(ang) * (120 + Math.random() * 95) - 45,
+          size: 9.5,
           color: (PALETTE.gems[g] || PALETTE.gems.diamond).light,
           alpha: 1,
           life: 0,
           maxLife: 0.95,
           rot: 0,
-          vrot: 4,
+          vrot: 4.5,
           gravity: 160,
           kind: 'star4',
         });
@@ -615,18 +718,15 @@ class FxSystem {
     }
   }
 
-  /**
-   * 过关结算界面的持续轻盈彩带喷泉
-   */
   updateWinConfetti(dt, layout) {
     if (!layout) return;
     this._winFountainTimer += dt;
-    if (this._winFountainTimer >= 0.42) {
+    if (this._winFountainTimer >= 0.38) {
       this._winFountainTimer = 0;
       const fromLeft = Math.random() < 0.5;
       const sx = fromLeft ? layout.width * 0.16 : layout.width * 0.84;
       const sy = layout.height * 0.28;
-      this.spawnConfetti(sx, sy, 8);
+      this.spawnConfetti(sx, sy, 9);
     }
   }
 
@@ -634,19 +734,19 @@ class FxSystem {
     const colors = ['#FFE359', '#5CEBFF', '#7CF26E', '#FF6B6B', '#C475FF', '#FFA81C'];
     for (let i = 0; i < count; i++) {
       const ang = Math.random() * Math.PI * 2;
-      const spd = 80 + Math.random() * 230;
+      const spd = 95 + Math.random() * 250;
       this._pushParticle({
         x: cx,
         y: cy,
         vx: Math.cos(ang) * spd,
-        vy: Math.sin(ang) * spd - 105,
-        size: 5 + Math.random() * 5.5,
+        vy: Math.sin(ang) * spd - 115,
+        size: 5.5 + Math.random() * 5.5,
         color: colors[i % colors.length],
         alpha: 1,
         life: 0,
         maxLife: 0.85 + Math.random() * 0.48,
         rot: Math.random() * Math.PI,
-        vrot: (Math.random() - 0.5) * 12,
+        vrot: (Math.random() - 0.5) * 13,
         gravity: 340,
         kind: 'confetti',
       });
@@ -654,25 +754,25 @@ class FxSystem {
   }
 
   update(dt) {
-    // 阻尼震屏推进
     if (this.shakeTime > 0) {
       this.shakeTime = Math.max(0, this.shakeTime - dt);
-      this.shakePhase += dt * 46;
+      this.shakePhase += dt * 48;
       if (this.shakeTime === 0) this.shakePower = 0;
     }
 
     if (this.boardGoldGlow > 0) {
       this.boardGoldGlow = Math.max(0, this.boardGoldGlow - dt);
     }
+    if (this.boardAllClearFlash > 0) {
+      this.boardAllClearFlash = Math.max(0, this.boardAllClearFlash - dt);
+    }
 
-    // 底部 3 块错峰入场推进
     for (let i = 0; i < 3; i++) {
       if (this.trayEntry[i].elapsed < this.trayEntry[i].delay + this.trayEntry[i].duration + 0.05) {
         this.trayEntry[i].elapsed += dt;
       }
     }
 
-    // 落块果冻动画推进
     for (let i = this.placedAnims.length - 1; i >= 0; i--) {
       this.placedAnims[i].life += dt;
       if (this.placedAnims[i].life >= this.placedAnims[i].duration) {
@@ -680,7 +780,6 @@ class FxSystem {
       }
     }
 
-    // 拾起青白方框涟漪推进
     for (let i = this.slotRipples.length - 1; i >= 0; i--) {
       this.slotRipples[i].life += dt;
       if (this.slotRipples[i].life >= this.slotRipples[i].maxLife) {
@@ -688,7 +787,6 @@ class FxSystem {
       }
     }
 
-    // 回弹归位动画推进
     if (this.returnAnim) {
       this.returnAnim.life += dt;
       if (this.returnAnim.life >= this.returnAnim.duration) {
@@ -696,7 +794,6 @@ class FxSystem {
       }
     }
 
-    // 全清冲击波推进
     for (let i = this.shockwaves.length - 1; i >= 0; i--) {
       this.shockwaves[i].life += dt;
       if (this.shockwaves[i].life >= this.shockwaves[i].maxLife) {
@@ -704,7 +801,13 @@ class FxSystem {
       }
     }
 
-    // 行/列激光与能量光束推进
+    for (let i = this.crossFlares.length - 1; i >= 0; i--) {
+      this.crossFlares[i].life += dt;
+      if (this.crossFlares[i].life >= this.crossFlares[i].maxLife) {
+        this.crossFlares.splice(i, 1);
+      }
+    }
+
     for (let i = this.beams.length - 1; i >= 0; i--) {
       this.beams[i].life += dt;
       if (this.beams[i].life >= this.beams[i].maxLife) {
@@ -712,7 +815,6 @@ class FxSystem {
       }
     }
 
-    // 波浪级联消除残影推进
     for (let i = this.clearingCells.length - 1; i >= 0; i--) {
       const cc = this.clearingCells[i];
       cc.elapsed += dt;
@@ -725,7 +827,6 @@ class FxSystem {
       }
     }
 
-    // 粒子物理更新
     for (let i = this.particles.length - 1; i >= 0; i--) {
       const p = this.particles[i];
       p.life += dt;
@@ -735,12 +836,12 @@ class FxSystem {
       }
       p.x += p.vx * dt;
       p.y += p.vy * dt;
-      p.vy += (p.gravity !== undefined ? p.gravity : 380) * dt;
+      p.vy += (p.gravity !== undefined ? p.gravity : 460) * dt;
       p.rot += p.vrot * dt;
-      p.alpha = 1 - p.life / p.maxLife;
+      const ratio = p.life / p.maxLife;
+      p.alpha = p.kind === 'mist' ? (1 - ratio) * 0.38 : 1 - ratio * ratio;
     }
 
-    // 夸赞飘字推进
     for (let i = this.floatingTexts.length - 1; i >= 0; i--) {
       const f = this.floatingTexts[i];
       f.life += dt;
@@ -749,10 +850,9 @@ class FxSystem {
         continue;
       }
       f.y += f.vy * dt;
-      f.vy *= 0.935;
+      f.vy *= 0.93;
     }
 
-    // 顶部宝石计数器星爆与 Q 弹膨胀推进
     for (const k of Object.keys(this.gemHudImpacts)) {
       const imp = this.gemHudImpacts[k];
       imp.life += dt;
@@ -761,29 +861,29 @@ class FxSystem {
       }
     }
 
-    // 宝石弧线飞行推进（悬停放大 -> 三阶贝塞尔流光飞行 -> 命中星爆）
+    // A09 宝石弧线飞行与命中顶部 10 射线金白星爆
     for (let i = this.flyingGems.length - 1; i >= 0; i--) {
       const g = this.flyingGems[i];
       g.elapsed += dt;
       const tFlight = g.elapsed - g.delay - g.popDuration;
       if (tFlight > 0 && tFlight < g.flightDuration) {
         g.trailTimer += dt;
-        if (g.trailTimer >= 0.032) {
+        if (g.trailTimer >= 0.028) {
           g.trailTimer = 0;
           const pos = this._evalGemPosition(g);
           const gemPal = PALETTE.gems[g.gem] || PALETTE.gems.diamond;
           this._pushParticle({
-            x: pos.x + (Math.random() - 0.5) * 6,
-            y: pos.y + (Math.random() - 0.5) * 6,
-            vx: (Math.random() - 0.5) * 18,
-            vy: (Math.random() - 0.5) * 18,
-            size: 3.5 + Math.random() * 2.5,
+            x: pos.x + (Math.random() - 0.5) * 8,
+            y: pos.y + (Math.random() - 0.5) * 8,
+            vx: (Math.random() - 0.5) * 22,
+            vy: (Math.random() - 0.5) * 22,
+            size: 4.2 + Math.random() * 2.8,
             color: gemPal.light,
-            alpha: 0.85,
+            alpha: 0.9,
             life: 0,
-            maxLife: 0.22,
+            maxLife: 0.24,
             rot: Math.random() * Math.PI,
-            vrot: 4,
+            vrot: 5,
             gravity: 10,
             kind: 'star4',
           });
@@ -791,31 +891,30 @@ class FxSystem {
       }
 
       if (tFlight >= g.flightDuration) {
-        // 命中顶部宝石计数器！
         if (this.pendingGemCounts[g.gem] > 0) {
           this.pendingGemCounts[g.gem]--;
         }
         const gemPal = PALETTE.gems[g.gem] || PALETTE.gems.diamond;
         this.gemHudImpacts[g.gem] = {
           life: 0,
-          duration: 0.30,
+          duration: 0.34,
           color: gemPal.light,
         };
-        for (let k = 0; k < 7; k++) {
-          const ang = (Math.PI * 2 * k) / 7;
-          const spd = 65 + Math.random() * 45;
+        for (let k = 0; k < 10; k++) {
+          const ang = (Math.PI * 2 * k) / 10;
+          const spd = 75 + Math.random() * 55;
           this._pushParticle({
             x: g.tx,
             y: g.ty,
             vx: Math.cos(ang) * spd,
             vy: Math.sin(ang) * spd,
-            size: 4.5 + Math.random() * 2.5,
+            size: 5.0 + Math.random() * 2.8,
             color: k % 2 === 0 ? '#FFFFFF' : '#FFE88A',
             alpha: 1,
             life: 0,
-            maxLife: 0.28,
+            maxLife: 0.30,
             rot: ang,
-            vrot: 5,
+            vrot: 6,
             gravity: 25,
             kind: 'star4',
           });
@@ -836,27 +935,27 @@ class FxSystem {
   }
 
   /**
-   * 计算飞行中宝石在当前时刻的位置与缩放（供渲染器与单元测试调用）
+   * A09 计算飞行中宝石的位置、超大立体缩放（弹出高达 1.85×）与微旋角度
    */
   _evalGemPosition(g) {
     const localT = g.elapsed - g.delay;
     if (localT < 0) {
-      return { visible: false, x: g.sx, y: g.sy, scale: 1 };
+      return { visible: false, x: g.sx, y: g.sy, scale: 1, rot: 0 };
     }
     if (localT < g.popDuration) {
-      // 阶段 1：弹出并放大至 ~1.52x 微停顿弹跳
+      // 阶段 1：破箱弹出放大至 1.85× 超大晶莹立体态微停顿微旋
       const p = localT / g.popDuration;
-      const easeOut = 1 - Math.pow(1 - p, 2);
+      const easeOut = 1 - Math.pow(1 - p, 2.2);
       return {
         visible: true,
         x: g.sx + (g.popX - g.sx) * easeOut,
         y: g.sy + (g.popY - g.sy) * easeOut,
-        scale: 0.8 + easeOut * 0.72, // -> 1.52
+        scale: 0.85 + easeOut * 1.00, // -> 1.85×
+        rot: Math.sin(p * Math.PI) * 0.24,
       };
     }
-    // 阶段 2：三阶贝塞尔弧线高速飞向顶部计数器
+    // 阶段 2：三阶贝塞尔弧线高速飞向顶部 HUD
     const rawU = Math.min(1, (localT - g.popDuration) / g.flightDuration);
-    // 缓入加速飞抵目标（Cubic ease-in-out）
     const u = rawU < 0.5
       ? 2 * rawU * rawU
       : 1 - Math.pow(-2 * rawU + 2, 2) / 2;
@@ -869,8 +968,9 @@ class FxSystem {
       + 3 * inv * inv * u * g.c1y
       + 3 * inv * u * u * g.c2y
       + u * u * u * g.ty;
-    const scale = 1.52 - u * 0.56; // 1.52 -> 0.96
-    return { visible: true, x, y, scale };
+    const scale = 1.85 - u * 0.82; // 1.85 -> 1.03
+    const rot = (1 - u) * 0.16;
+    return { visible: true, x, y, scale, rot };
   }
 }
 

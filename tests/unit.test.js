@@ -6,7 +6,7 @@ const path = require('path');
 
 const STRINGS = require('../wechat-minigame/src/config/strings');
 const { LEVELS, CHAR_TO_CELL, getLevelConfig } = require('../wechat-minigame/src/config/levels');
-const { SHAPE_BY_ID } = require('../wechat-minigame/src/config/shapes');
+const { SHAPE_BY_ID, REGULAR_SHAPES } = require('../wechat-minigame/src/config/shapes');
 const { Board } = require('../wechat-minigame/src/engine/board');
 const { dealRack, hasFullRackSolution, createRng } = require('../wechat-minigame/src/engine/dealer');
 const { GameState, SCREENS } = require('../wechat-minigame/src/engine/gameState');
@@ -14,7 +14,7 @@ const { AdAdapter, DEFAULT_AD_IDS } = require('../wechat-minigame/src/platform/a
 const { getSystemMetrics } = require('../wechat-minigame/src/platform/env');
 const { computeLayout, checkCapsuleSafe } = require('../wechat-minigame/src/render/layout');
 const { FxSystem, MAX_PARTICLES } = require('../wechat-minigame/src/render/fx');
-const { SoundEngine, COMBO_SCALE_HZ, GEM_SCALE_HZ } = require('../wechat-minigame/src/audio/soundEngine');
+const { SoundEngine, COMBO_SCALE_HZ, GEM_SCALE_HZ, MASTER_LPF_HZ } = require('../wechat-minigame/src/audio/soundEngine');
 
 const results = [];
 
@@ -47,8 +47,8 @@ async function main() {
     assert.strictEqual(DEFAULT_AD_IDS.banner, '');
   });
 
-  // 2. 全界面 100% 简体中文零英文字母扫描
-  await runTest('Zero English letters across all visible UI strings & dynamic labels', () => {
+  // 2. 全界面 100% 简体中文零英文字母扫描（含「进度 80%！」冲刺飘带）
+  await runTest('Zero English letters across all visible UI strings & 进度 80%！ milestone', () => {
     const asciiLetters = /[A-Za-z]/;
     const checked = [];
     for (const [k, v] of Object.entries(STRINGS)) {
@@ -61,11 +61,13 @@ async function main() {
           checked.push(item);
         }
       } else if (typeof v === 'function') {
-        const sample = v(3, 12);
+        const sample = v(80, 12);
         assert.ok(!asciiLetters.test(sample), `Found English letter in STRINGS.${k}(): "${sample}"`);
         checked.push(sample);
       }
     }
+    assert.strictEqual(STRINGS.milestoneDone(80), '进度 80%！');
+    assert.strictEqual(STRINGS.milestoneDone(50), '进度 50%！');
     assert.ok(checked.length >= 30, 'Should scan all UI string entries');
   });
 
@@ -144,7 +146,79 @@ async function main() {
     assert.ok(allClearOpportunities >= 1, `Expected >=1 all-clear setup in L1-L3 simulation, got ${allClearOpportunities}`);
   });
 
-  // 5. 残局精准补齐与全清棋盘（All Clear）专项验证
+  // 5. [v3 Dealer] 150 轮大样本统计断言：1x1 <= 2%、1x2 <= 8%、平均格数 >= 3.6、高频多行同消
+  await runTest('v3 Multi-Line Smart Dealer: 150-rack stats (1x1<=2%, 1x2<=8%, avgCells>=3.6, frequent multi-line)', () => {
+    assert.ok(!REGULAR_SHAPES.some((s) => s.id === 'dot1'), 'Regular shape pool must exclude dot1');
+
+    const rng = createRng(20261219);
+    let totalPieces = 0;
+    let dot1Count = 0;
+    let small2Count = 0;
+    let totalCells = 0;
+    let multiLineMoves = 0;
+    let maxSingleMoveLines = 0;
+
+    for (let lvl = 1; lvl <= 6; lvl++) {
+      const cfg = getLevelConfig(lvl);
+      const board = new Board();
+      board.loadPreset(cfg.preset, CHAR_TO_CELL);
+
+      for (let r = 0; r < 25; r++) {
+        const dealt = dealRack(board, {
+          mode: cfg.mode,
+          assistLevel: cfg.assistLevel,
+          rackIndex: r,
+          score: r * 55,
+          remainingGems: Object.assign({}, cfg.gems),
+          gemDropRate: cfg.gemDropRate,
+        }, rng);
+
+        for (const p of dealt.rack) {
+          totalPieces++;
+          totalCells += p.shape.cells.length;
+          if (p.shape.id === 'dot1') dot1Count++;
+          if (p.shape.id === 'h2' || p.shape.id === 'v2') small2Count++;
+        }
+
+        const rem = dealt.rack.slice();
+        while (rem.length > 0) {
+          let best = null;
+          for (let i = 0; i < rem.length; i++) {
+            const p = rem[i];
+            for (const pos of board.findAllPlacements(p.shape)) {
+              const prev = board.previewPlacement(p.shape, pos.r, pos.c);
+              const lines = prev.clearRows.length + prev.clearCols.length;
+              const isCross = prev.clearRows.length > 0 && prev.clearCols.length > 0;
+              const sc = lines * 100 + (isCross ? 60 : 0) + p.shape.cells.length;
+              if (!best || sc > best.sc) best = { i, pos, sc };
+            }
+          }
+          if (!best) {
+            board.clearCenterRescue();
+            break;
+          }
+          const [chosen] = rem.splice(best.i, 1);
+          const res = board.applyPlacement(chosen, best.pos.r, best.pos.c);
+          if (res) {
+            if (res.linesCleared > maxSingleMoveLines) maxSingleMoveLines = res.linesCleared;
+            if (res.linesCleared >= 2) multiLineMoves++;
+          }
+        }
+      }
+    }
+
+    const dot1Ratio = dot1Count / totalPieces;
+    const small2Ratio = small2Count / totalPieces;
+    const avgCells = totalCells / totalPieces;
+
+    assert.ok(dot1Ratio <= 0.02, `Expected 1x1 ratio <= 2%, got ${(dot1Ratio * 100).toFixed(2)}%`);
+    assert.ok(small2Ratio <= 0.08, `Expected 1x2/2x1 ratio <= 8%, got ${(small2Ratio * 100).toFixed(2)}%`);
+    assert.ok(avgCells >= 3.6, `Expected avg cells per piece >= 3.6, got ${avgCells.toFixed(2)}`);
+    assert.ok(multiLineMoves >= 15, `Expected frequent multi-line clears (>=15 in 150 racks), got ${multiLineMoves}`);
+    assert.ok(maxSingleMoveLines >= 2, `Expected max single-move lines >= 2, got ${maxSingleMoveLines}`);
+  });
+
+  // 6. 残局精准补齐与全清棋盘（All Clear）专项验证
   await runTest('Board-Aware Dealer detects 1-piece ALL CLEAR opportunity immediately', () => {
     const board = new Board();
     for (let c = 0; c < 5; c++) {
@@ -169,7 +243,7 @@ async function main() {
     assert.strictEqual(hasExactAllClearPiece, true, 'Dealer must issue an exact All-Clear piece when 1x3 completes the whole board');
   });
 
-  // 6. 完整模拟通关 L1（368分）、L2（40蓝钻）、L3（25蓝钻+25琥珀）
+  // 7. 完整模拟通关 L1（368分）、L2（40蓝钻）、L3（25蓝钻+25琥珀）
   await runTest('Simulated greedy player smoothly clears L1, L2, and L3 with combos', () => {
     const rng = createRng(777);
     for (const lvlNum of [1, 2, 3]) {
@@ -199,7 +273,7 @@ async function main() {
     }
   });
 
-  // 7. 真实死局检测 + 激励视频取消（盘面 100% 不变）+ 完整观看（真实清理中央 4×4 并续命）
+  // 8. 真实死局检测 + 激励视频取消（盘面 100% 不变）+ 完整观看（真实清理中央 4×4 并续命）
   await runTest('Deadlock & Revive: cancelled ad keeps board 100% identical; completed ad rescues board', async () => {
     const ads = new AdAdapter();
     const state = new GameState({ ads, rng: createRng(99) });
@@ -240,9 +314,9 @@ async function main() {
     assert.strictEqual(state.board.hasAnyLegalMove(state.tray), true);
   });
 
-  // 8. 音频连击升调音阶与宝石音阶校验（单调递增）
-  await runTest('Combo & Gem audio scales are strictly ascending pentatonic scales', () => {
-    assert.strictEqual(COMBO_SCALE_HZ.length, 12);
+  // 9. [v3 Audio] 15 级连击升调音阶（C4->A6）与 8 级宝石音阶严格递增
+  await runTest('v3 Audio Scales: 15-level combo scale & 8-level gem scale strictly ascend', () => {
+    assert.strictEqual(COMBO_SCALE_HZ.length, 15);
     for (let i = 1; i < COMBO_SCALE_HZ.length; i++) {
       assert.ok(COMBO_SCALE_HZ[i] > COMBO_SCALE_HZ[i - 1], 'Combo scale must strictly ascend');
     }
@@ -252,15 +326,16 @@ async function main() {
     }
   });
 
-  // 9. [v2 VFX] 粒子池 220 上限铁闸 + 落块 110ms 果冻形变 + 波浪级联爆裂残影
-  await runTest('v2 FX: 220 particle cap, 110ms placement jelly, and distance-staggered wave clear', () => {
+  // 10. [v3 VFX] 粒子池 <= 260 铁闸 + 38–42ms 顿帧闪白 + 高初速 3D 碎块炸裂 + 进度 80%！红金冲刺飘带
+  await runTest('v3 FX: <=260 particle cap, 40ms hit-stop, 180-420px/s 3D shards & 进度 80%！ ribbon', () => {
     const layout = computeLayout(getSystemMetrics(390, 844));
     const fx = new FxSystem();
 
-    // 极限连发彩带验证粒子池硬上限 <= 220
+    // 极限连发彩带验证粒子池硬上限 <= 260
     fx.spawnConfetti(195, 400, 400);
-    assert.ok(fx.particles.length <= MAX_PARTICLES, `Particles (${fx.particles.length}) exceeded cap ${MAX_PARTICLES}`);
-    assert.strictEqual(MAX_PARTICLES, 220);
+    assert.ok(fx.particles.length <= 260 && fx.particles.length <= MAX_PARTICLES,
+      `Particles (${fx.particles.length}) exceeded cap ${MAX_PARTICLES}`);
+    assert.ok(MAX_PARTICLES <= 260);
 
     fx.clearTransient();
     const clearedCells = [];
@@ -270,52 +345,61 @@ async function main() {
     fx.onPlacementResult({
       placedCells: [{ r: 3, c: 0 }],
       clearedRows: [3],
-      clearedCols: [],
+      clearedCols: [2],
       clearedCells,
-      linesCleared: 1,
+      linesCleared: 2,
       isAllClear: false,
       collectedGems: [{ r: 3, c: 2, gem: 'diamond' }],
     }, {
       layout,
-      combo: 2,
-      gainedScore: 42,
+      combo: 3,
+      gainedScore: 148,
       pieceColor: 'cyan',
       targetGems: { diamond: 20 },
     });
 
-    // 落块果冻在 35ms 处于微压阶段（scaleX > 1.05, scaleY < 0.95）
+    // 落块果冻在 35ms 处于微压阶段
     fx.update(0.035);
     const jelly = fx.getPlacedCellAnim(3, 0);
-    assert.ok(jelly, 'Placed cell should have active 110ms jelly animation');
-    assert.ok(jelly.scaleX > 1.05 && jelly.scaleY < 0.95, `Unexpected squash curve: ${JSON.stringify(jelly)}`);
+    assert.ok(jelly && jelly.scaleX > 1.05 && jelly.scaleY < 0.95);
 
-    // 波浪消除按距离递增延迟，不会在第 0ms 瞬间蒸发
+    // 38–42ms 顿帧闪白 + 十字交叉爆闪
     assert.strictEqual(fx.clearingCells.length, 8);
-    assert.ok(fx.clearingCells[0].delay >= 0.030, 'Wave clear should include >=30ms hit-stop');
-    assert.ok(fx.clearingCells[7].delay > fx.clearingCells[0].delay, 'Farther cells must clear later in wave');
-    assert.strictEqual(fx.beams.length, 1);
-    assert.ok(fx.beams[0].laserDuration >= 0.025 && fx.beams[0].laserDuration <= 0.040);
+    assert.ok(fx.clearingCells[0].delay >= 0.035 && fx.clearingCells[0].delay <= 0.048);
+    assert.strictEqual(fx.beams.length, 2);
+    assert.ok(fx.beams[0].laserDuration >= 0.035 && fx.beams[0].laserDuration <= 0.045);
+    assert.strictEqual(fx.crossFlares.length, 1, 'Cross clear must spawn intersection flare');
+
+    // 推进触发碎块炸裂，校验 3D 碎块存在且初速度高（爆发力充足）
+    fx.update(0.06);
+    const cubes = fx.particles.filter((p) => p.kind === 'cube');
+    assert.ok(cubes.length >= 4, `Expected >=4 volumetric 3D shards, got ${cubes.length}`);
+    const maxSpd = Math.max(...cubes.map((p) => Math.hypot(p.vx, p.vy)));
+    assert.ok(maxSpd >= 160, `Expected explosive shard speed >=160px/s, got ${maxSpd.toFixed(1)}`);
+
+    // 进度 80%！红金冲刺飘带与金框脉冲
+    fx.spawnMilestoneRibbon(STRINGS.milestoneDone(80), layout, 80);
+    assert.strictEqual(fx.ribbon.text, '进度 80%！');
+    assert.strictEqual(fx.ribbon.is80, true);
+    assert.ok(fx.boardGoldGlow >= 2.5);
   });
 
-  // 10. [v2 VFX] 宝石三阶贝塞尔飞行 + 命中瞬间 HUD 星爆与计数更新 + 托盘错峰弹入/涟漪/回弹
-  await runTest('v2 FX: Gem cubic Bezier flight updates HUD on impact & tray micro-animations', () => {
+  // 11. [v3 VFX] 1.85× 超大立体宝石破箱弹出微旋 + 命中顶部 HUD 星爆 + 零 shadowBlur 铁闸
+  await runTest('v3 FX: 1.85x huge gem pop, HUD impact callback, tray micro-anims & zero shadowBlur', () => {
     const layout = computeLayout(getSystemMetrics(390, 844));
     const hits = [];
     const fx = new FxSystem({ onGemHit: (gem, idx) => hits.push({ gem, idx }) });
 
-    // 底部 3 块错峰 60ms 弹入
     fx.triggerTrayDeal();
     fx.update(0.03);
-    assert.ok(fx.getTraySlotAnim(0).alpha > 0, 'Slot 0 should begin entering immediately');
-    assert.strictEqual(fx.getTraySlotAnim(2).alpha, 0, 'Slot 2 should be staggered by 120ms');
+    assert.ok(fx.getTraySlotAnim(0).alpha > 0);
+    assert.strictEqual(fx.getTraySlotAnim(2).alpha, 0);
 
-    // 拾起涟漪与回弹归位
     fx.spawnPickupRipple(100, 700, 'cyan');
     assert.strictEqual(fx.slotRipples.length, 1);
     fx.spawnReturnAnim({ shape: SHAPE_BY_ID.sq2, color: 'green', cellGems: {} }, 1, 180, 420, 195, 720, 42, 21);
     assert.strictEqual(fx.isSlotReturning(1), true);
 
-    // 宝石弧线飞行 -> 命中触发星爆与 onGemHit
     fx.onPlacementResult({
       placedCells: [{ r: 4, c: 4 }],
       clearedRows: [4],
@@ -332,24 +416,40 @@ async function main() {
       targetGems: { diamond: 10 },
     });
 
-    assert.strictEqual(fx.getPendingGemCount('diamond'), 1, 'Pending gem count must hold HUD value until impact');
-    assert.ok(fx.shockwaves.length >= 2, 'All Clear should spawn shockwave rings');
+    assert.strictEqual(fx.getPendingGemCount('diamond'), 1);
+    assert.ok(fx.shockwaves.length >= 2);
 
-    // 推进至弹出阶段（放大 ~1.5x）
-    fx.update(0.09);
+    // 推进至弹出峰值（接近 1.85× 超大立体态）
+    fx.update(0.125);
     const midPos = fx._evalGemPosition(fx.flyingGems[0]);
-    assert.ok(midPos.visible && midPos.scale >= 1.2, `Gem should enlarge during pop phase, got scale=${midPos.scale}`);
+    assert.ok(midPos.visible && midPos.scale >= 1.70, `Expected huge gem pop scale >=1.70, got ${midPos.scale.toFixed(2)}`);
 
     // 推进至命中顶部计数器
     for (let i = 0; i < 40; i++) fx.update(0.02);
-    assert.strictEqual(fx.getPendingGemCount('diamond'), 0, 'Pending gem count must decrement on impact');
-    assert.strictEqual(hits.length, 1, 'onGemHit callback must fire on impact');
+    assert.strictEqual(fx.getPendingGemCount('diamond'), 0);
+    assert.strictEqual(hits.length, 1);
     assert.strictEqual(hits[0].gem, 'diamond');
     assert.ok(fx.particles.length <= MAX_PARTICLES);
+
+    // 静态扫描 wechat-minigame/src 确保零 shadowBlur（稳 60fps 铁闸）
+    const srcRoot = path.join(__dirname, '..', 'wechat-minigame', 'src');
+    function scanNoShadowBlur(dir) {
+      for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+        const full = path.join(dir, e.name);
+        if (e.isDirectory()) scanNoShadowBlur(full);
+        else if (e.name.endsWith('.js')) {
+          const code = fs.readFileSync(full, 'utf8');
+          assert.ok(!/\.shadowBlur\s*=/.test(code), `Forbidden shadowBlur assignment found in ${full}`);
+        }
+      }
+    }
+    scanNoShadowBlur(srcRoot);
   });
 
-  // 11. [v2 Audio DSP] 验证滤波扫频气浪、可观测发声钩子与无 BiquadFilter 环境优雅降级
-  await runTest('v2 Audio DSP: observable _playTone/_playNoise hooks, filters & graceful fallback', () => {
+  // 12. [v3 Audio DSP] 10.2kHz 透亮母线、crisp/soft 双噪声瞬态钩子、playReviveBlast 与低版本降级
+  await runTest('v3 Audio DSP: 10.2kHz master LPF, crisp transient noise, playReviveBlast & legacy fallback', () => {
+    assert.ok(MASTER_LPF_HZ >= 9500 && MASTER_LPF_HZ <= 11000, `Master LPF must be 9500-11000Hz, got ${MASTER_LPF_HZ}`);
+
     const sound = new SoundEngine();
     const toneCalls = [];
     const noiseCalls = [];
@@ -358,17 +458,23 @@ async function main() {
 
     sound.playPickup();
     sound.playPlace();
-    sound.playClear(2, 4);
+    sound.playClear(2, 6);
+    sound.playGemCollect(0);
     sound.playGemHit(2);
+    sound.playMilestone();
     sound.playAllClear();
     sound.playWin();
+    sound.playReviveBlast();
 
-    assert.ok(toneCalls.length >= 16, `Expected rich layered tones, got ${toneCalls.length}`);
-    assert.ok(noiseCalls.length >= 2, `Expected filtered noise swoosh calls, got ${noiseCalls.length}`);
-    assert.strictEqual(noiseCalls[0].opts.filterType, 'bandpass');
-    assert.ok(noiseCalls[0].opts.filterFreqEnd > noiseCalls[0].opts.filterFreq, 'Clear swoosh should sweep upward');
+    assert.ok(toneCalls.length >= 28, `Expected rich v3 layered tones, got ${toneCalls.length}`);
+    const crispCalls = noiseCalls.filter((n) => n.opts.noiseKind === 'crisp');
+    const softCalls = noiseCalls.filter((n) => n.opts.noiseKind === 'soft');
+    assert.ok(crispCalls.length >= 5, `Expected >=5 crisp transient noise calls, got ${crispCalls.length}`);
+    assert.ok(softCalls.length >= 2, `Expected >=2 soft swoosh noise calls, got ${softCalls.length}`);
+    assert.ok(crispCalls.some((n) => n.opts.attack <= 0.004 && n.opts.filterFreq >= 2600),
+      'Must trigger 2-4ms crisp high-frequency transient');
 
-    // 验证低版本无 createBiquadFilter 时不报错
+    // 验证无 createBiquadFilter / createWaveShaper 低版本环境优雅降级不报错
     const legacySound = new SoundEngine();
     legacySound.ctx = {
       currentTime: 0,
@@ -386,8 +492,9 @@ async function main() {
       }),
     };
     legacySound.playPlace();
-    legacySound.playClear(2, 3);
+    legacySound.playClear(2, 5);
     legacySound.playGemHit(1);
+    legacySound.playReviveBlast();
   });
 
   // 打印结果摘要

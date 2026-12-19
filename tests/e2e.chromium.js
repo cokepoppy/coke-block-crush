@@ -382,7 +382,7 @@ async function runE2E() {
         pieceColor: 'cyan',
         targetGems: g.state.targetGems,
       });
-      g.fx.spawnMilestoneRibbon('已完成 50%', g.getLayout());
+      g.fx.spawnMilestoneRibbon('进度 80%！', g.getLayout(), 80);
       g.state.update(0.06, g.getLayout());
       g.renderOnce();
       return {
@@ -391,11 +391,11 @@ async function runE2E() {
         flyingGems: g.fx.flyingGems.length,
       };
     })()`);
-    assert.ok(fxCheck.particles <= 220, `Particle cap exceeded: ${fxCheck.particles}`);
+    assert.ok(fxCheck.particles <= 260, `Particle cap exceeded: ${fxCheck.particles}`);
     assert.ok(fxCheck.beams >= 2, 'Should render cross clear beams');
     assert.strictEqual(fxCheck.flyingGems, 2, 'Should render flying gems');
     await wait(80);
-    await screenshot('04_level2_fever_v2fx');
+    await screenshot('04_level2_fever_v3fx');
 
     // 模拟死局倒计时 + 取消广告盘面不变 + 完整观看真实救盘
     const reviveCheck = await evalJs(`(async () => {

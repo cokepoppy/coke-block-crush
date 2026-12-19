@@ -204,6 +204,8 @@ class Renderer {
       badge: STRINGS.EVENT_COUNTDOWN,
       fontSize: 23,
       pressed: state.pressedBtn === 'btnAdventure',
+      glossTime: this.time,
+      glossPhase: 0,
     });
 
     draw3DButton(ctx, layout.btnClassic, STRINGS.BTN_CLASSIC, {
@@ -212,6 +214,8 @@ class Renderer {
       lipColor: '#0E6B38',
       fontSize: 23,
       pressed: state.pressedBtn === 'btnClassic',
+      glossTime: this.time,
+      glossPhase: 0.48,
     });
 
     // 底部简洁记录条
@@ -295,6 +299,8 @@ class Renderer {
       lipColor: '#167A10',
       fontSize: 22,
       pressed: state.pressedBtn === 'btnStartLevel',
+      glossTime: this.time,
+      glossPhase: 0.2,
     });
   }
 
@@ -356,11 +362,20 @@ class Renderer {
     ctx.fillStyle = bg;
     ctx.fillRect(0, 0, W, H);
 
-    // 猩红热潮柔和呼吸红光
+    // A11 猩红热潮红焰呼吸背景 + 底部上升热浪星尘（零 GC）
     if (fb > 0.04) {
-      const pulse = 0.08 + 0.06 * Math.sin(this.time * 5.6);
-      ctx.fillStyle = `rgba(255, 110, 80, ${pulse * fb})`;
+      const pulse = 0.10 + 0.07 * Math.sin(this.time * 5.8);
+      ctx.fillStyle = `rgba(255, 92, 64, ${pulse * fb})`;
       ctx.fillRect(0, 0, W, H);
+      ctx.save();
+      for (let e = 0; e < 10; e++) {
+        const frac = (this.time * (0.28 + (e % 3) * 0.08) + e * 0.13) % 1;
+        const ex = ((e + 0.5) / 10) * W + Math.sin(this.time * 2.5 + e * 1.7) * 14;
+        const ey = H - frac * H * 0.42;
+        ctx.globalAlpha = Math.sin(frac * Math.PI) * 0.45 * fb;
+        drawStar4(ctx, ex, ey, 3.2 + (e % 3) * 1.3, e % 2 === 0 ? '#FFD479' : '#FF7B54');
+      }
+      ctx.restore();
     }
 
     // 顶部按钮（严格在微信胶囊下方）
@@ -378,9 +393,9 @@ class Renderer {
     // 8×8 棋盘容器 + 方块 + 预告高亮 + 级联爆裂残影
     this._renderBoard(ctx, state, layout, fb);
 
-    // 30ms 激光顿帧光带 + 能量光柱渐散
-    if (state.fx && state.fx.beams.length > 0) {
-      this._renderBeams(ctx, state.fx.beams);
+    // A07/A08 38–42ms 顿帧闪白光带 + 能量冲击扫光 + 十字交叉爆闪星芒
+    if (state.fx && (state.fx.beams.length > 0 || (state.fx.crossFlares && state.fx.crossFlares.length > 0))) {
+      this._renderBeams(ctx, state.fx.beams, state.fx.crossFlares || []);
     }
 
     ctx.restore();
@@ -481,35 +496,35 @@ class Renderer {
 
       if (imp) {
         const u = Math.min(1, imp.life / imp.duration);
-        // 1.0 -> 1.38 -> 1.0 弹性曲线
-        iconScale = u < 0.35
-          ? 1 + 0.38 * Math.sin((u / 0.35) * Math.PI * 0.5)
-          : 1 + 0.38 * Math.pow(1 - (u - 0.35) / 0.65, 2);
-        numScale = 1 + 0.24 * Math.sin(u * Math.PI);
+        // A09 命中瞬间剧烈 Q 弹（1.0 -> 1.45 -> 1.0）+ 数字跃动
+        iconScale = u < 0.32
+          ? 1 + 0.45 * Math.sin((u / 0.32) * Math.PI * 0.5)
+          : 1 + 0.45 * Math.pow(1 - (u - 0.32) / 0.68, 2);
+        numScale = 1 + 0.30 * Math.sin(u * Math.PI);
 
-        // 金白放射状星爆光环闪烁（零 shadowBlur）
-        const haloAlpha = (1 - u) * 0.85;
+        // 10 射线金白星芒炸开（零 shadowBlur）
+        const haloAlpha = (1 - u) * 0.92;
         ctx.save();
         ctx.translate(gx, gy);
-        ctx.globalAlpha = haloAlpha * 0.45;
-        ctx.fillStyle = '#FFF5B8';
+        ctx.globalAlpha = haloAlpha * 0.52;
+        ctx.fillStyle = '#FFF3A8';
         ctx.beginPath();
-        ctx.arc(0, 0, 15 + u * 16, 0, Math.PI * 2);
+        ctx.arc(0, 0, 17 + u * 19, 0, Math.PI * 2);
         ctx.fill();
 
         ctx.globalAlpha = haloAlpha;
-        ctx.strokeStyle = '#FFFFFF';
-        ctx.lineWidth = 2 * (1 - u * 0.5);
-        for (let rIdx = 0; rIdx < 8; rIdx++) {
-          const ang = (Math.PI * 2 * rIdx) / 8 + u * 0.35;
-          const r0 = 11 + u * 6;
-          const r1 = 19 + u * 14;
+        for (let rIdx = 0; rIdx < 10; rIdx++) {
+          const ang = (Math.PI * 2 * rIdx) / 10 + u * 0.42;
+          const r0 = 11 + u * 7;
+          const r1 = (rIdx % 2 === 0 ? 24 : 18) + u * 18;
+          ctx.strokeStyle = rIdx % 2 === 0 ? '#FFFFFF' : '#FFE359';
+          ctx.lineWidth = (rIdx % 2 === 0 ? 2.6 : 1.8) * (1 - u * 0.45);
           ctx.beginPath();
           ctx.moveTo(Math.cos(ang) * r0, Math.sin(ang) * r0);
           ctx.lineTo(Math.cos(ang) * r1, Math.sin(ang) * r1);
           ctx.stroke();
         }
-        drawStar4(ctx, 0, 0, 18 * (1 - u * 0.3), '#FFFFFF');
+        drawStar4(ctx, 0, 0, 22 * (1 - u * 0.25), '#FFFFFF');
         ctx.restore();
       }
 
@@ -557,18 +572,30 @@ class Renderer {
       ctx.stroke();
     }
 
-    // 里程碑达成时的金色呼吸边框 + 边角流光星点
+    // A10 进度 80% 冲刺金色呼吸边框 + 四角流光星芒脉冲
     if (state.fx && state.fx.boardGoldGlow > 0) {
       const gAlpha = Math.min(1, state.fx.boardGoldGlow);
-      const gPulse = 0.65 + 0.35 * Math.sin(this.time * 10);
-      ctx.strokeStyle = `rgba(255, 224, 96, ${gAlpha * 0.35 * gPulse})`;
-      ctx.lineWidth = 8;
+      const gPulse = 0.62 + 0.38 * Math.sin(this.time * 11);
+      ctx.strokeStyle = `rgba(255, 214, 68, ${gAlpha * 0.42 * gPulse})`;
+      ctx.lineWidth = 9;
       drawRoundedRect(ctx, boardRect.x - 7, boardRect.y - 7, boardRect.w + 14, boardRect.h + 14, 14);
       ctx.stroke();
-      ctx.strokeStyle = `rgba(255, 236, 130, ${gAlpha * gPulse})`;
-      ctx.lineWidth = 3;
+      ctx.strokeStyle = `rgba(255, 245, 168, ${gAlpha * gPulse})`;
+      ctx.lineWidth = 3.2;
       drawRoundedRect(ctx, boardRect.x - 6, boardRect.y - 6, boardRect.w + 12, boardRect.h + 12, 13);
       ctx.stroke();
+      const corners = [
+        [boardRect.x - 4, boardRect.y - 4],
+        [boardRect.x + boardRect.w + 4, boardRect.y - 4],
+        [boardRect.x - 4, boardRect.y + boardRect.h + 4],
+        [boardRect.x + boardRect.w + 4, boardRect.y + boardRect.h + 4],
+      ];
+      ctx.save();
+      ctx.globalAlpha = gAlpha * gPulse;
+      for (let ci = 0; ci < 4; ci++) {
+        drawStar4(ctx, corners[ci][0], corners[ci][1], 7 + 3 * Math.sin(this.time * 9 + ci), '#FFF7BA');
+      }
+      ctx.restore();
     }
 
     ctx.fillStyle = bgColor;
@@ -615,6 +642,7 @@ class Renderer {
           ctx.scale(jelly.scaleX, jelly.scaleY);
           drawTileCell(ctx, -cellSize / 2, -cellSize / 2, cellSize, drawCell, {
             glow: willClear,
+            glowPulse: pulse,
             crossGlow: isCross,
             glossProgress: jelly.glossProgress,
             flashAlpha: jelly.flashAlpha,
@@ -623,6 +651,7 @@ class Renderer {
         } else {
           drawTileCell(ctx, tx, ty, cellSize, drawCell, {
             glow: willClear,
+            glowPulse: pulse,
             crossGlow: isCross,
           });
         }
@@ -701,16 +730,26 @@ class Renderer {
           drawStar4(ctx, sx, sy, 3.2 + (s % 2), '#FFFFFF');
         }
       }
-      // 行+列十字交叉点额外耀眼星芒高光
+      // A05 行+列十字交叉格爆出耀眼白金十字星芒
       for (const r of preview.clearRows) {
         for (const c of preview.clearCols) {
           const ix = boardRect.x + (c + 0.5) * cellSize;
           const iy = boardRect.y + (r + 0.5) * cellSize;
-          ctx.globalAlpha = 0.55 + 0.4 * pulse;
-          drawStar4(ctx, ix, iy, cellSize * 0.38, '#FFFCE0');
+          ctx.globalAlpha = 0.42 + 0.35 * pulse;
+          drawStar4(ctx, ix, iy, cellSize * 0.62, '#FFE88A');
+          ctx.globalAlpha = 0.78 + 0.22 * pulse;
+          drawStar4(ctx, ix, iy, cellSize * 0.44, '#FFFFFF');
         }
       }
       ctx.restore();
+    }
+
+    // A12 全清/复活瞬时炫彩白金高光闪耀
+    if (state.fx && state.fx.boardAllClearFlash > 0) {
+      const fAlpha = Math.min(1, state.fx.boardAllClearFlash / 0.42) * 0.45;
+      ctx.fillStyle = `rgba(255, 250, 210, ${fAlpha})`;
+      drawRoundedRect(ctx, boardRect.x, boardRect.y, boardRect.w, boardRect.h, 8);
+      ctx.fill();
     }
 
     // 实时落点阴影预览
@@ -735,60 +774,81 @@ class Renderer {
   /**
    * 绘制 30ms 激光顿帧光带 + 能量光柱渐散（对标原版逐帧拼图 #06-#09）
    */
-  _renderBeams(ctx, beams) {
+  _renderBeams(ctx, beams, crossFlares) {
     for (const beam of beams) {
       const u = Math.min(1, beam.life / beam.maxLife);
+      const inten = beam.intensity || 1;
       ctx.save();
 
       if (beam.life < beam.laserDuration) {
-        // 阶段 1（0–32ms）：耀眼细长激光光带横贯整行/整列
+        // A07 阶段 1（0–40ms 顿帧闪白）：耀眼白芯 + 炫彩外晕横贯整行/整列
         const midX = beam.x + beam.w / 2;
         const midY = beam.y + beam.h / 2;
-        ctx.globalAlpha = 0.62;
+        ctx.globalAlpha = 0.72;
         ctx.fillStyle = beam.color;
         if (beam.axis === 'row') {
-          ctx.fillRect(beam.x - 4, midY - beam.h * 0.24, beam.w + 8, beam.h * 0.48);
-          ctx.globalAlpha = 0.96;
+          ctx.fillRect(beam.x - 6, midY - beam.h * 0.36 * inten, beam.w + 12, beam.h * 0.72 * inten);
+          ctx.globalAlpha = 0.98;
           ctx.fillStyle = '#FFFFFF';
-          ctx.fillRect(beam.x - 2, midY - 3, beam.w + 4, 6);
+          ctx.fillRect(beam.x - 4, midY - 4.5 * inten, beam.w + 8, 9 * inten);
         } else {
-          ctx.fillRect(midX - beam.w * 0.24, beam.y - 4, beam.w * 0.48, beam.h + 8);
-          ctx.globalAlpha = 0.96;
+          ctx.fillRect(midX - beam.w * 0.36 * inten, beam.y - 6, beam.w * 0.72 * inten, beam.h + 12);
+          ctx.globalAlpha = 0.98;
           ctx.fillStyle = '#FFFFFF';
-          ctx.fillRect(midX - 3, beam.y - 2, 6, beam.h + 4);
+          ctx.fillRect(midX - 4.5 * inten, beam.y - 4, 9 * inten, beam.h + 8);
         }
       } else {
-        // 阶段 2：柔和能量光柱展开渐散 + 内部微小亮块星尘
-        const fade = Math.pow(1 - u, 1.35);
-        ctx.globalAlpha = fade * 0.36;
+        // 阶段 2：耀眼能量冲击扫光展开渐散（白芯 + 炫彩外晕 + 内部亮块星尘）
+        const fade = Math.pow(1 - u, 1.25);
+        ctx.globalAlpha = fade * 0.44;
         ctx.fillStyle = beam.color;
-        ctx.fillRect(beam.x - 3, beam.y - 3, beam.w + 6, beam.h + 6);
+        ctx.fillRect(beam.x - 4, beam.y - 4, beam.w + 8, beam.h + 8);
 
-        ctx.globalAlpha = fade * 0.58;
+        ctx.globalAlpha = fade * 0.76;
         ctx.fillStyle = '#FFFFFF';
         if (beam.axis === 'row') {
-          const coreH = beam.h * (0.28 + 0.35 * fade);
+          const coreH = beam.h * (0.26 + 0.44 * fade);
           ctx.fillRect(beam.x, beam.y + (beam.h - coreH) / 2, beam.w, coreH);
         } else {
-          const coreW = beam.w * (0.28 + 0.35 * fade);
+          const coreW = beam.w * (0.26 + 0.44 * fade);
           ctx.fillRect(beam.x + (beam.w - coreW) / 2, beam.y, coreW, beam.h);
         }
 
-        // 光柱内浮现微亮方形能量尘（复刻原版视频光柱内部方块闪点）
-        ctx.globalAlpha = fade * 0.85;
-        ctx.fillStyle = beam.color;
-        for (let m = 0; m < 6; m++) {
-          const frac = (m + 0.5) / 6;
-          const jitter = Math.sin(m * 2.3 + u * 8) * 6;
-          const sz = 4 + (m % 2) * 2.5;
+        ctx.globalAlpha = fade * 0.9;
+        ctx.fillStyle = '#FFFFFF';
+        for (let m = 0; m < 7; m++) {
+          const frac = (m + 0.5) / 7;
+          const jitter = Math.sin(m * 2.5 + u * 10) * 7;
+          const sz = 4.5 + (m % 2) * 3;
           if (beam.axis === 'row') {
-            ctx.fillRect(beam.x + frac * beam.w - sz / 2, beam.y + beam.h / 2 + jitter - sz / 2, sz, sz);
+            drawStar4(ctx, beam.x + frac * beam.w, beam.y + beam.h / 2 + jitter, sz, m % 2 === 0 ? '#FFFFFF' : beam.color);
           } else {
-            ctx.fillRect(beam.x + beam.w / 2 + jitter - sz / 2, beam.y + frac * beam.h - sz / 2, sz, sz);
+            drawStar4(ctx, beam.x + beam.w / 2 + jitter, beam.y + frac * beam.h, sz, m % 2 === 0 ? '#FFFFFF' : beam.color);
           }
         }
       }
       ctx.restore();
+    }
+
+    // A08 十字交叉格瞬间白金爆裂星芒
+    if (crossFlares && crossFlares.length > 0) {
+      for (const fl of crossFlares) {
+        const u = Math.min(1, fl.life / fl.maxLife);
+        const fade = Math.pow(1 - u, 1.3);
+        const rad = fl.radius * (0.55 + u * 0.75);
+        ctx.save();
+        ctx.translate(fl.x, fl.y);
+        ctx.globalAlpha = fade * 0.55;
+        ctx.fillStyle = fl.color;
+        ctx.beginPath();
+        ctx.arc(0, 0, rad * 0.55, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.globalAlpha = fade;
+        drawStar4(ctx, 0, 0, rad, '#FFFCE0');
+        ctx.rotate(Math.PI / 4);
+        drawStar4(ctx, 0, 0, rad * 0.65, '#FFFFFF');
+        ctx.restore();
+      }
     }
   }
 
@@ -802,7 +862,7 @@ class Renderer {
         const alpha = (1 - u) * 0.92;
         ctx.save();
         ctx.globalAlpha = alpha * 0.45;
-        ctx.strokeStyle = '#5CEBFF';
+        ctx.strokeStyle = '#4AE868';
         ctx.lineWidth = 6 * (1 - u * 0.5);
         ctx.strokeRect(rip.x - sz / 2, rip.y - sz / 2, sz, sz);
         ctx.globalAlpha = alpha;
@@ -960,104 +1020,151 @@ class Renderer {
       } else if (p.kind === 'confetti') {
         ctx.fillStyle = p.color;
         ctx.fillRect(-p.size * 0.65, -p.size * 0.35, p.size * 1.3, p.size * 0.7);
+      } else if (p.kind === 'mist') {
+        ctx.fillStyle = p.color;
+        ctx.beginPath();
+        ctx.arc(0, 0, p.size * (0.7 + (p.life / p.maxLife) * 0.7), 0, Math.PI * 2);
+        ctx.fill();
       } else if (p.kind === 'splinter') {
         ctx.fillStyle = p.color;
-        ctx.fillRect(-p.size * 0.7, -p.size * 0.25, p.size * 1.4, p.size * 0.5);
+        ctx.fillRect(-p.size * 0.75, -p.size * 0.28, p.size * 1.5, p.size * 0.56);
+        ctx.fillStyle = 'rgba(255,255,255,0.35)';
+        ctx.fillRect(-p.size * 0.75, -p.size * 0.28, p.size * 1.5, p.size * 0.18);
       } else {
-        // 立体高光彩色小碎块（带斜切高光面）
+        // A07 体积感 3D 斜切高光彩色方块碎块（亮顶面 + 主面 + 暗底边）
         const hs = p.size / 2;
         ctx.fillStyle = p.color;
         ctx.fillRect(-hs, -hs, p.size, p.size);
-        ctx.fillStyle = p.topColor || 'rgba(255,255,255,0.45)';
+        ctx.fillStyle = p.topColor || 'rgba(255,255,255,0.55)';
         ctx.beginPath();
         ctx.moveTo(-hs, -hs);
         ctx.lineTo(hs, -hs);
-        ctx.lineTo(hs * 0.4, -hs * 0.2);
-        ctx.lineTo(-hs, hs * 0.2);
+        ctx.lineTo(hs * 0.5, -hs * 0.28);
+        ctx.lineTo(-hs * 0.28, -hs * 0.28);
+        ctx.lineTo(-hs * 0.28, hs * 0.5);
+        ctx.lineTo(-hs, hs);
         ctx.closePath();
         ctx.fill();
+        ctx.fillStyle = p.darkColor || 'rgba(0,0,0,0.28)';
+        ctx.fillRect(-hs, hs * 0.42, p.size, hs * 0.58);
       }
       ctx.restore();
     }
 
-    // 4. 三阶贝塞尔弧线飞行宝石
+    // 4. A09 超大 1.85× 立体多面体宝石微旋 + 三阶贝塞尔流光飞行
     for (const g of fx.flyingGems) {
       const pos = fx._evalGemPosition(g);
       if (!pos.visible) continue;
       const gemPal = PALETTE.gems[g.gem] || PALETTE.gems.diamond;
       ctx.save();
-      ctx.globalAlpha = 0.32;
+      ctx.translate(pos.x, pos.y);
+      ctx.globalAlpha = 0.36;
       ctx.fillStyle = gemPal.glow;
       ctx.beginPath();
-      ctx.arc(pos.x, pos.y, 17 * pos.scale, 0, Math.PI * 2);
+      ctx.arc(0, 0, 19 * pos.scale, 0, Math.PI * 2);
       ctx.fill();
+      ctx.globalAlpha = 0.85;
+      drawStar4(ctx, -6 * pos.scale, -7 * pos.scale, 6 * pos.scale, '#FFFFFF');
+      ctx.rotate(pos.rot || 0);
+      ctx.globalAlpha = 1;
+      drawGemIcon(ctx, 0, 0, 14 * pos.scale, g.gem);
       ctx.restore();
-      drawGemIcon(ctx, pos.x, pos.y, 13 * pos.scale, g.gem);
     }
 
-    // 5. 进度里程碑飘带（弹性滑入）
+    // 5. A10 纯中文里程碑冲刺红金飘带（进度 80%！强化燕尾丝带 + 闪耀金星，0 英文）
     if (fx.ribbon) {
       const r = fx.ribbon;
-      const enterU = Math.min(1, r.life / 0.22);
+      const enterU = Math.min(1, r.life / 0.20);
       const exitA = r.life > r.maxLife - 0.35 ? (r.maxLife - r.life) / 0.35 : 1;
-      const alpha = Math.max(0, Math.min(1, Math.min(enterU * 2, exitA)));
-      const slideX = (1 - (1 - Math.pow(1 - enterU, 3))) * 46;
+      const alpha = Math.max(0, Math.min(1, Math.min(enterU * 2.2, exitA)));
+      const slideX = (1 - (1 - Math.pow(1 - enterU, 3))) * 58;
+      const pulse = r.is80 ? (1 + 0.035 * Math.sin(this.time * 12)) : 1;
 
       ctx.save();
       ctx.globalAlpha = alpha;
-      const rw = 216;
-      const rh = 38;
-      const rx = r.x - rw / 2 + slideX;
-      const ry = r.y - rh / 2;
+      ctx.translate(r.x + slideX, r.y);
+      ctx.scale(pulse, pulse);
+      const rw = r.is80 ? 236 : 216;
+      const rh = r.is80 ? 42 : 38;
+      const rx = -rw / 2;
+      const ry = -rh / 2;
+
+      // 红金燕尾丝带尾翼
+      ctx.fillStyle = '#B81828';
+      ctx.beginPath();
+      ctx.moveTo(rx - 14, ry + 5);
+      ctx.lineTo(rx + 8, ry + 5);
+      ctx.lineTo(rx + 8, ry + rh - 5);
+      ctx.lineTo(rx - 14, ry + rh - 5);
+      ctx.lineTo(rx - 5, 0);
+      ctx.closePath();
+      ctx.fill();
+      ctx.beginPath();
+      ctx.moveTo(rx + rw + 14, ry + 5);
+      ctx.lineTo(rx + rw - 8, ry + 5);
+      ctx.lineTo(rx + rw - 8, ry + rh - 5);
+      ctx.lineTo(rx + rw + 14, ry + rh - 5);
+      ctx.lineTo(rx + rw + 5, 0);
+      ctx.closePath();
+      ctx.fill();
 
       const grad = ctx.createLinearGradient(rx, ry, rx + rw, ry);
-      grad.addColorStop(0, '#D92938');
-      grad.addColorStop(0.5, '#F24B38');
-      grad.addColorStop(1, '#C92030');
+      grad.addColorStop(0, '#D92234');
+      grad.addColorStop(0.5, '#FF4D2E');
+      grad.addColorStop(1, '#C91A2E');
       ctx.fillStyle = grad;
-      drawRoundedRect(ctx, rx, ry, rw, rh, 19);
+      drawRoundedRect(ctx, rx, ry, rw, rh, rh / 2);
       ctx.fill();
-      ctx.strokeStyle = '#FFE36E';
-      ctx.lineWidth = 2.5;
+      ctx.strokeStyle = '#FFE875';
+      ctx.lineWidth = r.is80 ? 3 : 2.5;
       ctx.stroke();
 
-      drawMascot(ctx, rx + 12, r.y - 2, 0.52, false);
+      drawMascot(ctx, rx + 14, -2, 0.54, false);
+      if (r.is80) {
+        drawStar4(ctx, rx + rw - 16, -9, 6.5, '#FFF8BA');
+        drawStar4(ctx, rx + rw - 28, 10, 4.5, '#FFFFFF');
+      }
 
-      ctx.font = `900 17px ${FONT_FAMILY}`;
-      ctx.fillStyle = '#FFF5B8';
+      ctx.font = `900 ${r.is80 ? 19 : 17}px ${FONT_FAMILY}`;
+      ctx.lineJoin = 'round';
+      ctx.lineWidth = 4;
+      ctx.strokeStyle = '#6E1018';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText(r.text, r.x + 12 + slideX, r.y + 1);
+      ctx.strokeText(r.text, 12, 1);
+      ctx.fillStyle = '#FFF7BF';
+      ctx.fillText(r.text, 12, 1);
       ctx.restore();
     }
 
-    // 6. 连击与夸赞飘字（弹性过冲缩放 Overshoot Spring + 温暖光晕光斑）
+    // 6. A08 巨型 3D 过冲弹跳中文大赞美词（双层粗描边 + 微倾斜 + 能量光晕 + 闪光星芒）
     for (const f of fx.floatingTexts) {
       const progress = f.life / f.maxLife;
+      const peakScale = f.hero ? 1.34 : 1.24;
       let scale;
       if (progress < 0.14) {
         const k = progress / 0.14;
-        scale = 0.42 + (1 - Math.pow(1 - k, 3)) * 0.82; // -> 1.24
+        scale = 0.34 + (1 - Math.pow(1 - k, 3)) * (peakScale - 0.34);
       } else if (progress < 0.28) {
         const k = (progress - 0.14) / 0.14;
-        scale = 1.24 - Math.sin(k * Math.PI * 0.5) * 0.26; // -> 0.98
+        scale = peakScale - Math.sin(k * Math.PI * 0.5) * (peakScale - 0.98);
       } else {
-        scale = 0.98 + Math.sin((progress - 0.28) * Math.PI) * 0.04;
+        scale = 0.98 + Math.sin((progress - 0.28) * Math.PI) * 0.05;
       }
-      const alpha = progress > 0.65 ? 1 - (progress - 0.65) / 0.35 : 1;
+      const alpha = progress > 0.66 ? 1 - (progress - 0.66) / 0.34 : 1;
 
       ctx.save();
       ctx.globalAlpha = Math.max(0, alpha);
       ctx.translate(f.x, f.y);
+      if (f.tilt) ctx.rotate(f.tilt);
       ctx.scale(scale, scale);
 
-      // 温暖光晕光斑背景（针对大号夸赞词）
-      if (f.fontSize >= 24) {
+      if (f.fontSize >= 26) {
         ctx.save();
-        ctx.globalAlpha = Math.max(0, alpha) * 0.22;
+        ctx.globalAlpha = Math.max(0, alpha) * (f.hero ? 0.28 : 0.20);
         ctx.fillStyle = f.color;
         ctx.beginPath();
-        ctx.ellipse(0, 0, f.fontSize * 2.1, f.fontSize * 0.82, 0, 0, Math.PI * 2);
+        ctx.ellipse(0, 0, f.fontSize * 2.35, f.fontSize * 0.88, 0, 0, Math.PI * 2);
         ctx.fill();
         ctx.restore();
       }
@@ -1066,14 +1173,24 @@ class Renderer {
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.lineJoin = 'round';
-      ctx.lineWidth = 7;
-      ctx.strokeStyle = '#141E48';
-      ctx.strokeText(f.text, 0, 2);
-      ctx.lineWidth = 5;
-      ctx.strokeStyle = '#203170';
+      ctx.lineWidth = f.hero ? 10 : 7;
+      ctx.strokeStyle = '#10183D';
+      ctx.strokeText(f.text, 0, 3);
+      ctx.lineWidth = f.hero ? 6.5 : 5;
+      ctx.strokeStyle = '#243A82';
       ctx.strokeText(f.text, 0, 0);
       ctx.fillStyle = f.color;
       ctx.fillText(f.text, 0, 0);
+
+      // 英雄级赞美词前期斜向高亮白闪扫过与两翼星芒
+      if (f.hero && progress < 0.36) {
+        const gAlpha = Math.sin((progress / 0.36) * Math.PI) * 0.52;
+        ctx.globalAlpha = gAlpha;
+        ctx.fillStyle = '#FFFFFF';
+        ctx.fillText(f.text, 0, -1);
+        drawStar4(ctx, -f.fontSize * 1.45, -f.fontSize * 0.35, 8, '#FFFFFF');
+        drawStar4(ctx, f.fontSize * 1.45, f.fontSize * 0.25, 7, '#FFF6A6');
+      }
       ctx.restore();
     }
   }
@@ -1128,6 +1245,8 @@ class Renderer {
       lipColor: '#13730E',
       fontSize: 20,
       pressed: state.pressedBtn === 'btnRevive',
+      glossTime: this.time,
+      glossPhase: 0.1,
     });
 
     ctx.fillStyle = 'rgba(255,255,255,0.16)';
