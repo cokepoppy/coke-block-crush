@@ -61,7 +61,7 @@ const SCENES = [
   },
 ];
 
-function startStaticServer() {
+function startStaticServer(serveRoot = ROOT) {
   return new Promise((resolve) => {
     const server = http.createServer((req, res) => {
       const cleanUrl = (req.url || "/").split("?")[0];
@@ -71,8 +71,8 @@ function startStaticServer() {
         return;
       }
       const rel = cleanUrl === "/" ? "index.html" : cleanUrl.replace(/^\/+/, "");
-      const filePath = path.resolve(ROOT, rel);
-      if (!filePath.startsWith(ROOT) || !fs.existsSync(filePath) || fs.statSync(filePath).isDirectory()) {
+      const filePath = path.resolve(serveRoot, rel);
+      if (!filePath.startsWith(serveRoot) || !fs.existsSync(filePath) || fs.statSync(filePath).isDirectory()) {
         res.writeHead(404);
         res.end("Not Found");
         return;
@@ -88,11 +88,11 @@ function startStaticServer() {
   });
 }
 
-async function captureVersion(tag) {
+async function captureVersion(tag, serveRoot = ROOT) {
   const outDir = path.join(BASE_TMP, tag);
   fs.mkdirSync(outDir, { recursive: true });
 
-  const { server, url } = await startStaticServer();
+  const { server, url } = await startStaticServer(serveRoot);
   const chromePath = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
   const browser = await chromium.launch({
     headless: true,
@@ -141,7 +141,7 @@ async function captureVersion(tag) {
       g.state.board.grid[7][0] = { color: "yellow", gem: null };
       g.state.board.grid[7][1] = { color: "orange", gem: "pentagon" };
       g.state.board.grid[0][7] = { color: "purple", gem: "diamond" };
-      g.state.remainingGems = { diamond: 6, pentagon: 6 };
+      g.state.remainingGems = { diamond: 14, pentagon: 14 };
 
       const piece = {
         id: "cmp_l3_cross",
@@ -226,13 +226,14 @@ async function captureVersion(tag) {
     await page.evaluate(() => {
       const g = window.__GAME__;
       const l = g.getLayout();
-      g.state.startAdventureLevel(1, true);
+      g.state.startAdventureLevel(2, true);
+      g.state.remainingGems = { diamond: 30 };
       g.state.combo = 4;
       g.state.feverBlend = 0.85;
       g.state.board.clearAll();
       for (let c = 0; c < 5; c++) {
-        g.state.board.grid[3][c] = { color: "green", gem: null };
-        g.state.board.grid[4][c] = { color: "blue", gem: null };
+        g.state.board.grid[3][c] = { color: "green", gem: c % 2 === 0 ? "diamond" : null };
+        g.state.board.grid[4][c] = { color: "blue", gem: c % 2 === 1 ? "diamond" : null };
       }
       const finisher = {
         id: "cmp_rect23",
@@ -243,7 +244,7 @@ async function captureVersion(tag) {
           cols: 3,
           cells: [[0,0],[0,1],[0,2],[1,0],[1,1],[1,2]],
         },
-        cellGems: {},
+        cellGems: { 1: "diamond" },
       };
       g.state.tray = [finisher, null, null];
       g.state.placePiece(0, 3, 5, l);
@@ -363,8 +364,10 @@ async function composeBoard() {
 async function main() {
   const args = process.argv.slice(2);
   const capIdx = args.indexOf("--capture");
+  const rootIdx = args.indexOf("--root");
+  const serveRoot = rootIdx !== -1 && args[rootIdx + 1] ? path.resolve(args[rootIdx + 1]) : ROOT;
   if (capIdx !== -1 && args[capIdx + 1]) {
-    await captureVersion(args[capIdx + 1]);
+    await captureVersion(args[capIdx + 1], serveRoot);
   }
   if (args.includes("--compose")) {
     await composeBoard();
