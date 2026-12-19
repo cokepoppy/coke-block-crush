@@ -1,0 +1,47 @@
+{
+  "recordedAt": "2026-12-19T09:11:33.509Z",
+  "repoMp4": "/Users/shangguan/orca/workspaces/coke-block-crush/video-to-game-from-scratch-v1/docs/video-exp-evidence/e2e-video-from-scratch-390x844-3min-with-audio.mp4",
+  "downloadsMp4": "/Users/shangguan/Downloads/wx-exp-video-from-scratch-v1-e2e-3min.mp4",
+  "sha256": "7828ca4efc1f45bd5f633a6fd581f87f039b4ba73924c4a2f10cdc837a33396c",
+  "sizeBytes": 9557113,
+  "sizeMb": 9.11,
+  "durationSec": 183.56,
+  "videoStream": {
+    "codec_name": "h264",
+    "codec_type": "video",
+    "width": 390,
+    "height": 844
+  },
+  "audioStream": {
+    "codec_name": "aac",
+    "codec_type": "audio",
+    "sample_rate": "44100",
+    "channels": 1
+  },
+  "volumedetect": {
+    "meanVolumeDb": -33.3,
+    "maxVolumeDb": -5.4
+  },
+  "audioEventsCaptured": 1245,
+  "consoleErrors": [],
+  "pageErrors": [],
+  "httpErrors": [],
+  "gameplay": {
+    "levelsCleared": [
+      1,
+      2,
+      3
+    ],
+    "allClearsTriggered": 5,
+    "maxComboObserved": 12,
+    "feverTriggered": true,
+    "deadlockVerified": true,
+    "adCancelBoardUnchanged": true,
+    "adCompleteRescued": true,
+    "rescuedCellsCleared": 14,
+    "classicMovesPlayed": 43,
+    "classicBestScore": 1631,
+    "totalDrags": 141,
+    "englishViolations": []
+  }
+}
