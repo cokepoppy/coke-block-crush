@@ -92,7 +92,7 @@ const SFX_MANIFEST = Object.freeze({
   revive: 'revive.mp3',
 });
 
-// v7 6 条商业游戏播音员中文人声播报资产清单（zh-CN-YunjianNeural 磁性笑意男中音 + Haas微叠轨 + 同空间亮板混响）
+// v8 6 条激昂激情中文游戏播音员人声播报资产清单（zh-CN-YunjianNeural 体育高潮语境激发 + 六级高亢梯度 + 爆发母带链）
 const VOICE_MANIFEST = Object.freeze({
   good: { file: 'voice_good.mp3', text: '漂亮！', priority: 1 },
   great: { file: 'voice_great.mp3', text: '太棒啦！', priority: 2 },
@@ -791,16 +791,16 @@ class SoundEngine {
       });
     }
 
-    // v7 黄金卡点磁性游戏播音员人声播报（+40~48ms 与消除和弦星芒严丝合缝；全清时让位给高优先级 playAllClear）
+    // v8 黄金卡点激昂游戏播音员人声播报（+40~48ms 与消除和弦星芒严丝合缝；全清时让位给高优先级 playAllClear）
     if (!isAllClear) {
       if (cmb >= 8) {
-        this._tryPlayVoice('unbelievable', { delayMs: 48, gain: 0.98 });
+        this._tryPlayVoice('unbelievable', { delayMs: 48, gain: 1.0 });
       } else if (lines >= 4 || cross || cmb >= 6) {
-        this._tryPlayVoice('perfect', { delayMs: 45, gain: 0.97 });
+        this._tryPlayVoice('perfect', { delayMs: 45, gain: 0.99 });
       } else if (lines === 3 || cmb >= 4) {
-        this._tryPlayVoice('great', { delayMs: 42, gain: 0.97 });
+        this._tryPlayVoice('great', { delayMs: 42, gain: 0.99 });
       } else if (lines === 2 || cmb >= 2) {
-        this._tryPlayVoice('good', { delayMs: 40, gain: 0.96 });
+        this._tryPlayVoice('good', { delayMs: 40, gain: 0.98 });
       }
     }
   }
