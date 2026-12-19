@@ -1,0 +1,12 @@
+这个是 Hungry Studio 的 Block Blast! Adventure（2026 年官方最新赛季版本）。请阅读随附源码包中的 `docs/GEMINI_2026_ORIGINAL_LEVELS_HANDOFF.md` 与 `docs/BLOCK_BLAST_EVIDENCE_SEED.md`，按 v4 同等逐格实证标准完成 **2026 版独立微信小游戏逐关复刻**（分支 `wx/standalone/block-blast-2026-season-v1`）。
+
+核心要求：
+1. **专门锁定单一连续的 2026 官方 Adventure 赛季**（独立核验 `Nova's Puzzle Den` 2026-03-06 连续 L1–L20：`https://www.youtube.com/watch?v=xVpOH2LS8yM` 与 `https://www.youtube.com/watch?v=_f5K-c-iaB8`，以及 `RSQ World` 2026-08-30 `https://www.youtube.com/watch?v=2NFOkNJCbyU`、`CherieGaming` 2026-03-04 `https://www.youtube.com/watch?v=69vR9XN-LlY`；优先锁定 `Nova's Puzzle Den` 2026-03-06 连续 L1–L20，或若 `RSQ World` 2026-08-30 覆盖完整连续关卡则择一锁定）。**严禁跨赛季混拼，严禁残留 2024 FILGA 关卡。**
+2. **逐格核验并输出完整 2026 证据包**：
+   - `docs/v2026-level-evidence.csv`、`docs/v2026-level-matrices.json`、`docs/V2026_HANDOFF_REPORT.md`、`docs/v2026-overlays/level-XX-comparison.png`；
+   - 严格区分 `observed_exact`、`partial_occluded`、`unverified_provisional`，绝不凭对称或猜测补全遮挡格。
+3. **100% 保护范围（0 字节改动，回传报告须附 SHA-256 校验表）**：
+   - `src/audio.js`、`wechat-minigame/src/audio.js`（GameCity `#01` 音频）、`wechat-minigame/src/layout.js`（v5 微信胶囊避让）、`wechat-minigame/src/ad-config.js` & `wechat-minigame/src/ads.js`（三类广告位保持空 ID 安全模式）、`wechat-minigame/src/game-club.js`（游戏圈按钮）；
+   - `wechat-minigame/project.config.json` 保持测试 AppID `wx91b93b31d0145e09`（严禁改回正式号）。
+4. **保持自然多尺寸发牌、前松后紧节奏、真实空间死局与激励广告救盘闭环**；更新 `src/engine.js`、`test/engine.test.js`、`scripts/test-wechat-runtime.mjs` 并运行 `node scripts/build-wechat.mjs`、`node --test test/*.test.js` 全过及可见交互 E2E 测试。
+5. **你作为游戏源码唯一编辑者**：本轮直接完成修改、全套单测与可见 E2E 测试，并在回复中直接附带完整干净源码包 `block-blast-2026-season-v1-source.zip`（排除 `node_modules`/`.git`，含 `MANIFEST.json`、`SHA256SUMS.txt` 与全部 2026 证据文件）及 ZIP 的 SHA-256。不要合并、打 Tag 或发布。

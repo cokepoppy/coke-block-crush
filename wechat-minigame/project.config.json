@@ -1,7 +1,7 @@
 {
   "description": "Coke Block Crush WeChat Mini Game",
   "compileType": "game",
-  "appid": "wxc7fd8fd8b4292315",
+  "appid": "wx91b93b31d0145e09",
   "projectname": "coke-block-crush",
   "setting": {
     "es6": true,
