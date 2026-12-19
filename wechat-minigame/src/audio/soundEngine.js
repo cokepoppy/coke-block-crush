@@ -1,49 +1,55 @@
 'use strict';
 
 /**
- * v4 工作室级纯程序化 Buffer DSP 音频合成引擎（100% 净室原创数学 DSP，零 WAV/MP3 采样）
- * 严格对标 docs/V4_ORIGINAL_AUDIO_CATALOG.md（S01–S12）与 44.1kHz 真机零背景音隔离实测：
- * - 运行时在内存纯 JS 合成确定性 Float32Array PCM（零 Math.random()、零 NaN/Infinity、峰值 <= 0.92）
- * - 核心算法：
- *   1) Modal 物理建模非谐波木玉共振体（S02 拾起 / S03 落块，0% 刺耳白噪毛刺）
- *   2) 2-Op FM 马林巴 / 暖电钢 / 水晶钟琴合成器（指数衰减调制指数，起音清脆、余韵温润）
- *   3) 指数低频下潜 Punch + 温和 tanh 暖饱和
- *   4) 4-Comb + 2-Allpass Schroeder/Velvet 阻尼大厅混响（丝绒宽广尾韵，终结干瘪蜂鸣）
- * - 严格复刻原版 Combo 1→6 半音上行大三/大九和弦（C→C#→D→D#→Fmaj9→F#）并流畅延续至 Combo 15+
- * - 统一导出 renderSfxBuffer / renderBgmStepBuffer，SoundEngine 内部统一经 _playBufferEvent 调度，
- *   支持微信 wx.createWebAudioContext() 零延迟 Buffer 播放 + 轻量化 LRU 缓存 + 老版本振荡器优雅降级
+ * v5 工作室级本地 MP3 预解码/并发播放池音频引擎（100% 净室原创离线精制 MP3 + 元气中文人声播报）
+ * ==============================================================================================
+ * 核心架构：
+ * 1. 双端零 404 路径自动适配：
+ *    - 微信小游戏环境（typeof wx !== 'undefined'）：加载 'assets/sfx/<file>'，
+ *      优先使用 wx.createWebAudioContext() + wx.getFileSystemManager().readFile() + decodeAudioData() 预解码零延迟并发播放；
+ *      若不支持 WebAudio 解码，则自动降级至 wx.createInnerAudioContext() 并发复用播放池（避免内存泄漏）。
+ *    - 浏览器 HTTP/HTTPS 预览环境：加载 'wechat-minigame/assets/sfx/<file>' 经 fetch + AudioContext.decodeAudioData() 预解码播放
+ *      （绝不先请求 'assets/sfx/' 触发 404）；离线/内联 HTML/单测环境优雅降级不抛任何错误。
+ * 2. 统一可观测播放钩子：
+ *    - 所有音效与中文人声播报统一经由 this._playAssetEvent(eventName, assetFile, opts) 调度，
+ *      opts 包含 { gain, playbackRate, delayMs, category, params }，供本机 E2E 录屏精准捕获并按真实 MP3 混音。
+ * 3. 元气中文人声播报智能防重叠调度：
+ *    - 受 sfxEnabled 统一开关控制，独立冷却防撞（>= 900ms），高优先级事件（全清 / 过关）优先于普通消除人声，绝不叠音吵闹。
+ * 4. 柔和退居二线 BGM（比 SFX 低 ~18 dB），受 bgmEnabled 开关控制。
  */
 
 const MASTER_LPF_HZ = 10200;
 const MASTER_LPF_Q = 0.65;
 const DEFAULT_SAMPLE_RATE = 44100;
 const C4_HZ = 261.6255653005986;
+const TWO_PI = Math.PI * 2;
+const VOICE_COOLDOWN_MS = 900;
+const MAX_INNER_AUDIO_POOL = 10;
 
-// 严格对齐原版实测 Combo 1–6（+0,+1,+2,+3,+5,+6 st）并平滑半音攀升至 Combo 15+
+// 严格对齐原版连击阶梯：Combo 1..8（C, C#, D, D#, F, F#, G, G#）并延续至 Combo 15
 const COMBO_CHORD_SEMITONES = [
-  0,  // 1: C Major
-  1,  // 2: C# Major
-  2,  // 3: D Major
-  3,  // 4: D# Major
-  5,  // 5: F Major9 (+5 st 华丽全音跃升!)
-  6,  // 6: F# Major
-  7,  // 7: G Major
-  8,  // 8: G# Major
-  9,  // 9: A Major
-  10, // 10: A# Major
-  11, // 11: B Major
-  12, // 12: C5 Major9
-  13, // 13: C#5 Major9
-  14, // 14: D5 Major9
-  15, // 15: D#5 Major9
+  0,  // 1: C
+  1,  // 2: C#
+  2,  // 3: D
+  3,  // 4: D#
+  5,  // 5: F
+  6,  // 6: F#
+  7,  // 7: G
+  8,  // 8: G#
+  9,  // 9: A
+  10, // 10: A#
+  11, // 11: B
+  12, // 12: C5
+  13, // 13: C#5
+  14, // 14: D5
+  15, // 15: D#5
 ];
 
-// 兼容导出：15 级连击根音频率（严格递增，C4 -> D#5）
 const COMBO_SCALE_HZ = COMBO_CHORD_SEMITONES.map((st) =>
   Number((C4_HZ * Math.pow(2, st / 12)).toFixed(2))
 );
 
-// 晶莹水晶钟琴宝石连珠入账音阶（C6 -> E7，严格递增）
+// 6+ 级宝石连珠上扬音阶（C6 -> E7）
 const GEM_SCALE_HZ = [
   1046.50, // C6
   1174.66, // D6
@@ -55,1129 +61,191 @@ const GEM_SCALE_HZ = [
   2637.02, // E7
 ];
 
-// 104 BPM 柔和暖电钢/马林巴分解和弦进行（Cadd9 -> Am7 -> Fmaj7 -> G6，退居二线低于 SFX ~16dB）
-const BGM_BPM = 104;
-const BGM_STEP_MS = Math.round(60000 / BGM_BPM); // 577ms
-const BGM_CHORDS = [
-  { bass: 130.81, notes: [261.63, 293.66, 329.63, 392.00] }, // Cadd9
-  { bass: 110.00, notes: [220.00, 261.63, 329.63, 392.00] }, // Am7
-  { bass: 87.31,  notes: [174.61, 220.00, 261.63, 329.63] }, // Fmaj7
-  { bass: 98.00,  notes: [196.00, 246.94, 293.66, 329.63] }, // G6
+// v5 全量器乐 SFX MP3 资产清单（位于 wechat-minigame/assets/sfx/）
+const SFX_MANIFEST = Object.freeze({
+  tap: 'tap.mp3',
+  pickup: 'pickup.mp3',
+  place: 'place.mp3',
+  placeBig: 'place_big.mp3',
+  invalid: 'invalid.mp3',
+  clearC1: 'clear_c1.mp3',
+  clearC2: 'clear_c2.mp3',
+  clearC3: 'clear_c3.mp3',
+  clearC4: 'clear_c4.mp3',
+  clearC5: 'clear_c5.mp3',
+  clearC6: 'clear_c6.mp3',
+  clearC7: 'clear_c7.mp3',
+  clearC8: 'clear_c8.mp3',
+  clearMultiLayer: 'clear_multi_layer.mp3',
+  gemBreak: 'gem_break.mp3',
+  gemHit0: 'gem_hit_0.mp3',
+  gemHit1: 'gem_hit_1.mp3',
+  gemHit2: 'gem_hit_2.mp3',
+  gemHit3: 'gem_hit_3.mp3',
+  gemHit4: 'gem_hit_4.mp3',
+  gemHit5: 'gem_hit_5.mp3',
+  milestone80: 'milestone_80.mp3',
+  allClear: 'all_clear.mp3',
+  win: 'win.mp3',
+  tick: 'tick.mp3',
+  fail: 'fail.mp3',
+  revive: 'revive.mp3',
+});
+
+// v5 6 条元气中文人声播报资产清单
+const VOICE_MANIFEST = Object.freeze({
+  good: { file: 'voice_good.mp3', text: '漂亮！', priority: 1 },
+  great: { file: 'voice_great.mp3', text: '太棒了！', priority: 2 },
+  perfect: { file: 'voice_perfect.mp3', text: '完美！', priority: 3 },
+  unbelievable: { file: 'voice_unbelievable.mp3', text: '不可思议！', priority: 4 },
+  allclear: { file: 'voice_allclear.mp3', text: '全清！', priority: 10 },
+  win: { file: 'voice_win.mp3', text: '过关啦！', priority: 20 },
+});
+
+const CLEAR_COMBO_FILES = [
+  SFX_MANIFEST.clearC1,
+  SFX_MANIFEST.clearC2,
+  SFX_MANIFEST.clearC3,
+  SFX_MANIFEST.clearC4,
+  SFX_MANIFEST.clearC5,
+  SFX_MANIFEST.clearC6,
+  SFX_MANIFEST.clearC7,
+  SFX_MANIFEST.clearC8,
 ];
 
-const TWO_PI = Math.PI * 2;
-const MAX_CACHE_ENTRIES = 48;
-const SIN_BITS = 13;
-const SIN_SIZE = 1 << SIN_BITS; // 8192
-const SIN_MASK = SIN_SIZE - 1;
-const SIN_SCALE = SIN_SIZE / TWO_PI;
-const SIN_TAB = new Float32Array(SIN_SIZE);
-for (let i = 0; i < SIN_SIZE; i++) {
-  SIN_TAB[i] = Math.sin((i * TWO_PI) / SIN_SIZE);
-}
+const GEM_HIT_FILES = [
+  SFX_MANIFEST.gemHit0,
+  SFX_MANIFEST.gemHit1,
+  SFX_MANIFEST.gemHit2,
+  SFX_MANIFEST.gemHit3,
+  SFX_MANIFEST.gemHit4,
+  SFX_MANIFEST.gemHit5,
+];
 
-function fastTanh(x) {
-  if (x <= -3) return -1;
-  if (x >= 3) return 1;
-  const x2 = x * x;
-  return (x * (27 + x2)) / (27 + 9 * x2);
-}
+// 轻快柔和 BGM（108 BPM 马林巴/拨弦点缀，比 SFX 低 ~18 dB，绝不抢戏）
+const BGM_BPM = 108;
+const BGM_STEP_MS = Math.round(60000 / BGM_BPM); // ~556ms
+const BGM_CHORDS = [
+  { bass: 130.81, notes: [523.25, 659.25, 783.99, 659.25] }, // C
+  { bass: 110.00, notes: [440.00, 523.25, 659.25, 523.25] }, // Am
+  { bass: 87.31,  notes: [349.23, 440.00, 523.25, 440.00] }, // F
+  { bass: 98.00,  notes: [392.00, 493.88, 587.33, 493.88] }, // G
+];
 
-/* ========================= 确定性数学 DSP 基础原语 ========================= */
+/* ========================= 轻量向后兼容 DSP 导出（用于 BGM 与极端降级） ========================= */
 
-function semiToHz(rootHz, semitones) {
-  return rootHz * Math.pow(2, semitones / 12);
-}
-
-function createPrng(seed) {
-  let s = (seed >>> 0) || 0x6d2b79f5;
-  return function nextFloat() {
-    s = (s + 0x6d2b79f5) >>> 0;
-    let t = Math.imul(s ^ (s >>> 15), 1 | s);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
-function hashSeed(str) {
-  let h = 2166136261 >>> 0;
-  for (let i = 0; i < str.length; i++) {
-    h ^= str.charCodeAt(i);
-    h = Math.imul(h, 16777619) >>> 0;
-  }
-  return h || 1337;
-}
-
-/**
- * 2-Op FM 马林巴 / 暖电钢 / 水晶钟琴声部
- * 调制指数按 exp(-t / modTau) 快速衰减：起音清脆抓耳，余韵回归纯美温润基音
- */
-function addFmVoice(buf, sr, opts) {
-  const len = buf.length;
-  const startIdx = Math.max(0, Math.floor((opts.delay || 0) * sr));
-  if (startIdx >= len) return;
-
-  const fc = Math.max(30, opts.freq || 440);
-  const amp = opts.amp !== undefined ? opts.amp : 0.25;
-  const attack = Math.max(0.0008, opts.attack !== undefined ? opts.attack : 0.003);
-  const decayTau = Math.max(0.004, opts.decayTau !== undefined ? opts.decayTau : 0.18);
-  const modRatio = opts.modRatio !== undefined ? opts.modRatio : 2.0;
-  const modIndex = opts.modIndex !== undefined ? opts.modIndex : 1.4;
-  const modTau = Math.max(0.003, opts.modTau !== undefined ? opts.modTau : 0.025);
-  const warm2 = opts.warm2 || 0; // 可选轻微二次谐波厚度
-  const maxDur = opts.duration !== undefined ? opts.duration : Math.min(len / sr, decayTau * 6.5 + attack);
-
-  const count = Math.min(len - startIdx, Math.ceil(maxDur * sr));
-  const atkSamples = Math.max(1, Math.floor(attack * sr));
-  const invAtk = 1 / atkSamples;
-  const wc = (fc * SIN_SIZE) / sr;
-  const wm = (fc * modRatio * SIN_SIZE) / sr;
-  const ampMult = Math.exp(-1 / (decayTau * sr));
-  const modMult = Math.exp(-1 / (modTau * sr));
-
-  let cPhase = ((opts.phase || 0) * SIN_SCALE);
-  let mPhase = 0;
-  let env = 1.0;
-  let mEnv = modIndex * SIN_SCALE;
-  const mThresh = 0.002 * SIN_SCALE;
-
-  const atkEnd = Math.min(count, atkSamples);
-  let i = 0;
-  // Phase 1: Attack (typically 1-8ms)
-  for (; i < atkEnd; i++) {
-    const mod = mEnv > mThresh ? SIN_TAB[(mPhase | 0) & SIN_MASK] * mEnv : 0;
-    let sample = SIN_TAB[((cPhase + mod) | 0) & SIN_MASK];
-    if (warm2 !== 0) sample += warm2 * SIN_TAB[((cPhase * 2) | 0) & SIN_MASK];
-    buf[startIdx + i] += sample * (amp * i * invAtk);
-    cPhase += wc;
-    mPhase += wm;
-    mEnv *= modMult;
-  }
-  // Phase 2: FM-active decay
-  let curAmp = amp;
-  const stopAmp = amp * 0.0012;
-  for (; i < count && mEnv > mThresh && curAmp > stopAmp; i++) {
-    const mod = SIN_TAB[(mPhase | 0) & SIN_MASK] * mEnv;
-    let sample = SIN_TAB[((cPhase + mod) | 0) & SIN_MASK];
-    if (warm2 !== 0) sample += warm2 * SIN_TAB[((cPhase * 2) | 0) & SIN_MASK];
-    buf[startIdx + i] += sample * curAmp;
-    cPhase += wc;
-    mPhase += wm;
-    curAmp *= ampMult;
-    mEnv *= modMult;
-  }
-  // Phase 3: Pure-sine warm tail (branch-free)
-  if (warm2 === 0) {
-    for (; i < count && curAmp > stopAmp; i++) {
-      buf[startIdx + i] += SIN_TAB[(cPhase | 0) & SIN_MASK] * curAmp;
-      cPhase += wc;
-      curAmp *= ampMult;
-    }
-  } else {
-    for (; i < count && curAmp > stopAmp; i++) {
-      buf[startIdx + i] += (SIN_TAB[(cPhase | 0) & SIN_MASK] + warm2 * SIN_TAB[((cPhase * 2) | 0) & SIN_MASK]) * curAmp;
-      cPhase += wc;
-      curAmp *= ampMult;
-    }
-  }
-}
-
-/**
- * 指数频率包络正弦体（低频弹性 Punch 或极速上扬气泡瞬态）
- */
-function addPitchSweep(buf, sr, opts) {
-  const len = buf.length;
-  const startIdx = Math.max(0, Math.floor((opts.delay || 0) * sr));
-  if (startIdx >= len) return;
-
-  const fStart = Math.max(25, opts.fStart || 155);
-  const fEnd = Math.max(25, opts.fEnd || 54);
-  const fDelta = fStart - fEnd;
-  const amp = opts.amp !== undefined ? opts.amp : 0.35;
-  const attack = Math.max(0.0006, opts.attack !== undefined ? opts.attack : 0.002);
-  const pitchTau = Math.max(0.002, opts.pitchTau !== undefined ? opts.pitchTau : 0.022);
-  const ampTau = Math.max(0.003, opts.ampTau !== undefined ? opts.ampTau : 0.060);
-  const drive = opts.drive || 0; // >0 启用温和 tanh 暖饱和
-  const maxDur = opts.duration !== undefined ? opts.duration : Math.min(len / sr, ampTau * 6.5 + attack);
-
-  const count = Math.min(len - startIdx, Math.ceil(maxDur * sr));
-  const atkSamples = Math.max(1, Math.floor(attack * sr));
-  const invAtk = 1 / atkSamples;
-  const pitchMult = Math.exp(-1 / (pitchTau * sr));
-  const ampMult = Math.exp(-1 / (ampTau * sr));
-  const tabOverSr = SIN_SIZE / sr;
-  const invTanhDrive = drive > 0 ? 1 / fastTanh(drive) : 1;
-
+function _addSimpleChirp(buf, sr, f0, f1, delay, dur, tauAmp, tauPitch, amp) {
+  const start = Math.max(0, Math.floor(delay * sr));
+  const count = Math.min(buf.length - start, Math.ceil(dur * sr));
+  if (count <= 0) return;
   let phase = 0;
-  let pEnv = 1.0;
-  let aEnv = 1.0;
-
+  const invSr = 1 / sr;
   for (let i = 0; i < count; i++) {
-    const atkGain = i < atkSamples ? i * invAtk : 1.0;
-    const freq = fEnd + fDelta * pEnv;
-    let s = SIN_TAB[(phase | 0) & SIN_MASK] * (atkGain * aEnv);
-    if (drive > 0) {
-      s = fastTanh(s * drive) * invTanhDrive;
-    }
-    buf[startIdx + i] += s * amp;
-
-    phase += freq * tabOverSr;
-    pEnv *= pitchMult;
-    if (i >= atkSamples) {
-      aEnv *= ampMult;
-      if (aEnv < 0.0004) break;
-    }
+    const t = i * invSr;
+    const freq = f1 + (f0 - f1) * Math.exp(-t / Math.max(0.001, tauPitch));
+    const atk = Math.min(1, t / 0.0015);
+    const env = atk * Math.exp(-t / Math.max(0.002, tauAmp));
+    buf[start + i] += Math.sin(phase) * env * amp;
+    phase += TWO_PI * freq * invSr;
   }
 }
 
-/**
- * Modal 物理建模共振体（多阶非谐波木玉模态 + 柔和敲击瞬态，彻底零白噪毛刺）
- * modes: Array<[freqHz, amp, decayTauSec, pitchDropRatio?]>
- */
-function addModalBank(buf, sr, opts) {
-  const len = buf.length;
-  const startIdx = Math.max(0, Math.floor((opts.delay || 0) * sr));
-  if (startIdx >= len) return;
-
-  const modes = opts.modes || [];
-  const gain = opts.gain !== undefined ? opts.gain : 1.0;
-  const attack = Math.max(0.0006, opts.attack !== undefined ? opts.attack : 0.0022);
-  const atkSamples = Math.max(1, Math.floor(attack * sr));
-  const invAtk = 1 / atkSamples;
-  const tabOverSr = SIN_SIZE / sr;
-
-  for (let m = 0; m < modes.length; m++) {
-    const mode = modes[m];
-    const baseFreq = mode[0];
-    const mAmp = mode[1] * gain;
-    const tau = Math.max(0.003, mode[2]);
-    const drop = mode[3] || 0; // 起音微小瞬态音高回落（物理锤击弹性）
-
-    const count = Math.min(len - startIdx, Math.ceil((tau * 6.5 + attack) * sr));
-    const envMult = Math.exp(-1 / (tau * sr));
-    const dropMult = Math.exp(-1 / (0.006 * sr));
-
-    let phase = 0;
-    let env = 1.0;
-    let dEnv = drop;
-
-    for (let i = 0; i < count; i++) {
-      const atkGain = i < atkSamples ? i * invAtk : 1.0;
-      buf[startIdx + i] += SIN_TAB[(phase | 0) & SIN_MASK] * (mAmp * atkGain * env);
-      phase += baseFreq * (1 + dEnv) * tabOverSr;
-      if (i >= atkSamples) {
-        env *= envMult;
-        if (env < 0.0004) break;
-      }
-      dEnv *= dropMult;
-    }
+function _addSimpleCelesta(buf, sr, freq, delay, dur, tau, amp) {
+  const start = Math.max(0, Math.floor(delay * sr));
+  const count = Math.min(buf.length - start, Math.ceil(dur * sr));
+  if (count <= 0) return;
+  const invSr = 1 / sr;
+  for (let i = 0; i < count; i++) {
+    const t = i * invSr;
+    const atk = Math.min(1, t / 0.0012);
+    const s =
+      Math.sin(TWO_PI * freq * t) * Math.exp(-t / tau) +
+      0.28 * Math.sin(TWO_PI * freq * 2 * t) * Math.exp(-t / (tau * 0.45));
+    buf[start + i] += atk * s * amp;
   }
 }
 
-/**
- * 纯数学 4-Comb + 2-Allpass Schroeder/Velvet 阻尼大厅混响
- * 每路 Comb 反馈回路内置 1-pole 低通阻尼，让高频星光自然柔和、温暖根音+大三度丝滑悬浮
- */
-function applyVelvetReverb(inputBuf, sr, opts) {
-  const len = inputBuf.length;
-  const o = opts || {};
-  const wet = o.wet !== undefined ? o.wet : 0.42;
-  const dry = o.dry !== undefined ? o.dry : 1.0;
-  const feedback = Math.min(0.91, Math.max(0.35, o.feedback !== undefined ? o.feedback : 0.84));
-  const damp = Math.min(0.85, Math.max(0.05, o.damp !== undefined ? o.damp : 0.36));
-  const oneMinusDamp = 1 - damp;
-  const preDelaySamples = Math.max(0, Math.floor((o.preDelay || 0.012) * sr));
-
-  // 4 路互质延迟（毫秒基准，按采样率缩放）
-  const combMs = [29.7, 37.1, 41.1, 43.7];
-  const combs = combMs.map((ms, idx) => {
-    const dLen = Math.max(32, Math.floor((ms * 0.001) * sr) + (idx * 2 + 1));
-    return {
-      buf: new Float32Array(dLen),
-      len: dLen,
-      idx: 0,
-      lp: 0,
-      fb: feedback - idx * 0.012,
-    };
-  });
-
-  // 2 路 Allpass 扩散器
-  const apMs = [5.1, 1.7];
-  const allpasses = apMs.map((ms, idx) => {
-    const dLen = Math.max(16, Math.floor((ms * 0.001) * sr) + idx);
-    return {
-      buf: new Float32Array(dLen),
-      len: dLen,
-      idx: 0,
-      g: 0.52,
-    };
-  });
-
-  const out = new Float32Array(len);
-  const c0b = combs[0].buf, c0l = combs[0].len, c0fb = combs[0].fb;
-  const c1b = combs[1].buf, c1l = combs[1].len, c1fb = combs[1].fb;
-  const c2b = combs[2].buf, c2l = combs[2].len, c2fb = combs[2].fb;
-  const c3b = combs[3].buf, c3l = combs[3].len, c3fb = combs[3].fb;
-  const a0b = allpasses[0].buf, a0l = allpasses[0].len, a0g = allpasses[0].g;
-  const a1b = allpasses[1].buf, a1l = allpasses[1].len, a1g = allpasses[1].g;
-
-  let c0i = 0, c1i = 0, c2i = 0, c3i = 0, a0i = 0, a1i = 0;
-  let c0lp = 0, c1lp = 0, c2lp = 0, c3lp = 0;
-
-  for (let i = 0; i < len; i++) {
-    const x = inputBuf[i];
-    const send = i >= preDelaySamples ? inputBuf[i - preDelaySamples] : 0;
-
-    const y0 = c0b[c0i];
-    c0lp = y0 * oneMinusDamp + c0lp * damp;
-    c0b[c0i] = send + c0lp * c0fb;
-    if (++c0i === c0l) c0i = 0;
-
-    const y1 = c1b[c1i];
-    c1lp = y1 * oneMinusDamp + c1lp * damp;
-    c1b[c1i] = send + c1lp * c1fb;
-    if (++c1i === c1l) c1i = 0;
-
-    const y2 = c2b[c2i];
-    c2lp = y2 * oneMinusDamp + c2lp * damp;
-    c2b[c2i] = send + c2lp * c2fb;
-    if (++c2i === c2l) c2i = 0;
-
-    const y3 = c3b[c3i];
-    c3lp = y3 * oneMinusDamp + c3lp * damp;
-    c3b[c3i] = send + c3lp * c3fb;
-    if (++c3i === c3l) c3i = 0;
-
-    let rev = (y0 + y1 + y2 + y3) * 0.25;
-
-    const ap0d = a0b[a0i];
-    const ap0v = rev + ap0d * a0g;
-    a0b[a0i] = ap0v;
-    rev = ap0d - ap0v * a0g;
-    if (++a0i === a0l) a0i = 0;
-
-    const ap1d = a1b[a1i];
-    const ap1v = rev + ap1d * a1g;
-    a1b[a1i] = ap1v;
-    rev = ap1d - ap1v * a1g;
-    if (++a1i === a1l) a1i = 0;
-
-    out[i] = x * dry + rev * wet;
-  }
-
-  return out;
-}
-
-/**
- * 单极低通滤波（用于柔化 BGM 或控制母线亮度，避免高频刺耳）
- */
-function applyOnePoleLowpass(buf, sr, cutoffHz) {
-  if (!cutoffHz || cutoffHz >= sr * 0.45) return buf;
-  const rc = 1 / (TWO_PI * cutoffHz);
-  const dt = 1 / sr;
-  const alpha = dt / (rc + dt);
-  let y = 0;
-  for (let i = 0; i < buf.length; i++) {
-    y += alpha * (buf[i] - y);
-    buf[i] = y;
-  }
-  return buf;
-}
-
-/**
- * 后处理：去直流偏置 + 温和暖饱和防削顶 + 精确峰值上限（<= 0.90）+ 尾端顺滑淡出
- */
-function finalizeBuffer(buf, sr, opts) {
-  const o = opts || {};
-  const targetPeak = Math.min(0.92, o.targetPeak !== undefined ? o.targetPeak : 0.88);
-  const maxLpf = o.lpfHz !== undefined ? o.lpfHz : MASTER_LPF_HZ;
-  const fadeOutSec = o.fadeOutSec !== undefined ? o.fadeOutSec : 0.016;
-  const drive = o.softDrive !== undefined ? o.softDrive : 1.18;
-
-  // 单遍合并：单极低通 + 1-pole DC blocker + 温和暖饱和 + 峰值扫描
-  const useLpf = maxLpf > 0 && maxLpf < sr * 0.45;
-  const lpfAlpha = useLpf ? (1 / sr) / (1 / (TWO_PI * maxLpf) + 1 / sr) : 1;
-  let lpY = 0;
-  let prevX = 0;
-  let prevY = 0;
+function _normalizeCompact(buf, targetPeak) {
   let peak = 0;
-  const invTanh = drive > 0 ? 1 / fastTanh(drive) : 1;
-
   for (let i = 0; i < buf.length; i++) {
-    let x = buf[i];
-    if (!(x === x)) x = 0; // NaN guard
-    if (useLpf) {
-      lpY += lpfAlpha * (x - lpY);
-      x = lpY;
-    }
-    const y = x - prevX + 0.995 * prevY;
-    prevX = x;
-    prevY = y;
-
-    const shaped = drive > 0 ? fastTanh(y * drive) * invTanh : y;
-    buf[i] = shaped;
-    const a = shaped < 0 ? -shaped : shaped;
+    const a = Math.abs(buf[i]);
     if (a > peak) peak = a;
   }
-
-  // 若峰值高于目标上限则按比例无损压回，若极低则保留自然动态（BGM 等轻量音色不被拉大）
-  const scale = peak > targetPeak ? targetPeak / peak : (o.normalize && peak > 0.001 ? targetPeak / peak : 1.0);
-  if (scale !== 1.0) {
-    for (let i = 0; i < buf.length; i++) {
-      buf[i] *= scale;
-    }
+  if (peak > 1e-6) {
+    const scale = targetPeak / peak;
+    for (let i = 0; i < buf.length; i++) buf[i] *= scale;
   }
-
-  // 尾端柔和淡出消除截断爆音
-  const fadeSamples = Math.min(buf.length, Math.max(16, Math.floor(fadeOutSec * sr)));
-  const fadeStart = buf.length - fadeSamples;
-  for (let i = 0; i < fadeSamples; i++) {
-    const t = 1 - i / fadeSamples;
-    buf[fadeStart + i] *= t * t;
+  const fade = Math.min(buf.length, 320);
+  for (let i = 0; i < fade; i++) {
+    buf[buf.length - fade + i] *= (1 - i / fade);
   }
-
   return buf;
 }
 
-/* ========================= S01–S12 工作室级音效合成配方 ========================= */
-
-/** S01 UI 按钮点击：清脆温润马林巴木琴点按（A3+A4+E5 轻击 + 洁净触点） */
-function synthTap(sr) {
-  const buf = new Float32Array(Math.ceil(0.24 * sr));
-  // 极洁净高亮触点（1801Hz / 1551Hz）
-  addModalBank(buf, sr, {
-    attack: 0.0015,
-    gain: 0.22,
-    modes: [
-      [1801.4, 0.52, 0.008, 0.04],
-      [1550.9, 0.38, 0.010, 0.03],
-    ],
-  });
-  // 温暖马林巴木琴三音共振（A3 222Hz + A4 445Hz + E5 666Hz）
-  addFmVoice(buf, sr, { freq: 221.7, amp: 0.34, attack: 0.003, decayTau: 0.058, modRatio: 2.0, modIndex: 0.85, modTau: 0.014 });
-  addFmVoice(buf, sr, { freq: 444.7, amp: 0.32, attack: 0.0025, decayTau: 0.072, modRatio: 2.0, modIndex: 1.25, modTau: 0.016 });
-  addFmVoice(buf, sr, { freq: 666.0, amp: 0.26, delay: 0.003, attack: 0.003, decayTau: 0.088, modRatio: 2.0, modIndex: 0.9, modTau: 0.018 });
-
-  const wet = applyVelvetReverb(buf, sr, { wet: 0.16, dry: 0.95, feedback: 0.62, damp: 0.45, preDelay: 0.006 });
-  return finalizeBuffer(wet, sr, { targetPeak: 0.68, normalize: true, lpfHz: 7800, fadeOutSec: 0.018 });
-}
-
-/** S02 拾起方块：Modal 物理建模木玉轻弹（25ms 紧致非谐波 1:0.72:0.91，大块微沉木体共鸣） */
-function synthPickup(sr, params) {
-  const cellCount = Math.max(1, Number(params && params.cellCount) || 4);
-  const isBig = cellCount >= 6;
-  const buf = new Float32Array(Math.ceil((isBig ? 0.13 : 0.105) * sr));
-
-  // 2.5ms 极速上扬木玉气泡轻弹
-  addPitchSweep(buf, sr, {
-    fStart: isBig ? 760 : 869,
-    fEnd: isBig ? 1480 : 1720,
-    amp: 0.24,
-    attack: 0.0012,
-    pitchTau: 0.009,
-    ampTau: 0.011,
-  });
-
-  // 紧致非谐波木玉三模态（1553.6 : 1119.2 : 1421.5 = 1 : 0.72 : 0.91）
-  const scale = isBig ? 0.94 : 1.0;
-  addModalBank(buf, sr, {
-    attack: 0.0018,
-    gain: 0.78,
-    modes: [
-      [1553.6 * scale, 0.42, 0.017, 0.05],
-      [1119.2 * scale, 0.34, 0.021, 0.04],
-      [1421.5 * scale, 0.28, 0.019, 0.03],
-      [2533.9 * scale, 0.11, 0.007, 0.02],
-    ],
-  });
-
-  // 大块（>=6格）叠入微沉木体共鸣
-  if (isBig) {
-    addModalBank(buf, sr, {
-      attack: 0.0025,
-      gain: 0.45,
-      modes: [
-        [218, 0.55, 0.028, 0.06],
-        [966, 0.32, 0.015, 0.03],
-      ],
-    });
-  }
-
-  return finalizeBuffer(buf, sr, { targetPeak: 0.74, normalize: true, lpfHz: 6800, fadeOutSec: 0.012 });
-}
-
-/** S03 落块放置：Modal 实木块叩击（65ms 扎实温润木腔 + 指数低频 thock，0% 刺耳白噪；大块沉稳双叩） */
-function synthPlace(sr, params) {
-  const cellCount = Math.max(1, Number(params && params.cellCount) || 4);
-  const isBig = cellCount >= 6;
-  const buf = new Float32Array(Math.ceil((isBig ? 0.22 : 0.14) * sr));
-
-  // 扎实温暖低中频指数 thock（185 -> 72Hz）
-  addPitchSweep(buf, sr, {
-    fStart: isBig ? 168 : 185,
-    fEnd: isBig ? 62 : 72,
-    amp: isBig ? 0.56 : 0.46,
-    attack: 0.0025,
-    pitchTau: 0.014,
-    ampTau: isBig ? 0.042 : 0.032,
-    drive: 1.35,
-  });
-
-  // 实木四模态共鸣（411 / 448 / 500 / 554Hz），高频柔和收敛无白噪毛刺
-  addModalBank(buf, sr, {
-    attack: 0.0045,
-    gain: 0.65,
-    modes: [
-      [500.0, 0.36, 0.024, 0.04],
-      [448.0, 0.34, 0.026, 0.03],
-      [410.6, 0.32, 0.028, 0.03],
-      [554.2, 0.28, 0.020, 0.04],
-      [294.1, 0.22, 0.030, 0.02],
-    ],
-  });
-
-  // 大块（>=6格）：叠入沉稳 183Hz 重木共鸣 + 110ms 轻微归位叩响
-  if (isBig) {
-    addModalBank(buf, sr, {
-      attack: 0.004,
-      gain: 0.55,
-      modes: [
-        [183.0, 0.62, 0.046, 0.05],
-        [498.0, 0.30, 0.022, 0.03],
-      ],
-    });
-    addModalBank(buf, sr, {
-      delay: 0.110,
-      attack: 0.003,
-      gain: 0.30,
-      modes: [
-        [498.0, 0.52, 0.018, 0.03],
-        [242.0, 0.42, 0.024, 0.04],
-      ],
-    });
-  }
-
-  return finalizeBuffer(buf, sr, { targetPeak: 0.82, normalize: true, lpfHz: 2400, fadeOutSec: 0.014 });
-}
-
-/** S04 放偏回弹：温润弹性木腔下弯双音，利落不刺耳 */
-function synthInvalid(sr) {
-  const buf = new Float32Array(Math.ceil(0.165 * sr));
-  // 主弹性下潜
-  addPitchSweep(buf, sr, {
-    fStart: 312,
-    fEnd: 192,
-    amp: 0.44,
-    attack: 0.0035,
-    pitchTau: 0.024,
-    ampTau: 0.044,
-    drive: 1.15,
-  });
-  addModalBank(buf, sr, {
-    attack: 0.0035,
-    gain: 0.34,
-    modes: [
-      [460, 0.45, 0.024, -0.08],
-      [328, 0.38, 0.028, -0.06],
-    ],
-  });
-  // +55ms 轻弹性归位二次微弹
-  addPitchSweep(buf, sr, {
-    delay: 0.055,
-    fStart: 242,
-    fEnd: 162,
-    amp: 0.28,
-    attack: 0.0035,
-    pitchTau: 0.022,
-    ampTau: 0.036,
-  });
-  return finalizeBuffer(buf, sr, { targetPeak: 0.66, normalize: true, lpfHz: 2600, fadeOutSec: 0.014 });
-}
-
 /**
- * S05 / S06 / S07 核心爽点：消除（单行/多行/十字）与连击递增（Combo 1→15+）
- * 四层工作室级合成：
- *   L1: 0–18ms 爆珠脆响瞬态 + 极速上扬气泡扫频（零白噪沙沙声）
- *   L2: 0–95ms 扎实低频弹性 Punch（多行/十字加厚 + 温和 tanh 暖饱和）
- *   L3: 15–380ms 2-Op FM 马林巴/暖电钢/水晶钟多声部大三/大九和弦 + 18–24ms 错峰滚音
- *   L4: 80–950ms+ 4-Comb+2-Allpass 丝绒大厅混响 + 高频星光 Shimmer
- */
-function synthClear(sr, params) {
-  const p = params || {};
-  const lines = Math.max(1, Math.min(6, Math.round(p.linesCleared || 1)));
-  const combo = Math.max(1, Math.round(p.combo || 1));
-  const isCross = !!p.isCross;
-
-  const comboIdx = Math.min(COMBO_CHORD_SEMITONES.length - 1, combo - 1);
-  const extraSteps = Math.max(0, Math.min(2, combo - COMBO_CHORD_SEMITONES.length));
-  const semitone = COMBO_CHORD_SEMITONES[comboIdx] + extraSteps;
-  const root = semiToHz(C4_HZ, semitone);
-
-  const isMulti = lines >= 2 || isCross;
-  const isGrand = lines >= 3 || isCross;
-  const durSec = isGrand ? 1.18 : (isMulti ? 1.12 : 1.04);
-  const totalSamples = Math.ceil(durSec * sr);
-
-  const dryBus = new Float32Array(totalSamples);
-  const chordBus = new Float32Array(totalSamples);
-
-  // ---------- 第 1 层（0–18ms 爆珠脆响瞬态 + 极速气泡上扬，零白噪毛刺） ----------
-  const popBase = Math.min(2400, root * 2.0);
-  addPitchSweep(dryBus, sr, {
-    fStart: popBase * 0.95,
-    fEnd: Math.min(4600, popBase * 2.45),
-    amp: 0.22 + (isMulti ? 0.06 : 0),
-    attack: 0.0012,
-    pitchTau: 0.007,
-    ampTau: 0.011,
-  });
-  // 干净有音高的 FM 玻璃/木琴敲击瞬态（对齐原版 0–15ms G4+G5+D6 洁净起音）
-  addFmVoice(dryBus, sr, {
-    freq: semiToHz(root, 7), // 纯五度起音脆击（C1 = G4 392Hz）
-    amp: 0.26 + (isMulti ? 0.05 : 0),
-    attack: 0.0015,
-    decayTau: 0.022,
-    modRatio: 2.0,
-    modIndex: 2.6 + Math.min(1.0, (combo - 1) * 0.08),
-    modTau: 0.008,
-  });
-  addFmVoice(dryBus, sr, {
-    freq: Math.min(3600, semiToHz(root, 19)), // 高八度五度（C1 = G5 / D6 脆点）
-    amp: 0.14 + (isMulti ? 0.04 : 0),
-    attack: 0.0012,
-    decayTau: 0.016,
-    modRatio: 1.5,
-    modIndex: 2.2,
-    modTau: 0.007,
-  });
-
-  // ---------- 第 2 层（0–95ms 扎实低频弹性 Punch + 多行/十字暖饱和加厚） ----------
-  const punchAmp = isGrand ? 0.48 : (isMulti ? 0.40 : 0.28);
-  addPitchSweep(dryBus, sr, {
-    fStart: isMulti ? 155 : 148,
-    fEnd: isGrand ? 49 : 54,
-    amp: punchAmp,
-    attack: 0.002,
-    pitchTau: isMulti ? 0.024 : 0.019,
-    ampTau: isGrand ? 0.072 : (isMulti ? 0.062 : 0.048),
-    drive: isMulti ? 1.55 : 1.15,
-  });
-  if (isMulti) {
-    // 胸腔低频肉感补强
-    addPitchSweep(dryBus, sr, {
-      delay: 0.006,
-      fStart: 118,
-      fEnd: 46,
-      amp: isGrand ? 0.24 : 0.16,
-      attack: 0.003,
-      pitchTau: 0.030,
-      ampTau: 0.078,
-      drive: 1.65,
-    });
-  }
-
-  // ---------- 第 3 层（15–380ms 2-Op FM 马林巴 / 暖电钢 / 水晶钟多声部和弦） ----------
-  const brightness = Math.min(1.0, (combo - 1) / 11);
-  const fmIdxBase = 1.45 + brightness * 1.05 + (isMulti ? 0.22 : 0);
-
-  // 温暖根音 + 大三度电钢长托底（塑造 90–450ms 原版丝滑悬浮的 C4+E4 / C#4+F4 / D4+F#4）
-  addFmVoice(chordBus, sr, {
-    freq: root,
-    amp: 0.30,
-    delay: 0.004,
-    attack: 0.005,
-    decayTau: 0.34,
-    modRatio: 2.0,
-    modIndex: fmIdxBase * 0.65,
-    modTau: 0.028,
-    warm2: 0.10,
-  });
-  addFmVoice(chordBus, sr, {
-    freq: semiToHz(root, 4), // 大三度
-    amp: 0.26,
-    delay: 0.008,
-    attack: 0.005,
-    decayTau: 0.32,
-    modRatio: 2.0,
-    modIndex: fmIdxBase * 0.72,
-    modTau: 0.026,
-    warm2: 0.08,
-  });
-  addFmVoice(chordBus, sr, {
-    freq: semiToHz(root, 7), // 纯五度
-    amp: 0.24,
-    delay: 0.012,
-    attack: 0.004,
-    decayTau: 0.26,
-    modRatio: 2.0,
-    modIndex: fmIdxBase * 0.85,
-    modTau: 0.024,
-  });
-  addFmVoice(chordBus, sr, {
-    freq: semiToHz(root, 12), // 高八度主音
-    amp: 0.22,
-    delay: 0.018,
-    attack: 0.0035,
-    decayTau: 0.25,
-    modRatio: 2.0,
-    modIndex: fmIdxBase * 0.95,
-    modTau: 0.022,
-  });
-
-  // 高声部：单行清脆大三，2行宽广四声部，3–4行/十字/Combo 5 展开华丽大九和弦 + 18–24ms 错峰滚音
-  const rollStep = isGrand ? 0.020 : 0.022;
-  const upperIntervals = [];
-  if (isMulti || combo >= 2) upperIntervals.push(16); // 高八度大三度（E5 / F5 / F#5...）
-  if (isMulti || combo >= 3) upperIntervals.push(19); // 高八度纯五度（G5 / A5...）
-  if (isGrand || combo === 5 || combo >= 6) upperIntervals.push(14); // 华丽大九音（9th）
-  if (combo === 5 || isGrand || combo >= 7) upperIntervals.push(23); // 晶亮大七/E6 星芒音
-  if (combo >= 3 || isMulti) upperIntervals.push(24); // 双八度水晶主音（C6 / F#6...）
-
-  for (let i = 0; i < upperIntervals.length; i++) {
-    const f = semiToHz(root, upperIntervals[i]);
-    if (f > 4600) continue;
-    const stagger = 0.022 + i * rollStep;
-    addFmVoice(chordBus, sr, {
-      freq: f,
-      amp: (isGrand ? 0.165 : 0.135) * Math.pow(0.92, i),
-      delay: stagger,
-      attack: 0.0028,
-      decayTau: 0.22 + (isGrand ? 0.05 : 0),
-      modRatio: i >= 3 ? 3.0 : 2.0,
-      modIndex: fmIdxBase * (0.8 + i * 0.12),
-      modTau: 0.020,
-    });
-  }
-
-  // 多行/十字温润低八度托底
-  if (isMulti) {
-    addFmVoice(chordBus, sr, {
-      freq: root * 0.5,
-      amp: isGrand ? 0.20 : 0.14,
-      delay: 0.006,
-      attack: 0.008,
-      decayTau: 0.30,
-      modRatio: 2.0,
-      modIndex: 0.45,
-      modTau: 0.025,
-    });
-  }
-
-  // 高连击（Combo 3+）或大消星光水晶钟 Shimmer 泛音（洁净晶莹，严控 <= 5400Hz 不刺耳）
-  if (combo >= 3 || isMulti) {
-    const shimmerNotes = [
-      semiToHz(root, 28), // 双八度大三
-      semiToHz(root, 31), // 双八度五度
-      semiToHz(root, 36), // 三八度主音
-    ];
-    for (let i = 0; i < shimmerNotes.length; i++) {
-      let sf = shimmerNotes[i];
-      while (sf > 5200) sf *= 0.5;
-      addFmVoice(chordBus, sr, {
-        freq: sf,
-        amp: (0.045 + brightness * 0.048 + (isGrand ? 0.028 : 0)) * (1 - i * 0.18),
-        delay: 0.052 + i * 0.024,
-        attack: 0.003,
-        decayTau: 0.20 + i * 0.03,
-        modRatio: 2.003,
-        modIndex: 0.85,
-        modTau: 0.018,
-      });
-    }
-  }
-
-  // ---------- 第 4 层（80–950ms+ 丝绒大厅混响） ----------
-  const revFeedback = Math.min(0.89, 0.835 + (isMulti ? 0.02 : 0) + (isGrand ? 0.015 : 0) + brightness * 0.018);
-  const revWet = 0.46 + (isMulti ? 0.06 : 0) + (isGrand ? 0.05 : 0);
-  const revDamp = Math.max(0.24, 0.40 - brightness * 0.12);
-  const lushChord = applyVelvetReverb(chordBus, sr, {
-    wet: revWet,
-    dry: 0.88,
-    feedback: revFeedback,
-    damp: revDamp,
-    preDelay: 0.014,
-  });
-
-  for (let i = 0; i < totalSamples; i++) {
-    lushChord[i] += dryBus[i];
-  }
-
-  const lpfCeiling = Math.min(MASTER_LPF_HZ, 7600 + combo * 190 + (isMulti ? 500 : 0));
-  return finalizeBuffer(lushChord, sr, {
-    targetPeak: isGrand ? 0.90 : (isMulti ? 0.87 : 0.83),
-    normalize: true,
-    lpfHz: lpfCeiling,
-    softDrive: isMulti ? 1.24 : 1.12,
-    fadeOutSec: 0.028,
-  });
-}
-
-/** S08a 宝石破箱弹出：短脆木箱裂开 + 玻璃上弹 */
-function synthGemCollect(sr, params) {
-  const idx = Math.min(GEM_SCALE_HZ.length - 1, Math.max(0, Math.round((params && params.orderIdx) || 0)));
-  const f = GEM_SCALE_HZ[idx];
-  const buf = new Float32Array(Math.ceil(0.16 * sr));
-
-  // 短脆木裂模态（无白噪毛刺）
-  addModalBank(buf, sr, {
-    attack: 0.0012,
-    gain: 0.56,
-    modes: [
-      [1420, 0.45, 0.012, 0.06],
-      [2160, 0.36, 0.009, 0.05],
-      [485, 0.38, 0.016, 0.04],
-    ],
-  });
-  // 晶莹玻璃上弹
-  addPitchSweep(buf, sr, {
-    delay: 0.004,
-    fStart: f * 0.46,
-    fEnd: Math.min(3600, f * 0.88),
-    amp: 0.34,
-    attack: 0.002,
-    pitchTau: 0.026,
-    ampTau: 0.044,
-  });
-  return finalizeBuffer(buf, sr, { targetPeak: 0.72, normalize: true, lpfHz: 7800, fadeOutSec: 0.014 });
-}
-
-/** S08b 宝石连珠命中顶部：极晶莹通透 FM 水晶钟琴（E5+C6+G6 基调随 orderIdx 连珠上扬 + 丝绒星光余韵） */
-function synthGemHit(sr, params) {
-  const idx = Math.min(GEM_SCALE_HZ.length - 1, Math.max(0, Math.round((params && params.orderIdx) || 0)));
-  const ratio = GEM_SCALE_HZ[idx] / GEM_SCALE_HZ[0];
-  const buf = new Float32Array(Math.ceil(0.46 * sr));
-
-  // 严格对齐原版法医实测：E5(659.25) + C6(1046.50) + G6(1567.98) 随连珠上扬
-  const fLow = Math.min(2600, 659.25 * ratio);
-  const fMid = Math.min(3600, 1046.50 * ratio);
-  const fHigh = Math.min(5400, 1567.98 * ratio);
-
-  addFmVoice(buf, sr, { freq: fLow, amp: 0.28, attack: 0.002, decayTau: 0.16, modRatio: 2.0, modIndex: 1.1, modTau: 0.018 });
-  addFmVoice(buf, sr, { freq: fMid, amp: 0.34, delay: 0.003, attack: 0.0018, decayTau: 0.18, modRatio: 2.004, modIndex: 1.55, modTau: 0.020 });
-  addFmVoice(buf, sr, { freq: fHigh, amp: 0.26, delay: 0.007, attack: 0.0018, decayTau: 0.15, modRatio: 3.005, modIndex: 1.2, modTau: 0.016 });
-
-  const wet = applyVelvetReverb(buf, sr, { wet: 0.38, dry: 0.90, feedback: 0.78, damp: 0.26, preDelay: 0.010 });
-  return finalizeBuffer(wet, sr, { targetPeak: 0.78, normalize: true, lpfHz: 9400, fadeOutSec: 0.022 });
-}
-
-/** S09 进度 80% 冲刺：昂扬清亮 F5→A5→C6→F6 激励光铃 + 轻丝绒混响 */
-function synthMilestone(sr) {
-  const buf = new Float32Array(Math.ceil(0.74 * sr));
-  const notes = [698.46, 880.00, 1046.50, 1396.91]; // F5 -> A5 -> C6 -> F6
-
-  // 温暖 F4 托底
-  addFmVoice(buf, sr, { freq: 349.23, amp: 0.22, attack: 0.006, decayTau: 0.28, modRatio: 2.0, modIndex: 0.7, modTau: 0.025 });
-
-  notes.forEach((f, i) => {
-    const d = i * 0.046;
-    addFmVoice(buf, sr, {
-      freq: f,
-      amp: 0.26 + i * 0.02,
-      delay: d,
-      attack: 0.0025,
-      decayTau: 0.18 + i * 0.035,
-      modRatio: 2.002,
-      modIndex: 1.45 + i * 0.15,
-      modTau: 0.020,
-    });
-  });
-  // 尾音清亮 C7 星光点缀
-  addFmVoice(buf, sr, { freq: 2093.00, amp: 0.13, delay: 0.155, attack: 0.002, decayTau: 0.20, modRatio: 2.0, modIndex: 0.9, modTau: 0.015 });
-
-  const wet = applyVelvetReverb(buf, sr, { wet: 0.42, dry: 0.88, feedback: 0.81, damp: 0.30, preDelay: 0.012 });
-  return finalizeBuffer(wet, sr, { targetPeak: 0.82, normalize: true, lpfHz: 9400, fadeOutSec: 0.024 });
-}
-
-/** S10 全清棋盘：温暖礼炮低频 + 7 音高速水晶竖琴琶音直冲 C7 + 宏大饱满和弦 + 1.15s 厅堂混响 */
-function synthAllClear(sr) {
-  const totalSamples = Math.ceil(1.24 * sr);
-  const dryBus = new Float32Array(totalSamples);
-  const chordBus = new Float32Array(totalSamples);
-
-  // 温暖礼炮低频 Punch（132 -> 46Hz）
-  addPitchSweep(dryBus, sr, {
-    fStart: 132,
-    fEnd: 46,
-    amp: 0.50,
-    attack: 0.003,
-    pitchTau: 0.036,
-    ampTau: 0.135,
-    drive: 1.5,
-  });
-
-  // 7 音高速璀璨水晶竖琴琶音直冲 C7（36ms/音）
-  const arp = [523.25, 659.25, 783.99, 987.77, 1174.66, 1567.98, 2093.00];
-  arp.forEach((f, i) => {
-    const d = 0.012 + i * 0.036;
-    addFmVoice(chordBus, sr, {
-      freq: f,
-      amp: 0.20 + i * 0.012,
-      delay: d,
-      attack: 0.0025,
-      decayTau: 0.26 + i * 0.025,
-      modRatio: i >= 4 ? 3.0 : 2.0,
-      modIndex: 1.65 + i * 0.12,
-      modTau: 0.022,
-    });
-  });
-
-  // 宏大饱满大九和弦涌现（C4 + G4 + E5 + B5 + D6）
-  const swell = [261.63, 392.00, 659.25, 987.77, 1174.66];
-  swell.forEach((f, i) => {
-    addFmVoice(chordBus, sr, {
-      freq: f,
-      amp: 0.18 - i * 0.015,
-      delay: 0.095 + i * 0.012,
-      attack: 0.018,
-      decayTau: 0.42,
-      modRatio: 2.0,
-      modIndex: 0.85,
-      modTau: 0.035,
-      warm2: 0.08,
-    });
-  });
-
-  const lush = applyVelvetReverb(chordBus, sr, { wet: 0.48, dry: 0.85, feedback: 0.87, damp: 0.33, preDelay: 0.015 });
-  for (let i = 0; i < totalSamples; i++) lush[i] += dryBus[i];
-  return finalizeBuffer(lush, sr, { targetPeak: 0.90, normalize: true, lpfHz: 9600, softDrive: 1.22, fadeOutSec: 0.032 });
-}
-
-/** S11 通关胜利：温暖辉煌大调胜利短乐句 + 细腻彩带星光闪烁 + 1.25s 厅堂混响 */
-function synthWin(sr) {
-  const totalSamples = Math.ceil(1.32 * sr);
-  const chordBus = new Float32Array(totalSamples);
-  const prng = createPrng(hashSeed('v4_win_confetti'));
-
-  // 暖色和声底盘：C4 -> D4 -> F4 -> G4 -> C5（对齐原版 752–830Hz 温暖质心）
-  const bassLine = [
-    { f: 261.63, d: 0.000, tau: 0.30 }, // C4
-    { f: 293.66, d: 0.095, tau: 0.28 }, // D4
-    { f: 349.23, d: 0.190, tau: 0.30 }, // F4
-    { f: 392.00, d: 0.285, tau: 0.32 }, // G4
-    { f: 523.25, d: 0.380, tau: 0.48 }, // C5
-  ];
-  bassLine.forEach((n) => {
-    addFmVoice(chordBus, sr, {
-      freq: n.f,
-      amp: 0.23,
-      delay: n.d,
-      attack: 0.008,
-      decayTau: n.tau,
-      modRatio: 2.0,
-      modIndex: 0.75,
-      modTau: 0.030,
-      warm2: 0.10,
-    });
-  });
-
-  // 明亮欢快主旋律：C5 -> E5 -> G5 -> A5 -> C6
-  const melody = [
-    { f: 523.25, d: 0.005, tau: 0.24 },
-    { f: 659.25, d: 0.095, tau: 0.24 },
-    { f: 783.99, d: 0.190, tau: 0.26 },
-    { f: 880.00, d: 0.285, tau: 0.28 },
-    { f: 1046.50, d: 0.380, tau: 0.46 },
-  ];
-  melody.forEach((n, i) => {
-    addFmVoice(chordBus, sr, {
-      freq: n.f,
-      amp: 0.24 + (i === 4 ? 0.05 : 0),
-      delay: n.d,
-      attack: 0.003,
-      decayTau: n.tau,
-      modRatio: 2.0,
-      modIndex: 1.45,
-      modTau: 0.022,
-    });
-  });
-
-  // 终音大三和弦绽放（C5 + E5 + G5 + C6 + E6）
-  [659.25, 783.99, 1318.51].forEach((f, i) => {
-    addFmVoice(chordBus, sr, {
-      freq: f,
-      amp: 0.14 - i * 0.02,
-      delay: 0.395 + i * 0.016,
-      attack: 0.006,
-      decayTau: 0.45,
-      modRatio: 2.0,
-      modIndex: 1.0,
-      modTau: 0.025,
-    });
-  });
-
-  // 细腻彩带晶莹闪烁（确定性微铃，零刺耳白噪）
-  for (let k = 0; k < 8; k++) {
-    const sf = 2200 + prng() * 2400;
-    const sd = 0.20 + prng() * 0.52;
-    addFmVoice(chordBus, sr, {
-      freq: sf,
-      amp: 0.032 + prng() * 0.02,
-      delay: sd,
-      attack: 0.002,
-      decayTau: 0.055,
-      modRatio: 2.0,
-      modIndex: 0.5,
-      modTau: 0.012,
-    });
-  }
-
-  const lush = applyVelvetReverb(chordBus, sr, { wet: 0.46, dry: 0.88, feedback: 0.87, damp: 0.35, preDelay: 0.014 });
-  return finalizeBuffer(lush, sr, { targetPeak: 0.88, normalize: true, lpfHz: 9200, fadeOutSec: 0.035 });
-}
-
-/** S12a 死局警告：清脆玻璃钟警示 + 紧迫下行和弦 */
-function synthFail(sr) {
-  const buf = new Float32Array(Math.ceil(0.78 * sr));
-
-  // 清脆玻璃钟警示（对齐原版 C4+G5+E6+G6+C7 晶透钟琴）
-  [523.25, 783.99, 1318.51, 2093.00].forEach((f, i) => {
-    addFmVoice(buf, sr, {
-      freq: f,
-      amp: 0.18 - i * 0.025,
-      delay: 0.002 * i,
-      attack: 0.0018,
-      decayTau: 0.14,
-      modRatio: 2.0,
-      modIndex: 1.2,
-      modTau: 0.015,
-    });
-  });
-
-  // 紧迫下行柔弦（D5 -> C5 -> A4 -> F4，配暖低音）
-  const desc = [
-    { f: 587.33, b: 293.66, d: 0.065 },
-    { f: 523.25, b: 261.63, d: 0.165 },
-    { f: 440.00, b: 220.00, d: 0.265 },
-    { f: 349.23, b: 174.61, d: 0.365 },
-  ];
-  desc.forEach((n, i) => {
-    addFmVoice(buf, sr, {
-      freq: n.f,
-      amp: 0.22,
-      delay: n.d,
-      attack: 0.005,
-      decayTau: i === 3 ? 0.26 : 0.15,
-      modRatio: 2.0,
-      modIndex: 0.85,
-      modTau: 0.022,
-    });
-    addFmVoice(buf, sr, {
-      freq: n.b,
-      amp: 0.15,
-      delay: n.d,
-      attack: 0.006,
-      decayTau: i === 3 ? 0.28 : 0.16,
-      modRatio: 2.0,
-      modIndex: 0.45,
-      modTau: 0.025,
-    });
-  });
-
-  const wet = applyVelvetReverb(buf, sr, { wet: 0.34, dry: 0.90, feedback: 0.78, damp: 0.42, preDelay: 0.010 });
-  return finalizeBuffer(wet, sr, { targetPeak: 0.80, normalize: true, lpfHz: 6800, fadeOutSec: 0.024 });
-}
-
-/** S12b 复活清 4×4 震撼爆破：重低音震撼下潜 + 爽脆爆散 + 希望大调续命和弦 + 厅堂混响 */
-function synthReviveBlast(sr) {
-  const totalSamples = Math.ceil(1.04 * sr);
-  const dryBus = new Float32Array(totalSamples);
-  const chordBus = new Float32Array(totalSamples);
-  const prng = createPrng(hashSeed('v4_revive_blast'));
-
-  // 重低音震撼爆破（148 -> 42Hz + 暖饱和）
-  addPitchSweep(dryBus, sr, {
-    fStart: 148,
-    fEnd: 42,
-    amp: 0.54,
-    attack: 0.0025,
-    pitchTau: 0.038,
-    ampTau: 0.155,
-    drive: 1.65,
-  });
-
-  // 爽脆 4×4 碎裂爆散（确定性多模态木玉碎裂，零刺耳白噪）
-  for (let i = 0; i < 8; i++) {
-    const f = 920 + prng() * 2400;
-    const d = 0.004 + i * 0.011 + prng() * 0.005;
-    addModalBank(dryBus, sr, {
-      delay: d,
-      attack: 0.0012,
-      gain: 0.20 * (1 - i * 0.06),
-      modes: [
-        [f, 0.55, 0.014, 0.06],
-        [f * 1.48, 0.35, 0.010, 0.04],
-      ],
-    });
-  }
-
-  // 希望大调续命和弦（C4 托底 + C5 -> E5 -> G5 -> C6 上扬）
-  addFmVoice(chordBus, sr, { freq: 261.63, amp: 0.26, delay: 0.070, attack: 0.008, decayTau: 0.38, modRatio: 2.0, modIndex: 0.7, modTau: 0.028 });
-  const rescue = [523.25, 659.25, 783.99, 1046.50, 1567.98];
-  rescue.forEach((f, i) => {
-    addFmVoice(chordBus, sr, {
-      freq: f,
-      amp: 0.22 - i * 0.015,
-      delay: 0.075 + i * 0.040,
-      attack: 0.003,
-      decayTau: 0.30 + i * 0.025,
-      modRatio: 2.0,
-      modIndex: 1.5,
-      modTau: 0.022,
-    });
-  });
-
-  const lush = applyVelvetReverb(chordBus, sr, { wet: 0.44, dry: 0.86, feedback: 0.85, damp: 0.34, preDelay: 0.012 });
-  for (let i = 0; i < totalSamples; i++) lush[i] += dryBus[i];
-  return finalizeBuffer(lush, sr, { targetPeak: 0.90, normalize: true, lpfHz: 9400, softDrive: 1.24, fadeOutSec: 0.028 });
-}
-
-/* ========================= 统一离线确定性 DSP 导出接口 ========================= */
-
-/**
- * 100% 确定性离线/实时统一 SFX Buffer 渲染入口
- * @param {string} eventName 'tap'|'pickup'|'place'|'invalid'|'clear'|'gemCollect'|'gemHit'|'milestone'|'allClear'|'win'|'fail'|'reviveBlast'
- * @param {object} [params] { cellCount, linesCleared, combo, isCross, orderIdx }
- * @param {number} [sampleRate=44100]
- * @returns {Float32Array}
+ * 轻量向后兼容 SFX 缓冲导出（紧凑水润气泡/玻璃木琴配方，供极端降级与旧单测兼容）
  */
 function renderSfxBuffer(eventName, params, sampleRate) {
   const sr = Math.max(8000, Math.round(sampleRate || DEFAULT_SAMPLE_RATE));
   const p = params || {};
-  switch (eventName) {
-    case 'tap':
-      return synthTap(sr);
-    case 'pickup':
-      return synthPickup(sr, p);
-    case 'place':
-      return synthPlace(sr, p);
-    case 'invalid':
-      return synthInvalid(sr);
-    case 'clear':
-      return synthClear(sr, p);
-    case 'gemCollect':
-      return synthGemCollect(sr, p);
-    case 'gemHit':
-      return synthGemHit(sr, p);
-    case 'milestone':
-      return synthMilestone(sr);
-    case 'allClear':
-      return synthAllClear(sr);
-    case 'win':
-      return synthWin(sr);
-    case 'fail':
-      return synthFail(sr);
-    case 'reviveBlast':
-      return synthReviveBlast(sr);
-    default:
-      return synthTap(sr);
+  if (eventName === 'tap') {
+    const buf = new Float32Array(Math.ceil(0.045 * sr));
+    _addSimpleChirp(buf, sr, 620, 1200, 0, 0.045, 0.010, 0.008, 0.7);
+    return _normalizeCompact(buf, 0.62);
   }
+  if (eventName === 'pickup') {
+    const buf = new Float32Array(Math.ceil(0.042 * sr));
+    _addSimpleChirp(buf, sr, 460, 750, 0, 0.042, 0.009, 0.008, 0.75);
+    return _normalizeCompact(buf, 0.68);
+  }
+  if (eventName === 'place') {
+    const big = (Number(p.cellCount) || 4) >= 6;
+    const buf = new Float32Array(Math.ceil((big ? 0.065 : 0.052) * sr));
+    _addSimpleChirp(buf, sr, big ? 335 : 365, big ? 160 : 178, 0, buf.length / sr, 0.013, 0.008, 0.8);
+    return _normalizeCompact(buf, 0.72);
+  }
+  if (eventName === 'invalid') {
+    const buf = new Float32Array(Math.ceil(0.11 * sr));
+    _addSimpleChirp(buf, sr, 420, 275, 0, 0.055, 0.015, 0.014, 0.7);
+    _addSimpleChirp(buf, sr, 310, 205, 0.045, 0.058, 0.015, 0.014, 0.55);
+    return _normalizeCompact(buf, 0.65);
+  }
+  if (eventName === 'clear') {
+    const combo = Math.max(1, Math.round(p.combo || 1));
+    const idx = Math.min(COMBO_CHORD_SEMITONES.length - 1, combo - 1);
+    const root = C4_HZ * 2 * Math.pow(2, COMBO_CHORD_SEMITONES[idx] / 12);
+    const buf = new Float32Array(Math.ceil(0.42 * sr));
+    _addSimpleChirp(buf, sr, root * 0.7, root * 2.1, 0, 0.055, 0.012, 0.010, 0.45);
+    _addSimpleCelesta(buf, sr, root, 0.008, 0.38, 0.070, 0.45);
+    _addSimpleCelesta(buf, sr, root * Math.pow(2, 4 / 12), 0.026, 0.36, 0.072, 0.36);
+    _addSimpleCelesta(buf, sr, root * Math.pow(2, 7 / 12), 0.044, 0.34, 0.075, 0.32);
+    _addSimpleCelesta(buf, sr, root * 2, 0.062, 0.32, 0.082, 0.28);
+    return _normalizeCompact(buf, 0.80);
+  }
+  if (eventName === 'gemHit' || eventName === 'gemCollect') {
+    const idx = Math.min(GEM_SCALE_HZ.length - 1, Math.max(0, Math.round(p.orderIdx || 0)));
+    const f = GEM_SCALE_HZ[idx];
+    const buf = new Float32Array(Math.ceil(0.22 * sr));
+    _addSimpleCelesta(buf, sr, f * 1.5, 0, 0.06, 0.016, 0.30);
+    _addSimpleCelesta(buf, sr, f, 0.032, 0.18, 0.052, 0.55);
+    return _normalizeCompact(buf, 0.74);
+  }
+  const durMap = {
+    milestone: 0.42,
+    allClear: 0.85,
+    win: 1.15,
+    tick: 0.045,
+    fail: 0.50,
+    reviveBlast: 0.62,
+  };
+  const dur = durMap[eventName] || 0.25;
+  const buf = new Float32Array(Math.ceil(dur * sr));
+  _addSimpleCelesta(buf, sr, eventName === 'fail' ? 523.25 : 880, 0, dur, Math.min(0.12, dur * 0.35), 0.55);
+  return _normalizeCompact(buf, 0.75);
 }
 
 /**
- * 100% 确定性 104 BPM 柔和暖电钢/马林巴分解和弦 BGM 单步缓冲（退居二线，低于 SFX ~16dB）
- * @param {number} stepIndex
- * @param {number} [sampleRate=44100]
- * @returns {Float32Array}
+ * 极轻柔退居二线的马林巴/拨弦 BGM 单步缓冲（比 SFX 低 ~18 dB）
  */
 function renderBgmStepBuffer(stepIndex, sampleRate) {
   const sr = Math.max(8000, Math.round(sampleRate || DEFAULT_SAMPLE_RATE));
@@ -1187,82 +255,78 @@ function renderBgmStepBuffer(stepIndex, sampleRate) {
   const chord = BGM_CHORDS[chordIdx];
   const freq = chord.notes[noteIdx];
 
-  const buf = new Float32Array(Math.ceil(0.66 * sr));
-  // 极温润暖电钢/马林巴分解音
-  addFmVoice(buf, sr, {
-    freq,
-    amp: 0.088,
-    attack: 0.016,
-    decayTau: 0.24,
-    modRatio: 2.0,
-    modIndex: 0.45,
-    modTau: 0.026,
-  });
-  // 每小节首拍叠入柔和暖低音
+  const buf = new Float32Array(Math.ceil(0.32 * sr));
+  _addSimpleCelesta(buf, sr, freq, 0, 0.28, 0.085, 0.062);
   if (noteIdx === 0) {
-    addFmVoice(buf, sr, {
-      freq: chord.bass,
-      amp: 0.072,
-      attack: 0.022,
-      decayTau: 0.34,
-      modRatio: 2.0,
-      modIndex: 0.25,
-      modTau: 0.030,
-    });
+    _addSimpleCelesta(buf, sr, chord.bass, 0, 0.30, 0.12, 0.048);
   }
-
-  const wet = applyVelvetReverb(buf, sr, { wet: 0.22, dry: 0.92, feedback: 0.70, damp: 0.54, preDelay: 0.012 });
-  return finalizeBuffer(wet, sr, { targetPeak: 0.13, normalize: false, lpfHz: 1450, softDrive: 0, fadeOutSec: 0.030 });
+  const fade = Math.min(buf.length, 480);
+  for (let i = 0; i < fade; i++) {
+    buf[buf.length - fade + i] *= (1 - i / fade);
+  }
+  return buf;
 }
 
-/* ========================= SoundEngine 运行时播放引擎 ========================= */
-
-function buildCacheKey(eventName, params, sr) {
-  const p = params || {};
-  switch (eventName) {
-    case 'pickup':
-    case 'place': {
-      const bucket = (Number(p.cellCount) || 4) >= 6 ? 'big' : 'std';
-      return `${eventName}:${bucket}:${sr}`;
-    }
-    case 'clear': {
-      const lines = Math.max(1, Math.min(6, Math.round(p.linesCleared || 1)));
-      const combo = Math.max(1, Math.min(17, Math.round(p.combo || 1)));
-      const cross = p.isCross ? 1 : 0;
-      return `clear:${lines}:${combo}:${cross}:${sr}`;
-    }
-    case 'gemCollect':
-    case 'gemHit': {
-      const idx = Math.min(GEM_SCALE_HZ.length - 1, Math.max(0, Math.round(p.orderIdx || 0)));
-      return `${eventName}:${idx}:${sr}`;
-    }
-    case 'bgmStep': {
-      const step = ((Math.floor(p.stepIndex || 0) % 16) + 16) % 16;
-      return `bgm:${step}:${sr}`;
-    }
-    default:
-      return `${eventName}:${sr}`;
-  }
-}
+/* ========================= SoundEngine v5 运行时播放引擎 ========================= */
 
 class SoundEngine {
-  constructor() {
+  constructor(opts) {
+    const o = opts || {};
     this.ctx = null;
     this._masterInput = null;
-    this._pcmCache = new Map();
-    this._audioBufCache = new Map();
     this.masterLpfHz = MASTER_LPF_HZ;
     this.bgmEnabled = true;
     this.sfxEnabled = true;
     this.vibrateEnabled = true;
     this._bgmTimer = null;
     this._bgmStep = 0;
+    this._bgmBufCache = new Map();
+
+    // v5 本地 MP3 预解码缓存与并发播放池
+    this._decodedBuffers = new Map();
+    this._loadingPromises = new Map();
+    this._innerAudioPool = [];
+    this._preloaded = false;
+
+    // 中文人声防重叠调度状态
+    this._voiceCooldownMs = o.voiceCooldownMs !== undefined ? o.voiceCooldownMs : VOICE_COOLDOWN_MS;
+    this._lastVoiceAt = -Infinity;
+    this._lastVoicePriority = 0;
+    this._nowFn = typeof o.nowFn === 'function' ? o.nowFn : () => Date.now();
+  }
+
+  /**
+   * 检测当前运行环境并返回零 404 的资产前缀路径
+   * - 微信小游戏：'assets/sfx/'
+   * - 浏览器 HTTP/HTTPS：'wechat-minigame/assets/sfx/'
+   * - 离线/内联 HTML/单测：null（优雅降级，不发任何 fetch）
+   */
+  _getAssetBasePath() {
+    if (typeof wx !== 'undefined') {
+      return 'assets/sfx/';
+    }
+    if (typeof window !== 'undefined' && typeof document !== 'undefined') {
+      const proto = window.location && window.location.protocol;
+      if (proto === 'http:' || proto === 'https:') {
+        return 'wechat-minigame/assets/sfx/';
+      }
+    }
+    return null;
+  }
+
+  _resolveAssetUrl(assetFile) {
+    const base = this._getAssetBasePath();
+    if (!base || !assetFile) return null;
+    return base + assetFile;
   }
 
   _ensureContext() {
     if (this.ctx) {
       if (this.ctx.state === 'suspended' && typeof this.ctx.resume === 'function') {
-        this.ctx.resume().catch(() => {});
+        try {
+          const p = this.ctx.resume();
+          if (p && typeof p.catch === 'function') p.catch(() => {});
+        } catch (_) {}
       }
       return this.ctx;
     }
@@ -1283,43 +347,31 @@ class SoundEngine {
     return this.ctx;
   }
 
-  _createSoftClipCurve() {
-    const samples = 256;
-    const curve = new Float32Array(samples);
-    for (let i = 0; i < samples; i++) {
-      const x = (i * 2) / samples - 1;
-      curve[i] = Math.tanh(x * 1.35) / Math.tanh(1.35);
-    }
-    return curve;
-  }
-
   _initMasterBus(ctx) {
     try {
-      const masterGain = ctx.createGain();
-      masterGain.gain.setValueAtTime(0.92, ctx.currentTime || 0);
-
-      let head = masterGain;
-      if (typeof ctx.createWaveShaper === 'function') {
-        const shaper = ctx.createWaveShaper();
-        shaper.curve = this._createSoftClipCurve();
-        shaper.oversample = 'none';
-        shaper.connect(masterGain);
-        head = shaper;
+      const masterGain = typeof ctx.createGain === 'function' ? ctx.createGain() : null;
+      if (!masterGain) {
+        this._masterInput = ctx.destination;
+        return;
       }
-
+      if (masterGain.gain && typeof masterGain.gain.setValueAtTime === 'function') {
+        masterGain.gain.setValueAtTime(0.94, ctx.currentTime || 0);
+      }
       if (typeof ctx.createBiquadFilter === 'function') {
-        const brightFilter = ctx.createBiquadFilter();
-        brightFilter.type = 'lowpass';
-        brightFilter.frequency.setValueAtTime(MASTER_LPF_HZ, ctx.currentTime || 0);
-        if (brightFilter.Q && typeof brightFilter.Q.setValueAtTime === 'function') {
-          brightFilter.Q.setValueAtTime(MASTER_LPF_Q, ctx.currentTime || 0);
+        const lpf = ctx.createBiquadFilter();
+        lpf.type = 'lowpass';
+        if (lpf.frequency && typeof lpf.frequency.setValueAtTime === 'function') {
+          lpf.frequency.setValueAtTime(MASTER_LPF_HZ, ctx.currentTime || 0);
         }
-        brightFilter.connect(head);
+        if (lpf.Q && typeof lpf.Q.setValueAtTime === 'function') {
+          lpf.Q.setValueAtTime(MASTER_LPF_Q, ctx.currentTime || 0);
+        }
+        lpf.connect(masterGain);
         masterGain.connect(ctx.destination);
-        this._masterInput = brightFilter;
+        this._masterInput = lpf;
       } else {
         masterGain.connect(ctx.destination);
-        this._masterInput = head;
+        this._masterInput = masterGain;
       }
     } catch (_) {
       this._masterInput = ctx.destination;
@@ -1330,129 +382,282 @@ class SoundEngine {
     return this._masterInput || ctx.destination;
   }
 
-  _lruGet(map, key) {
-    if (!map.has(key)) return null;
-    const val = map.get(key);
-    map.delete(key);
-    map.set(key, val);
-    return val;
+  _decodeArrayBuffer(ctx, arrayBuffer) {
+    if (!ctx || typeof ctx.decodeAudioData !== 'function' || !arrayBuffer) {
+      return Promise.resolve(null);
+    }
+    return new Promise((resolve) => {
+      try {
+        let settled = false;
+        const done = (buf) => {
+          if (!settled) {
+            settled = true;
+            resolve(buf || null);
+          }
+        };
+        const ret = ctx.decodeAudioData(arrayBuffer, done, () => done(null));
+        if (ret && typeof ret.then === 'function') {
+          ret.then(done, () => done(null));
+        }
+      } catch (_) {
+        resolve(null);
+      }
+    });
   }
 
-  _lruSet(map, key, val) {
-    if (map.has(key)) map.delete(key);
-    map.set(key, val);
-    if (map.size > MAX_CACHE_ENTRIES) {
-      const oldest = map.keys().next().value;
-      map.delete(oldest);
+  _loadDecodedAsset(assetFile) {
+    if (!assetFile) return Promise.resolve(null);
+    if (this._decodedBuffers.has(assetFile)) {
+      return Promise.resolve(this._decodedBuffers.get(assetFile));
+    }
+    if (this._loadingPromises.has(assetFile)) {
+      return this._loadingPromises.get(assetFile);
+    }
+
+    const url = this._resolveAssetUrl(assetFile);
+    const ctx = this._ensureContext();
+    if (!url || !ctx || typeof ctx.decodeAudioData !== 'function') {
+      return Promise.resolve(null);
+    }
+
+    let promise = null;
+
+    // 1) 微信小游戏：wx.getFileSystemManager().readFile() + WebAudio decodeAudioData()
+    if (typeof wx !== 'undefined' && typeof wx.getFileSystemManager === 'function') {
+      promise = new Promise((resolve) => {
+        try {
+          const fsm = wx.getFileSystemManager();
+          fsm.readFile({
+            filePath: url,
+            success: (res) => {
+              const ab = res && res.data;
+              this._decodeArrayBuffer(ctx, ab).then((buf) => {
+                if (buf) this._decodedBuffers.set(assetFile, buf);
+                resolve(buf || null);
+              });
+            },
+            fail: () => resolve(null),
+          });
+        } catch (_) {
+          resolve(null);
+        }
+      });
+    } else if (typeof fetch === 'function') {
+      // 2) 浏览器 HTTP/HTTPS：fetch('wechat-minigame/assets/sfx/<file>') + decodeAudioData()
+      promise = fetch(url)
+        .then((resp) => (resp && resp.ok ? resp.arrayBuffer() : null))
+        .then((ab) => (ab ? this._decodeArrayBuffer(ctx, ab) : null))
+        .then((buf) => {
+          if (buf) this._decodedBuffers.set(assetFile, buf);
+          return buf || null;
+        })
+        .catch(() => null);
+    } else {
+      return Promise.resolve(null);
+    }
+
+    const tracked = promise.finally(() => {
+      this._loadingPromises.delete(assetFile);
+    });
+    this._loadingPromises.set(assetFile, tracked);
+    return tracked;
+  }
+
+  preloadAll() {
+    if (this._preloaded) return;
+    const base = this._getAssetBasePath();
+    if (!base) return;
+    this._preloaded = true;
+    const files = Object.values(SFX_MANIFEST).concat(Object.values(VOICE_MANIFEST).map((v) => v.file));
+    for (const file of files) {
+      this._loadDecodedAsset(file);
     }
   }
 
-  _getOrRenderSamples(eventName, params, sr) {
-    const key = buildCacheKey(eventName, params, sr);
-    let samples = this._lruGet(this._pcmCache, key);
-    if (!samples) {
-      samples = eventName === 'bgmStep'
-        ? renderBgmStepBuffer(params && params.stepIndex, sr)
-        : renderSfxBuffer(eventName, params, sr);
-      this._lruSet(this._pcmCache, key, samples);
+  _playDecodedBuffer(ctx, audioBuf, opts) {
+    if (!ctx || !audioBuf || typeof ctx.createBufferSource !== 'function') return false;
+    try {
+      const src = ctx.createBufferSource();
+      src.buffer = audioBuf;
+      const rate = opts && opts.playbackRate ? opts.playbackRate : 1.0;
+      if (src.playbackRate && typeof src.playbackRate.setValueAtTime === 'function') {
+        src.playbackRate.setValueAtTime(rate, ctx.currentTime || 0);
+      } else if (src.playbackRate && typeof src.playbackRate.value === 'number') {
+        src.playbackRate.value = rate;
+      }
+
+      const gainVal = opts && opts.gain !== undefined ? opts.gain : 1.0;
+      const outNode = this._getOutputNode(ctx);
+      if (typeof ctx.createGain === 'function' && gainVal !== 1.0) {
+        const g = ctx.createGain();
+        if (g.gain && typeof g.gain.setValueAtTime === 'function') {
+          g.gain.setValueAtTime(gainVal, ctx.currentTime || 0);
+        } else if (g.gain) {
+          g.gain.value = gainVal;
+        }
+        src.connect(g);
+        g.connect(outNode);
+      } else {
+        src.connect(outNode);
+      }
+
+      const startAt = (ctx.currentTime || 0) + Math.max(0, (opts && opts.delayMs) || 0) / 1000;
+      src.start(startAt);
+      return true;
+    } catch (_) {
+      return false;
     }
-    return { key, samples };
+  }
+
+  _playViaWxInnerAudioPool(assetFile, opts) {
+    if (typeof wx === 'undefined' || typeof wx.createInnerAudioContext !== 'function') {
+      return false;
+    }
+    const url = this._resolveAssetUrl(assetFile);
+    if (!url) return false;
+
+    const trigger = () => {
+      try {
+        let slot = this._innerAudioPool.find((item) => !item.busy);
+        if (!slot && this._innerAudioPool.length < MAX_INNER_AUDIO_POOL) {
+          const inner = wx.createInnerAudioContext();
+          slot = { inner, busy: false };
+          if (typeof inner.onEnded === 'function') {
+            inner.onEnded(() => { slot.busy = false; });
+          }
+          if (typeof inner.onError === 'function') {
+            inner.onError(() => { slot.busy = false; });
+          }
+          this._innerAudioPool.push(slot);
+        }
+        if (!slot) {
+          slot = this._innerAudioPool[0];
+          if (slot && slot.inner && typeof slot.inner.stop === 'function') {
+            slot.inner.stop();
+          }
+        }
+        if (!slot || !slot.inner) return false;
+        slot.busy = true;
+        slot.inner.src = url;
+        if (opts && opts.gain !== undefined) {
+          slot.inner.volume = Math.max(0, Math.min(1, opts.gain));
+        }
+        if (opts && opts.playbackRate !== undefined && 'playbackRate' in slot.inner) {
+          slot.inner.playbackRate = opts.playbackRate;
+        }
+        if (typeof slot.inner.play === 'function') {
+          slot.inner.play();
+        }
+        return true;
+      } catch (_) {
+        return false;
+      }
+    };
+
+    const delayMs = Math.max(0, (opts && opts.delayMs) || 0);
+    if (delayMs > 0 && typeof setTimeout === 'function') {
+      setTimeout(trigger, delayMs);
+      return true;
+    }
+    return trigger();
   }
 
   /**
-   * 单一可观测 Buffer 播放钩子：确保运行时播放与离线 E2E / A/B 盲听逐样本 100% 一致
+   * 统一可观测播放钩子（极其重要！）
+   * 每次触发音效或中文播报均经过此方法，供本机 E2E 录屏按精确时间戳混音真实 MP3。
+   * @param {string} eventName
+   * @param {string} assetFile
+   * @param {object} [opts] { gain, playbackRate, delayMs, category, params }
    */
-  _playBufferEvent(eventName, params, samples, sampleRate) {
-    const ctx = this._ensureContext();
-    if (!ctx) return false;
-    const sr = sampleRate || ctx.sampleRate || DEFAULT_SAMPLE_RATE;
+  _playAssetEvent(eventName, assetFile, opts) {
+    if (!this.sfxEnabled) return false;
+    const o = Object.assign(
+      { gain: 1.0, playbackRate: 1.0, delayMs: 0, category: 'sfx', params: {} },
+      opts || {}
+    );
 
-    // 优先使用 WebAudio / wx.createWebAudioContext() BufferSource 零延迟播放
-    if (typeof ctx.createBuffer === 'function' && typeof ctx.createBufferSource === 'function') {
-      try {
-        const key = buildCacheKey(eventName, params, sr);
-        let audioBuf = this._lruGet(this._audioBufCache, key);
-        if (!audioBuf || audioBuf.length !== samples.length || audioBuf.sampleRate !== sr) {
-          audioBuf = ctx.createBuffer(1, samples.length, sr);
-          if (typeof audioBuf.copyToChannel === 'function') {
-            audioBuf.copyToChannel(samples, 0);
-          } else if (typeof audioBuf.getChannelData === 'function') {
-            audioBuf.getChannelData(0).set(samples);
-          }
-          this._lruSet(this._audioBufCache, key, audioBuf);
-        }
-        const src = ctx.createBufferSource();
-        src.buffer = audioBuf;
-        src.connect(this._getOutputNode(ctx));
-        src.start(ctx.currentTime || 0);
+    const ctx = this._ensureContext();
+
+    // 1) 命中已预解码 WebAudio AudioBuffer：零延迟并发播放
+    if (ctx && this._decodedBuffers.has(assetFile)) {
+      if (this._playDecodedBuffer(ctx, this._decodedBuffers.get(assetFile), o)) {
         return true;
-      } catch (_) {
-        // 回退至基础振荡器
       }
     }
 
-    // 极老版本无 createBuffer 时自动降级回基础振荡器不报错
-    this._playLegacyOscFallback(ctx, eventName, params);
+    // 2) 微信端若 WebAudio 未解码完成或不可用：优先触发异步解码，同时用 InnerAudioContext 复用池兜底即时发声
+    if (typeof wx !== 'undefined') {
+      if (ctx && typeof ctx.decodeAudioData === 'function' && typeof wx.getFileSystemManager === 'function') {
+        this._loadDecodedAsset(assetFile).then((buf) => {
+          if (buf && !this._innerAudioPool.length) {
+            this._playDecodedBuffer(ctx, buf, o);
+          }
+        });
+      }
+      if (this._playViaWxInnerAudioPool(assetFile, o)) {
+        return true;
+      }
+    }
+
+    // 3) 浏览器 HTTP/HTTPS：异步加载解码并播放
+    const url = this._resolveAssetUrl(assetFile);
+    if (ctx && url && typeof fetch === 'function' && typeof ctx.decodeAudioData === 'function') {
+      this._loadDecodedAsset(assetFile).then((buf) => {
+        if (buf && this.sfxEnabled) {
+          this._playDecodedBuffer(ctx, buf, o);
+        }
+      });
+      return true;
+    }
+
+    // 4) 离线/内联 HTML/单测环境：若有 WebAudio 且支持 createBuffer/oscillator 则静默优雅降级，绝不抛错
+    if (ctx && typeof ctx.createBuffer === 'function' && typeof ctx.createBufferSource === 'function' && o.category !== 'voice') {
+      try {
+        const sr = ctx.sampleRate || DEFAULT_SAMPLE_RATE;
+        const samples = renderSfxBuffer(eventName, o.params, sr);
+        const ab = ctx.createBuffer(1, samples.length, sr);
+        if (typeof ab.copyToChannel === 'function') ab.copyToChannel(samples, 0);
+        else if (typeof ab.getChannelData === 'function') ab.getChannelData(0).set(samples);
+        return this._playDecodedBuffer(ctx, ab, o);
+      } catch (_) {
+        return false;
+      }
+    }
     return false;
   }
 
-  _playLegacyOscFallback(ctx, eventName, params) {
-    if (!ctx || typeof ctx.createOscillator !== 'function' || typeof ctx.createGain !== 'function') return;
-    const p = params || {};
-    const now = ctx.currentTime || 0;
-    let freq = 440;
-    let dur = 0.08;
-    let gainPeak = 0.14;
+  /**
+   * 中文人声播报智能防重叠调度（受 sfxEnabled 控制，独立 >=900ms 冷却，高优先级事件优先）
+   */
+  _tryPlayVoice(voiceKey, opts) {
+    if (!this.sfxEnabled) return false;
+    const spec = VOICE_MANIFEST[voiceKey];
+    if (!spec) return false;
 
-    if (eventName === 'clear') {
-      const idx = Math.min(COMBO_SCALE_HZ.length - 1, Math.max(0, (p.combo || 1) - 1));
-      freq = COMBO_SCALE_HZ[idx];
-      dur = 0.24;
-      gainPeak = 0.18;
-    } else if (eventName === 'pickup') {
-      freq = 960;
-      dur = 0.04;
-    } else if (eventName === 'place') {
-      freq = 220;
-      dur = 0.07;
-    } else if (eventName === 'gemHit' || eventName === 'gemCollect') {
-      const idx = Math.min(GEM_SCALE_HZ.length - 1, Math.max(0, p.orderIdx || 0));
-      freq = GEM_SCALE_HZ[idx];
-      dur = 0.14;
-    } else if (eventName === 'bgmStep') {
-      const step = ((Math.floor(p.stepIndex || 0) % 16) + 16) % 16;
-      freq = BGM_CHORDS[Math.floor(step / 4) % BGM_CHORDS.length].notes[step % 4];
-      dur = 0.35;
-      gainPeak = 0.022;
+    const now = this._nowFn();
+    const elapsed = now - this._lastVoiceAt;
+    const priority = spec.priority || 1;
+    const isHighPriority = priority >= 10; // allclear / win
+
+    if (elapsed < this._voiceCooldownMs && !(isHighPriority && priority > this._lastVoicePriority)) {
+      return false;
     }
 
-    try {
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      osc.type = 'sine';
-      osc.frequency.setValueAtTime(Math.max(40, freq), now);
-      gain.gain.setValueAtTime(0.0001, now);
-      gain.gain.linearRampToValueAtTime(gainPeak, now + 0.004);
-      gain.gain.exponentialRampToValueAtTime(0.0001, now + dur);
-      osc.connect(gain);
-      gain.connect(this._getOutputNode(ctx));
-      osc.start(now);
-      osc.stop(now + dur + 0.02);
-    } catch (_) {
-      // ignore on restricted environments
-    }
-  }
+    this._lastVoiceAt = now;
+    this._lastVoicePriority = priority;
 
-  _dispatchSfx(eventName, params) {
-    if (!this.sfxEnabled) return;
-    const sr = (this.ctx && this.ctx.sampleRate) || DEFAULT_SAMPLE_RATE;
-    const p = params || {};
-    const { samples } = this._getOrRenderSamples(eventName, p, sr);
-    this._playBufferEvent(eventName, p, samples, sr);
+    return this._playAssetEvent(`voice_${voiceKey}`, spec.file, {
+      gain: (opts && opts.gain) !== undefined ? opts.gain : 0.96,
+      playbackRate: 1.0,
+      delayMs: (opts && opts.delayMs) !== undefined ? opts.delayMs : 120,
+      category: 'voice',
+      params: { voiceKey, text: spec.text, priority },
+    });
   }
 
   unlock() {
     const ctx = this._ensureContext();
+    this.preloadAll();
     if (ctx && this.bgmEnabled && !this._bgmTimer) {
       this.startBgm();
     }
@@ -1482,12 +687,25 @@ class SoundEngine {
       if (!this.bgmEnabled) return;
       const ctx = this.ctx;
       if (!ctx || ctx.state === 'suspended') return;
-      const sr = ctx.sampleRate || DEFAULT_SAMPLE_RATE;
-      const stepIndex = this._bgmStep;
-      const params = { stepIndex };
-      const { samples } = this._getOrRenderSamples('bgmStep', params, sr);
-      this._playBufferEvent('bgmStep', params, samples, sr);
-      this._bgmStep = (this._bgmStep + 1) % 16;
+      if (typeof ctx.createBuffer !== 'function' || typeof ctx.createBufferSource !== 'function') return;
+      try {
+        const sr = ctx.sampleRate || DEFAULT_SAMPLE_RATE;
+        const step = this._bgmStep;
+        const key = `${step}:${sr}`;
+        let audioBuf = this._bgmBufCache.get(key);
+        if (!audioBuf) {
+          const samples = renderBgmStepBuffer(step, sr);
+          audioBuf = ctx.createBuffer(1, samples.length, sr);
+          if (typeof audioBuf.copyToChannel === 'function') audioBuf.copyToChannel(samples, 0);
+          else if (typeof audioBuf.getChannelData === 'function') audioBuf.getChannelData(0).set(samples);
+          this._bgmBufCache.set(key, audioBuf);
+        }
+        const src = ctx.createBufferSource();
+        src.buffer = audioBuf;
+        src.connect(this._getOutputNode(ctx));
+        src.start(ctx.currentTime || 0);
+        this._bgmStep = (this._bgmStep + 1) % 16;
+      } catch (_) {}
     }, BGM_STEP_MS);
   }
 
@@ -1498,61 +716,187 @@ class SoundEngine {
     }
   }
 
+  /* ========================= 对外游戏音效触发 API ========================= */
+
   playTap() {
-    this._dispatchSfx('tap', {});
-  }
-
-  playPickup(cellCount) {
-    this._dispatchSfx('pickup', { cellCount: cellCount || 4 });
-  }
-
-  playPlace(cellCount) {
-    this._dispatchSfx('place', { cellCount: cellCount || 4 });
-  }
-
-  playInvalid() {
-    this._dispatchSfx('invalid', {});
-  }
-
-  playClear(linesCleared, combo, isCross) {
-    this._dispatchSfx('clear', {
-      linesCleared: Math.max(1, linesCleared || 1),
-      combo: Math.max(1, combo || 1),
-      isCross: !!isCross,
+    this._playAssetEvent('tap', SFX_MANIFEST.tap, {
+      gain: 0.84,
+      playbackRate: 1.0,
+      delayMs: 0,
+      category: 'ops',
+      params: {},
     });
   }
 
+  playPickup(cellCount) {
+    const count = Math.max(1, Number(cellCount) || 4);
+    this._playAssetEvent('pickup', SFX_MANIFEST.pickup, {
+      gain: 0.88,
+      playbackRate: count >= 6 ? 0.94 : 1.0,
+      delayMs: 0,
+      category: 'ops',
+      params: { cellCount: count },
+    });
+  }
+
+  playPlace(cellCount) {
+    const count = Math.max(1, Number(cellCount) || 4);
+    const isBig = count >= 6;
+    this._playAssetEvent('place', isBig ? SFX_MANIFEST.placeBig : SFX_MANIFEST.place, {
+      gain: isBig ? 0.94 : 0.88,
+      playbackRate: 1.0,
+      delayMs: 0,
+      category: 'ops',
+      params: { cellCount: count, isBig },
+    });
+  }
+
+  playInvalid() {
+    this._playAssetEvent('invalid', SFX_MANIFEST.invalid, {
+      gain: 0.82,
+      playbackRate: 1.0,
+      delayMs: 0,
+      category: 'ops',
+      params: {},
+    });
+  }
+
+  playClear(linesCleared, combo, isCross, isAllClear) {
+    const lines = Math.max(1, Math.min(6, Math.round(linesCleared || 1)));
+    const cmb = Math.max(1, Math.round(combo || 1));
+    const cross = !!isCross;
+
+    // Combo 1..8 对应 clear_c1..c8.mp3；Combo 9+ 继续沿 clear_c8.mp3 以半音倍率上扬
+    const fileIdx = Math.min(CLEAR_COMBO_FILES.length - 1, cmb - 1);
+    const assetFile = CLEAR_COMBO_FILES[fileIdx];
+    const extraSemitones = Math.max(0, Math.min(7, cmb - CLEAR_COMBO_FILES.length));
+    const playbackRate = Number(Math.pow(2, extraSemitones / 12).toFixed(4));
+
+    this._playAssetEvent('clear', assetFile, {
+      gain: lines >= 3 || cross ? 1.0 : 0.94,
+      playbackRate,
+      delayMs: 0,
+      category: 'clear',
+      params: { linesCleared: lines, combo: cmb, isCross: cross, isAllClear: !!isAllClear },
+    });
+
+    // 多行 / 十字同消叠加清脆水花爆散 + 璀璨上行微琶音星芒
+    if (lines >= 2 || cross) {
+      this._playAssetEvent('clearMultiLayer', SFX_MANIFEST.clearMultiLayer, {
+        gain: lines >= 3 || cross ? 0.92 : 0.78,
+        playbackRate: Number(Math.min(1.26, 1.0 + Math.max(0, cmb - 1) * 0.018).toFixed(4)),
+        delayMs: 12,
+        category: 'clear',
+        params: { linesCleared: lines, combo: cmb, isCross: cross },
+      });
+    }
+
+    // 元气中文人声播报（全清时让位给更高优先级的 playAllClear 人声，绝不撞音）
+    if (!isAllClear) {
+      if (cmb >= 8) {
+        this._tryPlayVoice('unbelievable', { delayMs: 130 });
+      } else if (lines >= 4 || cross || cmb >= 6) {
+        this._tryPlayVoice('perfect', { delayMs: 120 });
+      } else if (lines === 3 || cmb >= 4) {
+        this._tryPlayVoice('great', { delayMs: 120 });
+      } else if (lines === 2 || cmb >= 2) {
+        this._tryPlayVoice('good', { delayMs: 120 });
+      }
+    }
+  }
+
   playGemCollect(orderIdx) {
-    this._dispatchSfx('gemCollect', { orderIdx: Math.max(0, orderIdx || 0) });
+    const idx = Math.max(0, Math.round(orderIdx || 0));
+    this._playAssetEvent('gemCollect', SFX_MANIFEST.gemBreak, {
+      gain: 0.82,
+      playbackRate: Number((1.0 + Math.min(5, idx) * 0.03).toFixed(4)),
+      delayMs: Math.min(120, idx * 18),
+      category: 'gem',
+      params: { orderIdx: idx },
+    });
   }
 
   playGemHit(orderIdx) {
-    this._dispatchSfx('gemHit', { orderIdx: Math.max(0, orderIdx || 0) });
+    const idx = Math.max(0, Math.round(orderIdx || 0));
+    const fileIdx = Math.min(GEM_HIT_FILES.length - 1, idx);
+    const extraSteps = Math.max(0, Math.min(4, idx - (GEM_HIT_FILES.length - 1)));
+    const playbackRate = Number(Math.pow(2, extraSteps / 12).toFixed(4));
+    this._playAssetEvent('gemHit', GEM_HIT_FILES[fileIdx], {
+      gain: 0.90,
+      playbackRate,
+      delayMs: 0,
+      category: 'gem',
+      params: { orderIdx: idx },
+    });
   }
 
   playMilestone() {
-    this._dispatchSfx('milestone', {});
+    this._playAssetEvent('milestone', SFX_MANIFEST.milestone80, {
+      gain: 0.92,
+      playbackRate: 1.0,
+      delayMs: 0,
+      category: 'event',
+      params: {},
+    });
   }
 
   playAllClear() {
-    this._dispatchSfx('allClear', {});
+    this._playAssetEvent('allClear', SFX_MANIFEST.allClear, {
+      gain: 1.0,
+      playbackRate: 1.0,
+      delayMs: 0,
+      category: 'event',
+      params: {},
+    });
+    this._tryPlayVoice('allclear', { delayMs: 150, gain: 1.0 });
   }
 
   playWin() {
-    this._dispatchSfx('win', {});
+    this._playAssetEvent('win', SFX_MANIFEST.win, {
+      gain: 1.0,
+      playbackRate: 1.0,
+      delayMs: 0,
+      category: 'event',
+      params: {},
+    });
+    this._tryPlayVoice('win', { delayMs: 220, gain: 1.0 });
+  }
+
+  playTick() {
+    this._playAssetEvent('tick', SFX_MANIFEST.tick, {
+      gain: 0.78,
+      playbackRate: 1.0,
+      delayMs: 0,
+      category: 'event',
+      params: {},
+    });
   }
 
   playFail() {
-    this._dispatchSfx('fail', {});
+    this._playAssetEvent('fail', SFX_MANIFEST.fail, {
+      gain: 0.88,
+      playbackRate: 1.0,
+      delayMs: 0,
+      category: 'event',
+      params: {},
+    });
   }
 
   playReviveBlast() {
-    this._dispatchSfx('reviveBlast', {});
+    this._playAssetEvent('reviveBlast', SFX_MANIFEST.revive, {
+      gain: 0.96,
+      playbackRate: 1.0,
+      delayMs: 0,
+      category: 'event',
+      params: {},
+    });
   }
 }
 
 module.exports = {
   SoundEngine,
+  SFX_MANIFEST,
+  VOICE_MANIFEST,
   COMBO_CHORD_SEMITONES,
   COMBO_SCALE_HZ,
   GEM_SCALE_HZ,

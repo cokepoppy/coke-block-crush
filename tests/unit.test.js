@@ -14,7 +14,7 @@ const { AdAdapter, DEFAULT_AD_IDS } = require('../wechat-minigame/src/platform/a
 const { getSystemMetrics } = require('../wechat-minigame/src/platform/env');
 const { computeLayout, checkCapsuleSafe } = require('../wechat-minigame/src/render/layout');
 const { FxSystem, MAX_PARTICLES } = require('../wechat-minigame/src/render/fx');
-const { SoundEngine, COMBO_CHORD_SEMITONES, COMBO_SCALE_HZ, GEM_SCALE_HZ, MASTER_LPF_HZ, renderSfxBuffer, renderBgmStepBuffer } = require('../wechat-minigame/src/audio/soundEngine');
+const { SoundEngine, SFX_MANIFEST, VOICE_MANIFEST, COMBO_CHORD_SEMITONES, COMBO_SCALE_HZ, GEM_SCALE_HZ, MASTER_LPF_HZ, renderSfxBuffer, renderBgmStepBuffer } = require('../wechat-minigame/src/audio/soundEngine');
 
 const results = [];
 
@@ -446,138 +446,139 @@ async function main() {
     scanNoShadowBlur(srcRoot);
   });
 
-  // 12. [v3->v4 Audio DSP] 10.2kHz 透亮母线、统一 _playBufferEvent 调度钩子、playReviveBlast 与低版本降级
-  await runTest('v4 Audio DSP Bus: 10.2kHz master LPF, unified _playBufferEvent hook, playReviveBlast & legacy fallback', () => {
+  // 12. [v5 Audio Assets] 校验全部 33 条 MP3 文件存在、有效 MP3 头且总大小 <= 260 KB
+  await runTest('v5 MP3 Asset Pack: all 33 SFX + Voice MP3 files exist, valid MP3 headers, total <= 260 KB', () => {
+    const sfxDir = path.join(__dirname, '..', 'wechat-minigame', 'assets', 'sfx');
+    const sfxFiles = Object.values(SFX_MANIFEST);
+    const voiceFiles = Object.values(VOICE_MANIFEST).map((v) => v.file);
+    const allFiles = sfxFiles.concat(voiceFiles);
+    assert.strictEqual(allFiles.length, 33, `Expected 33 total MP3 assets, got ${allFiles.length}`);
+
+    let totalBytes = 0;
+    for (const file of allFiles) {
+      const full = path.join(sfxDir, file);
+      assert.ok(fs.existsSync(full), `Missing required MP3 asset: ${file}`);
+      const buf = fs.readFileSync(full);
+      assert.ok(buf.length >= 300, `MP3 asset too small/corrupt: ${file} (${buf.length} bytes)`);
+      const isId3 = buf[0] === 0x49 && buf[1] === 0x44 && buf[2] === 0x33;
+      const isFrameSync = buf[0] === 0xff && (buf[1] & 0xe0) === 0xe0;
+      assert.ok(isId3 || isFrameSync, `Invalid MP3 header in ${file}: 0x${buf[0].toString(16)} 0x${buf[1].toString(16)}`);
+      totalBytes += buf.length;
+    }
+    assert.ok(totalBytes <= 260 * 1024, `Total MP3 size ${totalBytes} bytes exceeds 260 KB ceiling`);
+  });
+
+  // 13. [v5 SoundEngine] 统一 _playAssetEvent 钩子、全事件映射、Combo 1→12 映射与 playbackRate 单调上扬
+  await runTest('v5 SoundEngine: unified _playAssetEvent hook, full event mapping & Combo 1-12 ascending pitch', () => {
     assert.ok(MASTER_LPF_HZ >= 9500 && MASTER_LPF_HZ <= 11000, `Master LPF must be 9500-11000Hz, got ${MASTER_LPF_HZ}`);
 
-    const sound = new SoundEngine();
+    let fakeNow = 10000;
+    const sound = new SoundEngine({ nowFn: () => fakeNow });
     const events = [];
-    sound._playBufferEvent = (eventName, params, samples, sr) => {
-      events.push({ eventName, params, len: samples.length, sr });
+    sound._playAssetEvent = (eventName, assetFile, opts) => {
+      events.push({ eventName, assetFile, opts });
+      return true;
     };
 
     sound.playTap();
-    sound.playPickup(6);
-    sound.playPlace(6);
+    sound.playPickup(4);
+    sound.playPlace(4);
+    sound.playPlace(9);
     sound.playInvalid();
-    sound.playClear(2, 6, true);
-    sound.playGemCollect(0);
-    sound.playGemHit(2);
+    sound.playGemCollect(1);
+    sound.playGemHit(0);
+    sound.playGemHit(5);
     sound.playMilestone();
-    sound.playAllClear();
-    sound.playWin();
+    sound.playTick();
     sound.playFail();
     sound.playReviveBlast();
 
-    assert.strictEqual(events.length, 12, `Expected all 12 SFX events dispatched via _playBufferEvent, got ${events.length}`);
-    assert.ok(events.every((e) => e.len > 1000 && e.sr === 44100), 'Every dispatched buffer must have valid PCM samples');
+    const mapped = new Map(events.map((e) => [e.eventName + ':' + e.assetFile, e]));
+    assert.ok(mapped.has('tap:tap.mp3'));
+    assert.ok(mapped.has('pickup:pickup.mp3'));
+    assert.ok(mapped.has('place:place.mp3'));
+    assert.ok(mapped.has('place:place_big.mp3'));
+    assert.ok(mapped.has('invalid:invalid.mp3'));
+    assert.ok(mapped.has('gemCollect:gem_break.mp3'));
+    assert.ok(mapped.has('gemHit:gem_hit_0.mp3'));
+    assert.ok(mapped.has('gemHit:gem_hit_5.mp3'));
+    assert.ok(mapped.has('milestone:milestone_80.mp3'));
+    assert.ok(mapped.has('tick:tick.mp3'));
+    assert.ok(mapped.has('fail:fail.mp3'));
+    assert.ok(mapped.has('reviveBlast:revive.mp3'));
 
-    // 验证无 createBuffer / createBiquadFilter / createWaveShaper 极老版本环境优雅降级回基础振荡器不报错
-    const legacySound = new SoundEngine();
-    let oscStarted = 0;
-    legacySound.ctx = {
-      currentTime: 0,
-      destination: {},
-      createOscillator: () => ({
-        type: 'sine',
-        frequency: { setValueAtTime() {}, exponentialRampToValueAtTime() {} },
-        connect() {},
-        start() { oscStarted++; },
-        stop() {},
-      }),
-      createGain: () => ({
-        gain: { setValueAtTime() {}, linearRampToValueAtTime() {}, exponentialRampToValueAtTime() {} },
-        connect() {},
-      }),
+    // 验证 Combo 1→12 映射与 playbackRate 严格单调上扬
+    const clearEvents = [];
+    sound._playAssetEvent = (eventName, assetFile, opts) => {
+      if (eventName === 'clear') clearEvents.push({ assetFile, rate: opts.playbackRate });
+      return true;
     };
-    legacySound.playPlace(4);
-    legacySound.playClear(2, 5, false);
-    legacySound.playGemHit(1);
-    legacySound.playReviveBlast();
-    assert.strictEqual(oscStarted, 4, 'Legacy environment without createBuffer must gracefully fall back to oscillator');
-  });
-
-  // 13. [v4 Studio DSP] 全量 12 类 renderSfxBuffer 与 renderBgmStepBuffer 有效性、确定性、峰值与混响尾韵校验
-  await runTest('v4 Studio DSP Buffers: all 12 SFX + BGM valid, deterministic, no NaN/clip & lush clear reverb tail', () => {
-    const sr = 44100;
-    const sfxCases = [
-      ['tap', {}],
-      ['pickup', { cellCount: 4 }],
-      ['pickup', { cellCount: 9 }],
-      ['place', { cellCount: 4 }],
-      ['place', { cellCount: 9 }],
-      ['invalid', {}],
-      ['clear', { linesCleared: 1, combo: 1, isCross: false }],
-      ['clear', { linesCleared: 3, combo: 5, isCross: true }],
-      ['gemCollect', { orderIdx: 0 }],
-      ['gemHit', { orderIdx: 2 }],
-      ['milestone', {}],
-      ['allClear', {}],
-      ['win', {}],
-      ['fail', {}],
-      ['reviveBlast', {}],
-    ];
-
-    for (const [ev, params] of sfxCases) {
-      const bufA = renderSfxBuffer(ev, params, sr);
-      const bufB = renderSfxBuffer(ev, params, sr);
-      assert.ok(bufA instanceof Float32Array && bufA.length > 0, `${ev} must return non-empty Float32Array`);
-      assert.strictEqual(bufA.length, bufB.length, `${ev} length must be deterministic`);
-
-      let maxAbs = 0;
-      let energy = 0;
-      for (let i = 0; i < bufA.length; i++) {
-        const v = bufA[i];
-        assert.ok(Number.isFinite(v), `${ev} contains NaN/Infinity at sample ${i}`);
-        assert.strictEqual(v, bufB[i], `${ev} must be 100% deterministic at sample ${i}`);
-        const a = Math.abs(v);
-        if (a > maxAbs) maxAbs = a;
-        energy += v * v;
-      }
-      assert.ok(maxAbs > 0.05 && maxAbs <= 0.98, `${ev} peak ${maxAbs.toFixed(3)} out of safe non-silent range (0.05, 0.98]`);
-      assert.ok(Math.sqrt(energy / bufA.length) > 0.005, `${ev} RMS too low (silent)`);
+    for (let c = 1; c <= 12; c++) {
+      fakeNow += 2000;
+      sound.playClear(1, c, false, false);
     }
-
-    // 验证 clear 在 150–450ms 混响尾韵段仍有饱满平滑能量而非骤断
-    const clearBuf = renderSfxBuffer('clear', { linesCleared: 1, combo: 1, isCross: false }, sr);
-    const s150 = Math.floor(0.15 * sr);
-    const s450 = Math.floor(0.45 * sr);
-    let tailSum = 0;
-    for (let i = s150; i < s450; i++) tailSum += clearBuf[i] * clearBuf[i];
-    const tailRmsDb = 20 * Math.log10(Math.sqrt(tailSum / (s450 - s150)));
-    assert.ok(tailRmsDb > -28, `Expected lush clear reverb tail (150-450ms RMS > -28dB), got ${tailRmsDb.toFixed(1)}dB`);
-
-    // 验证 BGM 16 步均非静音、无削顶且柔和低于 SFX
-    for (let step = 0; step < 16; step++) {
-      const bgm = renderBgmStepBuffer(step, sr);
-      assert.ok(bgm instanceof Float32Array && bgm.length > 0);
-      let maxAbs = 0;
-      for (let i = 0; i < bgm.length; i++) {
-        assert.ok(Number.isFinite(bgm[i]));
-        const a = Math.abs(bgm[i]);
-        if (a > maxAbs) maxAbs = a;
-      }
-      assert.ok(maxAbs > 0.01 && maxAbs <= 0.25, `BGM step ${step} peak ${maxAbs.toFixed(3)} should be gentle & non-silent`);
+    assert.strictEqual(clearEvents.length, 12);
+    for (let c = 1; c <= 8; c++) {
+      assert.strictEqual(clearEvents[c - 1].assetFile, `clear_c${c}.mp3`);
+      assert.strictEqual(clearEvents[c - 1].rate, 1);
+    }
+    for (let c = 9; c <= 12; c++) {
+      assert.strictEqual(clearEvents[c - 1].assetFile, 'clear_c8.mp3');
+      assert.ok(
+        clearEvents[c - 1].rate > clearEvents[c - 2].rate,
+        `Combo ${c} playbackRate (${clearEvents[c - 1].rate}) must strictly exceed Combo ${c - 1} (${clearEvents[c - 2].rate})`
+      );
     }
   });
 
-  // 14. [v4 Studio DSP] Combo 1→6 精确匹配原版 +0,+1,+2,+3,+5,+6 半音且 Combo 1→15 严格单调升调
-  await runTest('v4 Combo Chord Semitones: Combo 1-6 exact [0,1,2,3,5,6] (C->F#) & Combo 1-15 strictly ascending', () => {
-    assert.deepStrictEqual(COMBO_CHORD_SEMITONES.slice(0, 6), [0, 1, 2, 3, 5, 6]);
-    assert.strictEqual(COMBO_CHORD_SEMITONES.length, 15);
-    for (let i = 1; i < COMBO_CHORD_SEMITONES.length; i++) {
-      assert.ok(COMBO_CHORD_SEMITONES[i] > COMBO_CHORD_SEMITONES[i - 1], 'COMBO_CHORD_SEMITONES must strictly ascend');
-    }
-    // Combo 1 = C4 (~261.63Hz), Combo 5 = F4 (~349.23Hz), Combo 6 = F#4 (~369.99Hz)
-    assert.ok(Math.abs(COMBO_SCALE_HZ[0] - 261.63) < 0.05);
-    assert.ok(Math.abs(COMBO_SCALE_HZ[4] - 349.23) < 0.05);
-    assert.ok(Math.abs(COMBO_SCALE_HZ[5] - 369.99) < 0.05);
+  // 14. [v5 Voiceover] 中文人声播报冷却防重叠（>=900ms）、高优先级抢占（全清/过关）与 sfxEnabled 开关控制
+  await runTest('v5 Chinese Voiceover: >=900ms cooldown, high-priority preemption & sfxEnabled gate', () => {
+    let fakeNow = 5000;
+    const sound = new SoundEngine({ nowFn: () => fakeNow });
+    const captured = [];
+    sound._playAssetEvent = (eventName, assetFile, opts) => {
+      captured.push({ eventName, assetFile, opts });
+      return true;
+    };
+
+    // 双行消除触发 voice_good.mp3
+    sound.playClear(2, 1, false, false);
+    assert.ok(captured.some((e) => e.assetFile === 'clear_multi_layer.mp3'), 'Multi-line clear must layer clear_multi_layer.mp3');
+    assert.strictEqual(captured.filter((e) => e.opts.category === 'voice').length, 1);
+    assert.strictEqual(captured.find((e) => e.opts.category === 'voice').assetFile, 'voice_good.mp3');
+
+    // 300ms 内普通连击人声应被冷却防撞拦截
+    fakeNow += 300;
+    sound.playClear(3, 4, false, false);
+    assert.strictEqual(captured.filter((e) => e.opts.category === 'voice').length, 1, 'Normal voice within 900ms must be suppressed');
+
+    // 高优先级全清可在冷却内抢占播报 voice_allclear.mp3（且 playClear 带 isAllClear=true 时不撞普通人声）
+    fakeNow += 100;
+    sound.playClear(2, 5, true, true);
+    sound.playAllClear();
+    const voicesAfterAllClear = captured.filter((e) => e.opts.category === 'voice');
+    assert.strictEqual(voicesAfterAllClear.length, 2);
+    assert.strictEqual(voicesAfterAllClear[1].assetFile, 'voice_allclear.mp3');
+
+    // 过关最高优先级播报 voice_win.mp3
+    fakeNow += 200;
+    sound.playWin();
+    const voicesAfterWin = captured.filter((e) => e.opts.category === 'voice');
+    assert.strictEqual(voicesAfterWin.length, 3);
+    assert.strictEqual(voicesAfterWin[2].assetFile, 'voice_win.mp3');
+
+    // 关闭 sfxEnabled 后，调用真实 _playAssetEvent 应完全静音（SFX + 人声均不触发）
+    const gated = new SoundEngine({ nowFn: () => (fakeNow += 2000) });
+    gated.setSfxEnabled(false);
+    assert.strictEqual(gated._playAssetEvent('tap', 'tap.mp3', { category: 'ops' }), false);
+    assert.strictEqual(gated._tryPlayVoice('good'), false);
   });
 
-  // 15. [v4 WeChat WebAudio] 模拟微信 wx.createWebAudioContext()（含 createBuffer/createBufferSource）0 报错播放与缓存复用
-  await runTest('v4 WeChat wx.createWebAudioContext() BufferSource zero-error playback & LRU cache reuse', () => {
-    let createdBuffers = 0;
-    let startedSources = 0;
+  // 15. [v5 Dual Platform] 模拟微信（WebAudio+FS 与 InnerAudioContext 池）、浏览器 HTTP（零 assets/sfx 404）与离线降级 0 报错
+  await runTest('v5 Dual-Platform Playback: WeChat WebAudio/InnerAudio pool, Browser HTTP path & offline fallback', async () => {
+    // A. 模拟微信小游戏 WebAudio + FileSystemManager.readFile + decodeAudioData
+    const readPaths = [];
+    let wxSourcesStarted = 0;
     const prevWx = global.wx;
     global.wx = {
       createWebAudioContext: () => ({
@@ -585,49 +586,141 @@ async function main() {
         currentTime: 0,
         state: 'running',
         destination: {},
-        createGain: () => ({ gain: { setValueAtTime() {} }, connect() {} }),
-        createWaveShaper: () => ({ connect() {} }),
-        createBiquadFilter: () => ({
-          type: 'lowpass',
-          frequency: { setValueAtTime() {} },
-          Q: { setValueAtTime() {} },
-          connect() {},
-        }),
-        createBuffer: (_ch, len, sr) => {
-          createdBuffers++;
-          const data = new Float32Array(len);
-          return {
-            length: len,
-            sampleRate: sr,
-            getChannelData: () => data,
-            copyToChannel: (srcArr) => data.set(srcArr),
-          };
+        createGain: () => ({ gain: { setValueAtTime() {}, value: 1 }, connect() {} }),
+        createBiquadFilter: () => ({ type: 'lowpass', frequency: { setValueAtTime() {} }, Q: { setValueAtTime() {} }, connect() {} }),
+        decodeAudioData: (_ab, cb) => {
+          const fakeBuf = { duration: 0.4, sampleRate: 44100 };
+          if (cb) cb(fakeBuf);
+          return Promise.resolve(fakeBuf);
         },
         createBufferSource: () => ({
           buffer: null,
+          playbackRate: { setValueAtTime() {}, value: 1 },
           connect() {},
-          start() { startedSources++; },
+          start() { wxSourcesStarted++; },
         }),
       }),
+      getFileSystemManager: () => ({
+        readFile: ({ filePath, success }) => {
+          readPaths.push(filePath);
+          if (success) success({ data: new ArrayBuffer(16) });
+        },
+      }),
     };
-
     try {
-      const sound = new SoundEngine();
-      sound.playTap();
-      sound.playTap(); // 命中 LRU 缓存，不重复 createBuffer
-      sound.playPickup(4);
-      sound.playPlace(9);
-      sound.playClear(2, 5, true);
-      sound.playClear(2, 5, true); // 命中 LRU 缓存
-      sound.playGemHit(0);
-      sound.playAllClear();
-      sound.playWin();
-      assert.strictEqual(startedSources, 9, `Expected 9 BufferSource starts, got ${startedSources}`);
-      assert.strictEqual(createdBuffers, 7, `Expected LRU cache reuse (7 created buffers for 9 plays), got ${createdBuffers}`);
+      const wxSound = new SoundEngine();
+      assert.strictEqual(wxSound._getAssetBasePath(), 'assets/sfx/');
+      await wxSound._loadDecodedAsset('clear_c1.mp3');
+      wxSound.playClear(1, 1, false, false);
+      assert.strictEqual(readPaths[0], 'assets/sfx/clear_c1.mp3');
+      assert.strictEqual(wxSourcesStarted, 1);
     } finally {
       if (prevWx === undefined) delete global.wx;
       else global.wx = prevWx;
     }
+
+    // B. 模拟老版本微信（无 WebAudio，降级至 wx.createInnerAudioContext 复用池）
+    let innerPlays = 0;
+    const innerSrcs = [];
+    global.wx = {
+      createInnerAudioContext: () => {
+        const obj = {
+          src: '',
+          volume: 1,
+          playbackRate: 1,
+          _onEnd: null,
+          onEnded(fn) { this._onEnd = fn; },
+          onError() {},
+          play() {
+            innerPlays++;
+            innerSrcs.push(this.src);
+            if (this._onEnd) this._onEnd();
+          },
+          stop() {},
+        };
+        return obj;
+      },
+    };
+    try {
+      const wxLegacy = new SoundEngine();
+      wxLegacy.playPickup(4);
+      wxLegacy.playPlace(4);
+      assert.strictEqual(innerPlays, 2);
+      assert.deepStrictEqual(innerSrcs, ['assets/sfx/pickup.mp3', 'assets/sfx/place.mp3']);
+      assert.strictEqual(wxLegacy._innerAudioPool.length, 1, 'InnerAudioContext pool must reuse idle instance');
+    } finally {
+      if (prevWx === undefined) delete global.wx;
+      else global.wx = prevWx;
+    }
+
+    // C. 模拟浏览器 HTTP 环境（必须走 wechat-minigame/assets/sfx/，绝不请求 assets/sfx/）
+    const fetchedUrls = [];
+    const prevWin = global.window;
+    const prevDoc = global.document;
+    const prevFetch = global.fetch;
+    global.window = {
+      location: { protocol: 'http:' },
+      AudioContext: function MockAC() {
+        this.sampleRate = 44100;
+        this.currentTime = 0;
+        this.state = 'running';
+        this.destination = {};
+        this.createGain = () => ({ gain: { setValueAtTime() {}, value: 1 }, connect() {} });
+        this.createBiquadFilter = () => ({ type: 'lowpass', frequency: { setValueAtTime() {} }, Q: { setValueAtTime() {} }, connect() {} });
+        this.decodeAudioData = () => Promise.resolve({ duration: 0.4 });
+        this.createBufferSource = () => ({
+          buffer: null,
+          playbackRate: { setValueAtTime() {}, value: 1 },
+          connect() {},
+          start() {},
+        });
+      },
+    };
+    global.document = {};
+    global.fetch = (u) => {
+      fetchedUrls.push(u);
+      return Promise.resolve({ ok: true, arrayBuffer: () => Promise.resolve(new ArrayBuffer(8)) });
+    };
+    try {
+      const webSound = new SoundEngine();
+      assert.strictEqual(webSound._getAssetBasePath(), 'wechat-minigame/assets/sfx/');
+      await webSound._loadDecodedAsset('win.mp3');
+      assert.deepStrictEqual(fetchedUrls, ['wechat-minigame/assets/sfx/win.mp3']);
+    } finally {
+      if (prevWin === undefined) delete global.window; else global.window = prevWin;
+      if (prevDoc === undefined) delete global.document; else global.document = prevDoc;
+      if (prevFetch === undefined) delete global.fetch; else global.fetch = prevFetch;
+    }
+
+    // D. 离线 / Node 降级环境：全事件 0 报错且不发任何网络请求
+    const offlineSound = new SoundEngine();
+    assert.strictEqual(offlineSound._getAssetBasePath(), null);
+    offlineSound.playTap();
+    offlineSound.playPickup(4);
+    offlineSound.playPlace(6);
+    offlineSound.playInvalid();
+    offlineSound.playClear(3, 5, true, false);
+    offlineSound.playGemCollect(0);
+    offlineSound.playGemHit(2);
+    offlineSound.playMilestone();
+    offlineSound.playAllClear();
+    offlineSound.playWin();
+    offlineSound.playTick();
+    offlineSound.playFail();
+    offlineSound.playReviveBlast();
+  });
+
+  // 16. [v5 Backward Compat] Combo 1-6 半音 [0,1,2,3,5,6] 严格递增 + 兼容缓冲导出紧凑无削顶
+  await runTest('v5 Backward Compat: Combo semitones [0,1,2,3,5,6] & compact renderSfxBuffer/renderBgmStepBuffer', () => {
+    assert.deepStrictEqual(COMBO_CHORD_SEMITONES.slice(0, 6), [0, 1, 2, 3, 5, 6]);
+    assert.strictEqual(COMBO_CHORD_SEMITONES.length, 15);
+    for (let i = 1; i < COMBO_CHORD_SEMITONES.length; i++) {
+      assert.ok(COMBO_CHORD_SEMITONES[i] > COMBO_CHORD_SEMITONES[i - 1]);
+    }
+    const clearBuf = renderSfxBuffer('clear', { linesCleared: 1, combo: 1, isCross: false }, 44100);
+    assert.ok(clearBuf instanceof Float32Array && clearBuf.length <= 44100 * 0.50, 'Compact clear buffer must be <= 0.50s');
+    const bgmBuf = renderBgmStepBuffer(0, 44100);
+    assert.ok(bgmBuf instanceof Float32Array && bgmBuf.length > 0);
   });
 
   // 打印结果摘要

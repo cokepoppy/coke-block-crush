@@ -303,7 +303,7 @@ class GameState {
 
       if (this.sound) {
         const isCross = result.clearedRows.length > 0 && result.clearedCols.length > 0;
-        this.sound.playClear(result.linesCleared, this.combo, isCross);
+        this.sound.playClear(result.linesCleared, this.combo, isCross, result.isAllClear);
         if (result.isAllClear) this.sound.playAllClear();
         result.collectedGems.forEach((_, idx) => this.sound.playGemCollect(idx));
       }
@@ -490,7 +490,12 @@ class GameState {
 
     // 死局 5 秒倒计时
     if (this.screen === SCREENS.DEADLOCK_COUNTDOWN && !this.adPending) {
+      const prevSec = Math.ceil(this.deadlockTimer);
       this.deadlockTimer -= dt;
+      const nextSec = Math.ceil(Math.max(0, this.deadlockTimer));
+      if (nextSec < prevSec && nextSec > 0 && this.sound && typeof this.sound.playTick === 'function') {
+        this.sound.playTick();
+      }
       if (this.deadlockTimer <= 0) {
         this.deadlockTimer = 0;
         this.skipDeadlockCountdown();
