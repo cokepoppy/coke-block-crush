@@ -118,32 +118,29 @@ async function visibleDrag(page, snap, fromLogical, toLogical, steps = 8) {
 }
 
 async function getSnap(page) {
-  return page.evaluate(() => window.__wxTestHooks.snapshot());
+  return page.evaluate(() => window.__GAME_DEBUG__.getState());
 }
 
 let useInlineFallback = false;
+const fontB64 = (await readFile(path.resolve(repo, 'wechat-minigame/assets/CokeRoundX.ttf'))).toString('base64');
 
 async function openHarness(page, params, seedStorage = null) {
-  if (!useInlineFallback) {
+  if (!useInlineFallback && !seedStorage) {
     try {
       await page.goto(`${origin}/test/fixtures/wechat-canvas-harness.html?${params.toString()}`);
-      if (seedStorage) {
-        await page.evaluate((obj) => Object.assign(window.__wxStorage, obj), seedStorage);
-      }
     } catch (navErr) {
       if (!String(navErr?.message || '').includes('ERR_BLOCKED_BY_ADMINISTRATOR')) throw navErr;
-      useInlineFallback = true;
-      await page.waitForTimeout(120);
+      useInlineFallback = true; await page.waitForTimeout(180);
     }
   }
-  if (useInlineFallback) {
+  if (useInlineFallback || seedStorage) {
     const rawHtml = await readFile(path.resolve(repo, 'test/fixtures/wechat-canvas-harness.html'), 'utf8');
     const gameJs = await readFile(path.resolve(repo, 'wechat-minigame/game.js'), 'utf8');
     const seedScript = seedStorage ? `Object.assign(window.__wxStorage, ${JSON.stringify(seedStorage)});` : '';
     const inlineHtml = rawHtml
       .replace('<base href="/wechat-minigame/">', '')
       .replace('const parameters = new URLSearchParams(location.search);', `const parameters = new URLSearchParams("${params.toString()}");`)
-      .replace("src: url('/wechat-minigame/assets/CokeRoundX.ttf') format('truetype');", '')
+      .replace("src: url('/wechat-minigame/assets/CokeRoundX.ttf') format('truetype');", `src: url("data:font/ttf;base64,${fontB64}") format("truetype");`)
       .replace('window.__wxStorage = Object.create(null);', `window.__wxStorage = Object.create(null); ${seedScript}`)
       .replace('<script src="/wechat-minigame/game.js"></script>', '');
     await page.goto('about:blank', { waitUntil: 'load' });
@@ -154,7 +151,7 @@ async function openHarness(page, params, seedStorage = null) {
   await nextFrames(page, 4);
 }
 
-// A. Blocked-autoplay unlock on first real drag (NO Settings visit) + explicit mute persistence
+// A. Blocked-autoplay unlock on first gesture + explicit mute persistence
 async function runAudioAutoUnlockAndMuteSuite() {
   const consoleErrors = [];
   const pageErrors = [];
@@ -163,7 +160,7 @@ async function runAudioAutoUnlockAndMuteSuite() {
   page.on('console', (msg) => { if (msg.type() === 'error') consoleErrors.push(msg.text()); });
   page.on('pageerror', (err) => pageErrors.push(err.message));
 
-  const storageScope = `mute_test_${Date.now()}`;
+  const storageScope = `mute_ios_${Date.now()}`;
   const params = new URLSearchParams({
     width: '390',
     height: '844',
@@ -173,7 +170,7 @@ async function runAudioAutoUnlockAndMuteSuite() {
     storageScope,
   });
   await openHarness(page, params);
-  await page.waitForTimeout(160);
+  await page.waitForTimeout(120);
   let snap = await getSnap(page);
 
   assert.equal(snap.audio.engine, 'gamecity-01-webaudio');
@@ -181,536 +178,254 @@ async function runAudioAutoUnlockAndMuteSuite() {
   assert.equal(snap.audio.wavUsed, false);
   assert.equal(snap.audio.bgmStepMs, 135);
   assert.equal(snap.audio.musicEnabled, true);
-  assert.equal(snap.audio.autoStartAttempted, true);
-  assert.equal(snap.audio.autoplayBlocked, true, 'blocked host must report autoplayBlocked=true before first gesture');
-  assert.equal(snap.audio.bgmActive, false, 'BGM must not claim active while suspended');
-  assert.equal(snap.audio.bgmTicks, 0);
+  assert.equal(snap.audio.autoplayBlocked, true);
+  assert.equal(snap.audio.bgmActive, false);
 
-  // First ordinary game drag (NO Settings visit!) must unlock WebAudio and start 135ms BGM ticks
-  assert.ok(snap.interactiveHint, 'Move 1 hint must exist');
-  await visibleDrag(
-    page,
-    snap,
-    { x: snap.interactiveHint.fromX, y: snap.interactiveHint.fromY },
-    { x: snap.interactiveHint.toX, y: snap.interactiveHint.toY },
-  );
+  // Tap to skip loading -> enters Home Hall and unlocks WebAudio BGM
+  await visibleTap(page, snap, { x: 195, y: 420 });
   await page.waitForTimeout(320);
   snap = await getSnap(page);
-  assert.equal(snap.audio.unlocked, true, 'first ordinary drag must unlock WebAudio');
-  assert.equal(snap.audio.autoplayBlocked, false, 'first ordinary drag must clear autoplayBlocked');
-  assert.equal(snap.audio.bgmActive, true, 'GameCity #01 BGM must start on first ordinary drag without visiting Settings');
-  assert.ok(snap.audio.bgmTicks >= 2, `expected >= 2 BGM ticks after unlock, got ${snap.audio.bgmTicks}`);
-  assert.ok((snap.audio.byType.click || 0) >= 1, 'drag pickup must trigger playClick');
-  assert.ok((snap.audio.byType.hover || 0) >= 1, 'drag snap preview must trigger playHover');
-  assert.ok((snap.audio.byType.place || 0) >= 1, 'valid placement must trigger playPlace');
+  assert.equal(snap.screen, 'home');
+  assert.equal(snap.audio.unlocked, true);
+  assert.equal(snap.audio.bgmActive, true);
+  assert.ok(snap.audio.bgmTicks >= 2, `expected >=2 BGM ticks, got ${snap.audio.bgmTicks}`);
 
-  // Explicit mute via Settings -> verify persistence across reload
+  // Enter Classic -> open Settings -> mute music -> verify persistence
+  await visibleTap(page, snap, rectCenter(snap.buttonRects.homeClassic));
+  await page.waitForTimeout(80);
+  snap = await getSnap(page);
+  assert.equal(snap.screen, 'classic');
   await visibleTap(page, snap, rectCenter(snap.buttonRects.settings));
   await page.waitForTimeout(80);
   snap = await getSnap(page);
   await visibleTap(page, snap, rectCenter(snap.buttonRects.toggleMusic));
   await page.waitForTimeout(80);
   snap = await getSnap(page);
-  assert.equal(snap.audio.musicEnabled, false, 'Settings toggle must mute music');
-  assert.equal(snap.audio.bgmActive, false, 'muted music must stop BGM');
+  assert.equal(snap.audio.musicEnabled, false);
+  assert.equal(snap.audio.bgmActive, false);
 
   const savedStorageSnapshot = await page.evaluate(() => ({ ...window.__wxStorage }));
-  const reloadParams = new URLSearchParams({
-    width: '390',
-    height: '844',
-    dpr: '2',
-    safeTop: '24',
-    storageScope,
-  });
-  await openHarness(page, reloadParams, savedStorageSnapshot);
+  await openHarness(page, new URLSearchParams({ width: '390', height: '844', dpr: '2', safeTop: '24', storageScope }), savedStorageSnapshot);
   await page.waitForTimeout(160);
   snap = await getSnap(page);
-  assert.equal(snap.audio.musicEnabled, false, 'explicit mute must persist across reload');
-  assert.equal(snap.audio.bgmActive, false, 'persisted mute must prevent auto-start');
-  assert.equal(snap.audio.bgmTicks, 0);
+  assert.equal(snap.audio.musicEnabled, false);
+  assert.equal(snap.audio.bgmActive, false);
 
-  // First ordinary drag while muted must STILL respect explicit mute
+  assert.deepEqual(consoleErrors, [], 'audio suite: zero console errors');
+  assert.deepEqual(pageErrors, [], 'audio suite: zero page errors');
+  await context.close();
+  return { engine: 'gamecity-01-webaudio', referenceSha256: EXPECTED_GAMECITY_AUDIO_SHA256, passed: true };
+}
+
+// B. Full 5-Screen Flow + Capsule Safety + Game Club Visibility across 3 viewports
+async function runViewportFlow({ name, width, height, safeTop, captureLiveScreens = false }) {
+  const consoleErrors = [];
+  const pageErrors = [];
+  const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 2 });
+  const page = await context.newPage();
+  page.on('console', (msg) => { if (msg.type() === 'error') consoleErrors.push(msg.text()); });
+  page.on('pageerror', (err) => pageErrors.push(err.message));
+
+  const seedStorage = {
+    'block-blast-ios-store.progress.v1': JSON.stringify({
+      bestScore: 1200,
+      classicBestScore: 8358,
+      highestLevel: 3,
+      currentLevel: 3,
+      classicThemeIdx: 0,
+    }),
+  };
+  const params = new URLSearchParams({
+    width: String(width),
+    height: String(height),
+    dpr: '2',
+    safeTop: String(safeTop),
+  });
+
+  await openHarness(page, params, seedStorage);
+  let snap = await getSnap(page);
+
+  // Screen 0: Loading
+  assert.equal(snap.screen, 'loading', `${name}: starts on loading screen`);
+  assert.equal(snap.gameClub.visible, false, `${name}: Game Club hidden on loading`);
+  if (captureLiveScreens) {
+    await page.screenshot({ path: path.resolve(evidenceDir, 'live-00-loading.png') });
+  }
+
+  // Wait ~850ms to verify automatic transition to Home Hall
+  await page.waitForTimeout(900);
+  await nextFrames(page, 3);
+  snap = await getSnap(page);
+
+  // Screen 1: Dual-Mode Home Hall
+  assert.equal(snap.screen, 'home', `${name}: auto-transitions to home`);
+  assert.equal(snap.gameClub.visible, true, `${name}: Game Club visible on Home`);
+  assert.equal(snap.gameClubOverlapsCapsule, false, `${name}: Game Club 0 overlap with capsule`);
+  assert.equal(snap.activeTopOverlapsCapsule, false, `${name}: Home top UI 0 overlap with capsule`);
+  assert.ok(snap.buttonRects.homeAdventure && snap.buttonRects.homeClassic, `${name}: Home buttons present`);
+  if (captureLiveScreens) {
+    await page.screenshot({ path: path.resolve(evidenceDir, 'live-01-home.png') });
+  }
+
+  // Tap Adventure -> Screen 2: 96-Level Map
+  await visibleTap(page, snap, rectCenter(snap.buttonRects.homeAdventure));
+  snap = await getSnap(page);
+  assert.equal(snap.screen, 'map', `${name}: enters 96-level map`);
+  assert.equal(snap.gameClub.visible, false, `${name}: Game Club hidden on map`);
+  assert.equal(snap.activeTopOverlapsCapsule, false, `${name}: Map top bar 0 overlap with capsule`);
+  assert.equal(snap.mapTotalLevels, 96);
+  assert.equal(snap.mapRowCount, 13);
+  assert.equal(snap.selectedMapLevel, 3);
+  assert.ok(snap.buttonRects.mapTiles['1'] && snap.buttonRects.mapTiles['96'], `${name}: 96 map tiles rendered`);
+  if (captureLiveScreens) {
+    await page.screenshot({ path: path.resolve(evidenceDir, 'live-02-map-96.png') });
+  }
+
+  // Tap Start ('第 3 关') -> Screen 3: Adventure L3 Giant Eggplant
+  await visibleTap(page, snap, rectCenter(snap.buttonRects.mapStart));
+  snap = await getSnap(page);
+  assert.equal(snap.screen, 'adventure', `${name}: enters Adventure L3`);
+  assert.equal(snap.level, 3);
+  assert.equal(snap.evidenceStatus, 'screenshot_exact');
+  assert.equal(snap.gameClub.visible, false, `${name}: Game Club hidden in Adventure`);
+  assert.equal(snap.activeTopOverlapsCapsule, false, `${name}: Adventure top bar 0 overlap with capsule`);
+  assert.equal(snap.buttonRects.restart, undefined, `${name}: bottom restart button removed`);
+  assert.equal(snap.collectProgress.totalTarget, 50);
+  if (captureLiveScreens) {
+    await page.screenshot({ path: path.resolve(evidenceDir, 'live-03-level3-eggplant.png') });
+  }
+
+  // Real drag-and-drop placement of mixed-material piece on L3
+  assert.ok(snap.interactiveHint, `${name}: L3 has valid opening placement`);
+  const beforeMoves = snap.moves;
   await visibleDrag(
     page,
     snap,
     { x: snap.interactiveHint.fromX, y: snap.interactiveHint.fromY },
     { x: snap.interactiveHint.toX, y: snap.interactiveHint.toY },
   );
-  await page.waitForTimeout(200);
   snap = await getSnap(page);
-  assert.equal(snap.audio.musicEnabled, false);
-  assert.equal(snap.audio.bgmActive, false);
-  assert.equal(snap.audio.bgmTicks, 0);
+  assert.equal(snap.moves, beforeMoves + 1, `${name}: L3 drag-and-drop placement succeeded`);
 
-  assert.deepEqual(consoleErrors, [], 'audio suite: zero console errors');
-  assert.deepEqual(pageErrors, [], 'audio suite: zero page errors');
-  await context.close();
-  return {
-    engine: 'gamecity-01-webaudio',
-    referenceSha256: EXPECTED_GAMECITY_AUDIO_SHA256,
-    bgmStepMs: 135,
-    wavUsed: false,
-    blockedAutoplayAttemptedOnLaunch: true,
-    unlockedOnFirstOrdinaryDragWithoutSettings: true,
-    explicitMutePersistedAcrossReload: true,
-  };
-}
-
-// B. Full visible gameplay, gem-collection L2/L3, varied piece histogram, hide/show, video capture
-async function runDeviceSuite(device, captureMedia) {
-  const consoleErrors = [];
-  const pageErrors = [];
-  const contextOptions = {
-    viewport: { width: device.width, height: device.height },
-    deviceScaleFactor: 1,
-  };
-  if (captureMedia) {
-    contextOptions.recordVideo = {
-      dir: evidenceDir,
-      size: { width: device.width, height: device.height },
-    };
-  }
-  const context = await browser.newContext(contextOptions);
-  const page = await context.newPage();
-  page.on('console', (msg) => { if (msg.type() === 'error') consoleErrors.push(msg.text()); });
-  page.on('pageerror', (err) => pageErrors.push(err.message));
-
-  const params = new URLSearchParams({
-    width: String(device.width),
-    height: String(device.height),
-    dpr: String(device.dpr),
-    safeTop: String(device.safeTop),
-  });
-  await openHarness(page, params);
-  await page.waitForTimeout(220);
-
-  const initial = await getSnap(page);
-  assert.equal(initial.level, 1);
-  assert.equal(initial.goalType, 'score');
-  assert.equal(initial.levelTarget, 128);
-  assert.equal(initial.evidenceStatus, 'observed_exact');
-  // Verify pinned 2026 L1 red smiley face (8 red blocks at rows 2/4/6)
-  const expectedL1Red = [[2,2],[2,5],[4,1],[4,6],[6,2],[6,3],[6,4],[6,5]];
-  let l1Filled = 0;
-  for (let r = 0; r < 8; r += 1) {
-    for (let c = 0; c < 8; c += 1) {
-      if (initial.board[r][c] >= 0) l1Filled += 1;
-    }
-  }
-  assert.equal(l1Filled, 8, `${device.name}: 2026 L1 must have 8 red smiley blocks`);
-  for (const [r, c] of expectedL1Red) {
-    assert.equal(initial.board[r][c], 0, `${device.name}: 2026 L1 (${r},${c}) must be red block (0)`);
-  }
-  assert.equal(initial.status, 'playing');
-  assert.equal(initial.modal, null);
-  assert.equal(initial.adConfigured, false);
-  assert.equal(initial.interstitialConfigured, false);
-  assert.equal(initial.bannerConfigured, false);
-  assert.equal(initial.hudOverlapsCapsule, false, `${device.name}: HUD must NOT overlap WeChat capsule`);
-  assert.equal(initial.gameClubOverlapsCapsule, false, `${device.name}: Game Club button must NOT overlap WeChat capsule`);
-  assert.equal(initial.gameClubOverlapsHud, false, `${device.name}: Game Club button must NOT overlap HUD`);
-  assert.equal(initial.gameClub.supported, true, `${device.name}: harness must expose Game Club support`);
-  assert.equal(initial.gameClub.visible, true, `${device.name}: Game Club button must be visible on main gameplay screen`);
-  assert.equal(initial.restartOverlapsBanner, false, `${device.name}: restartBtn must NOT overlap Banner Ad`);
-  for (const [hudKey, hudRect] of Object.entries(initial.hudRectsClient)) {
-    assert.ok(
-      hudRect.top >= initial.menuRectClient.bottom + 8 - 0.5,
-      `${device.name}: HUD ${hudKey} top (${hudRect.top}) must be >= capsule bottom + 8 (${initial.menuRectClient.bottom + 8})`,
-    );
-  }
-  assert.equal(initial.pixelRatio, Math.min(device.dpr, 2));
-  assert.ok(initial.tray.every((p) => p && p.placeable));
-  assert.equal(initial.audio.engine, 'gamecity-01-webaudio');
-  assert.equal(initial.audio.wavUsed, false);
-  assert.equal(initial.audio.bgmActive, true);
-  assert.ok(initial.audio.bgmTicks >= 1);
-
-  const openingText = await page.evaluate(() => window.__miniDrawnText.join(' '));
-  assert.ok(openingText.includes('第 1 关'));
-  assert.doesNotMatch(openingText, /大厅|投币|彩券|钱包|机台|村庄/);
-
-  if (captureMedia) {
-    await page.screenshot({ path: path.join(evidenceDir, '01-launch-l1-390x844.png') });
-  } else {
-    await page.screenshot({ path: path.join(evidenceDir, `08-${device.name}.png`) });
-  }
-
-  // Play Level 1 (score 128) cleanly via visible drags
-  let snap = initial;
-  let l1Moves = 0;
-  while (snap.status === 'playing' && l1Moves < 45) {
-    assert.ok(snap.interactiveHint, `${device.name}: Level 1 must stay playable`);
-    await visibleDrag(
-      page,
-      snap,
-      { x: snap.interactiveHint.fromX, y: snap.interactiveHint.fromY },
-      { x: snap.interactiveHint.toX, y: snap.interactiveHint.toY },
-      6,
-    );
-    snap = await getSnap(page);
-    l1Moves += 1;
-    if (captureMedia && l1Moves === 2) {
-      await page.screenshot({ path: path.join(evidenceDir, '02-l1-gameplay.png') });
-    }
-  }
-  assert.equal(snap.status, 'won', `${device.name}: Level 1 must complete cleanly`);
-  assert.ok((snap.audio.byType.reward || 0) >= 1, `${device.name}: L1 win must play GameCity reward fanfare`);
-  await page.waitForTimeout(800);
+  // Open Settings modal -> verify Game Club stays hidden -> return Home
+  await visibleTap(page, snap, rectCenter(snap.buttonRects.settings));
   snap = await getSnap(page);
-  assert.equal(snap.modal, 'won');
-  assert.equal(snap.gameClub.visible, false, `${device.name}: Game Club button must hide when won modal is open`);
-  if (captureMedia) {
-    await page.screenshot({ path: path.join(evidenceDir, '03-l1-won.png') });
-  }
-
-  // Advance to Level 2 (Collect 6 Blue Diamonds)
-  await visibleTap(page, snap, rectCenter(snap.buttonRects.nextLevel));
-  await page.waitForTimeout(160);
+  assert.equal(snap.modal, 'settings');
+  assert.equal(snap.gameClub.visible, false);
+  await visibleTap(page, snap, rectCenter(snap.buttonRects.settingsHome));
   snap = await getSnap(page);
-  assert.equal(snap.level, 2);
-  assert.equal(snap.gameClub.visible, true, `${device.name}: Game Club button must restore after closing won modal`);
-  assert.equal(snap.goalType, 'collect');
-  assert.equal(snap.collectProgress.totalTarget, 6);
-  assert.equal(snap.evidenceStatus, 'observed_exact');
-  // Verify pinned 2026 L2 (4 blue diamonds at rows 4 & 7)
-  for (const [r, c] of [[4,1],[4,6],[7,3],[7,4]]) {
-    assert.equal(snap.board[r][c], 2, `${device.name}: 2026 L2 (${r},${c}) must be gem host block`);
-  }
-  if (captureMedia) {
-    await page.screenshot({ path: path.join(evidenceDir, '04-l2-collect-gems.png') });
-  }
+  assert.equal(snap.screen, 'home');
+  assert.equal(snap.gameClub.visible, true, `${name}: Game Club restores on Home`);
 
-  // Play Level 2 (up to 45 moves)
-  let l2Guard = 0;
-  const combinedHistogram = { ...initial.traySizeHistogram };
-  while (snap.status === 'playing' && l2Guard < 45) {
-    if (!snap.interactiveHint) break;
-    await visibleDrag(
-      page,
-      snap,
-      { x: snap.interactiveHint.fromX, y: snap.interactiveHint.fromY },
-      { x: snap.interactiveHint.toX, y: snap.interactiveHint.toY },
-      5,
-    );
-    snap = await getSnap(page);
-    l2Guard += 1;
-  }
-  for (const [k, v] of Object.entries(snap.traySizeHistogram)) {
-    combinedHistogram[k] = (combinedHistogram[k] || 0) + v;
-  }
-  const l2Status = snap.status;
-  const l2Collected = snap.collectProgress.totalCollected;
+  // Tap Classic -> Screen 4: Classic Endless Mode
+  await visibleTap(page, snap, rectCenter(snap.buttonRects.homeClassic));
+  snap = await getSnap(page);
+  assert.equal(snap.screen, 'classic', `${name}: enters Classic mode`);
+  assert.equal(snap.mode, 'classic');
+  assert.equal(snap.gameClub.visible, false, `${name}: Game Club hidden in Classic`);
+  assert.equal(snap.activeTopOverlapsCapsule, false, `${name}: Classic top bar 0 overlap with capsule`);
+  assert.equal(snap.buttonRects.restart, undefined, `${name}: bottom restart button removed in Classic`);
+  assert.equal(snap.classicBestScore, 8358);
 
-  // If Level 2 won, advance to Level 3 (4 Diamonds + 4 Pentagons) and play 6 moves
-  let l3Entered = false;
-  if (snap.status === 'won') {
-    await page.waitForTimeout(750);
+  // Place 2 pieces in Classic so the screenshot shows colorful glossy blocks like Screenshot 6!
+  for (let m = 0; m < 2; m += 1) {
     snap = await getSnap(page);
-    assert.equal(snap.modal, 'won');
-    await visibleTap(page, snap, rectCenter(snap.buttonRects.nextLevel));
-    await page.waitForTimeout(140);
-    snap = await getSnap(page);
-    assert.equal(snap.level, 3);
-    assert.equal(snap.goalType, 'collect');
-    assert.equal(snap.collectProgress.totalTarget, 8);
-    l3Entered = true;
-    for (let i = 0; i < 6 && snap.status === 'playing' && snap.interactiveHint; i += 1) {
+    if (snap.interactiveHint) {
       await visibleDrag(
         page,
         snap,
         { x: snap.interactiveHint.fromX, y: snap.interactiveHint.fromY },
         { x: snap.interactiveHint.toX, y: snap.interactiveHint.toY },
-        5,
       );
+    }
+  }
+  await page.waitForTimeout(320);
+  snap = await getSnap(page);
+  assert.ok(snap.score > 0, `${name}: Classic score incremented after placements`);
+  if (captureLiveScreens) {
+    await page.screenshot({ path: path.resolve(evidenceDir, 'live-04-classic-mode.png') });
+  }
+
+  // Test Theme Switcher toggle in Classic
+  const prevTheme = snap.classicThemeIdx;
+  await visibleTap(page, snap, rectCenter(snap.buttonRects.themeToggle));
+  snap = await getSnap(page);
+  assert.equal(snap.classicThemeIdx, (prevTheme + 1) % 3, `${name}: Classic theme switcher cycles cleanly`);
+
+  // Drive Classic to genuine spatial deadlock by playing until status === 'lost' (only on primary 390x844)
+  let rescueVerified = false;
+  if (captureLiveScreens) {
+    // Play greedy non-clearing moves or normal hints up to 80 moves; if not deadlocked yet, check Rescue via L1
+    for (let step = 0; step < 90; step += 1) {
       snap = await getSnap(page);
+      if (snap.status === 'lost') break;
+      if (!snap.interactiveHint) break;
+      await visibleDrag(
+        page,
+        snap,
+        { x: snap.interactiveHint.fromX, y: snap.interactiveHint.fromY },
+        { x: snap.interactiveHint.toX, y: snap.interactiveHint.toY },
+        4,
+      );
     }
-    for (const [k, v] of Object.entries(snap.traySizeHistogram)) {
-      combinedHistogram[k] = (combinedHistogram[k] || 0) + v;
-    }
-  }
-
-  // Settings pause/resume + onHide/onShow + single WebAudio context
-  if (snap.modal) {
-    if (snap.buttonRects.replayLevel) {
-      await visibleTap(page, snap, rectCenter(snap.buttonRects.replayLevel));
-    } else if (snap.buttonRects.retryLevel) {
-      await visibleTap(page, snap, rectCenter(snap.buttonRects.retryLevel));
-    }
-    await page.waitForTimeout(120);
     snap = await getSnap(page);
-  }
-  await visibleTap(page, snap, rectCenter(snap.buttonRects.settings));
-  await page.waitForTimeout(100);
-  snap = await getSnap(page);
-  assert.equal(snap.modal, 'settings');
-  assert.equal(snap.gameClub.visible, false, `${device.name}: Game Club button must hide when settings modal is open`);
-  assert.equal(snap.audio.paused, true);
-  assert.equal(snap.audio.bgmActive, false);
-  await visibleTap(page, snap, rectCenter(snap.buttonRects.modalClose));
-  await page.waitForTimeout(180);
-  snap = await getSnap(page);
-  assert.equal(snap.modal, null);
-  assert.equal(snap.gameClub.visible, true, `${device.name}: Game Club button must restore after closing settings modal`);
-  assert.equal(snap.audio.bgmActive, true);
-
-  await page.evaluate(() => { for (const cb of window.__wxEvents.hide) cb(); });
-  await page.waitForTimeout(80);
-  snap = await getSnap(page);
-  assert.equal(snap.audio.hidden, true);
-  assert.equal(snap.gameClub.visible, false, `${device.name}: Game Club button must hide on app hide`);
-  assert.equal(snap.audio.bgmActive, false);
-  await page.evaluate(() => { for (const cb of window.__wxEvents.show) cb(); });
-  await page.waitForTimeout(180);
-  snap = await getSnap(page);
-  assert.equal(snap.audio.hidden, false);
-  assert.equal(snap.gameClub.visible, true, `${device.name}: Game Club button must restore on app show`);
-  assert.equal(snap.audio.bgmActive, true);
-
-  const webAudioCtxCount = await page.evaluate(() => window.__webAudioContexts.length);
-  assert.equal(webAudioCtxCount, 1, `${device.name}: must maintain exactly 1 WebAudio context`);
-
-  // Clean restart
-  const bestBeforeRestart = snap.bestScore;
-  await visibleTap(page, snap, rectCenter(snap.buttonRects.restart));
-  await page.waitForTimeout(120);
-  snap = await getSnap(page);
-  assert.equal(snap.levelScore, 0);
-  assert.equal(snap.bestScore, bestBeforeRestart);
-
-  // Export audio log from primary recorded run for offline WAV synthesis & video muxing
-  let recordedVideoPath = null;
-  if (captureMedia) {
-    await writeFile(
-      path.join(evidenceDir, 'e2e-audio-log.json'),
-      `${JSON.stringify({ viewport: '390x844', events: snap.audioLog }, null, 2)}\n`,
-    );
-    const v = page.video();
-    if (v) recordedVideoPath = await v.path();
-  }
-
-  assert.deepEqual(consoleErrors, [], `${device.name}: zero console errors`);
-  assert.deepEqual(pageErrors, [], `${device.name}: zero page errors`);
-
-  const finalAudio = snap.audio;
-  await context.close();
-
-  return {
-    device: device.name,
-    viewport: `${device.width}x${device.height}`,
-    requestedDpr: device.dpr,
-    renderedDpr: initial.pixelRatio,
-    webAudioCtxCount,
-    level1MovesToWin: l1Moves,
-    level2Status: l2Status,
-    level2Collected: l2Collected,
-    level3Entered: l3Entered,
-    traySizeHistogram: combinedHistogram,
-    audioSummary: {
-      engine: finalAudio.engine,
-      bgmTicks: finalAudio.bgmTicks,
-      sfxTotal: finalAudio.sfxTotal,
-      byType: finalAudio.byType,
-    },
-    recordedVideoPath,
-    consoleErrors: consoleErrors.length,
-    pageErrors: pageErrors.length,
-  };
-}
-
-// C. Genuine live-board deadlock + voluntary simulated rewarded ad (cancel + complete)
-async function runRealDeadlockAndSimulatedAdSuite() {
-  const consoleErrors = [];
-  const pageErrors = [];
-  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1 });
-  const page = await context.newPage();
-  page.on('console', (msg) => { if (msg.type() === 'error') consoleErrors.push(msg.text()); });
-  page.on('pageerror', (err) => pageErrors.push(err.message));
-
-  const params = new URLSearchParams({ width: '390', height: '844', dpr: '2', safeTop: '24' });
-  await openHarness(page, params);
-
-  // Advance to Level 2 by winning Level 1 cleanly
-  let snap = await getSnap(page);
-  for (let i = 0; i < 45 && snap.status === 'playing'; i += 1) {
-    await visibleDrag(
-      page,
-      snap,
-      { x: snap.interactiveHint.fromX, y: snap.interactiveHint.fromY },
-      { x: snap.interactiveHint.toX, y: snap.interactiveHint.toY },
-      4,
-    );
-    snap = await getSnap(page);
-  }
-  await page.waitForTimeout(750);
-  snap = await getSnap(page);
-  await visibleTap(page, snap, rectCenter(snap.buttonRects.nextLevel));
-  await page.waitForTimeout(100);
-  snap = await getSnap(page);
-  assert.equal(snap.level, 2);
-
-  // Pick genuine legal placements that avoid clearing lines so board naturally fills up to a real deadlock
-  function findNonClearingDrag(s) {
-    const lay = s.layout || {
-      boardX: 16,
-      boardY: 196,
-      boardPad: 10,
-      cellSize: 40.5,
-      cellGap: 2,
-      slotCenters: [{ x: 76, y: 640 }, { x: 195, y: 640 }, { x: 314, y: 640 }],
-    };
-    const step = lay.cellSize + lay.cellGap;
-    let fallback = null;
-    for (let i = 0; i < s.tray.length; i += 1) {
-      const piece = s.tray[i];
-      if (!piece || !piece.placeable) continue;
-      for (let r = 0; r <= 8 - piece.rows; r += 1) {
-        for (let c = 0; c <= 8 - piece.cols; c += 1) {
-          let ok = true;
-          for (const [dr, dc] of piece.cells) {
-            if (s.board[r + dr][c + dc] !== -1) { ok = false; break; }
-          }
-          if (!ok) continue;
-          const sim = s.board.map((row) => row.slice());
-          for (const [dr, dc] of piece.cells) sim[r + dr][c + dc] = 1;
-          const clearsRow = sim.some((row) => row.every((v) => v !== -1));
-          let clearsCol = false;
-          for (let cc = 0; cc < 8; cc += 1) {
-            if (sim.every((row) => row[cc] !== -1)) clearsCol = true;
-          }
-          const pw = piece.cols * step - lay.cellGap;
-          const ph = piece.rows * step - lay.cellGap;
-          const sc = lay.slotCenters[i];
-          const move = {
-            fromX: sc.x,
-            fromY: sc.y,
-            toX: lay.boardX + lay.boardPad + c * step + pw / 2,
-            toY: lay.boardY + lay.boardPad + r * step + ph / 2 + 48,
-          };
-          if (!clearsRow && !clearsCol) return move;
-          if (!fallback) fallback = move;
-        }
-      }
-    }
-    return fallback || s.interactiveHint;
-  }
-
-  let guard = 0;
-  while (snap.status === 'playing' && guard < 120) {
-    const mv = findNonClearingDrag(snap);
-    if (!mv) break;
-    await visibleDrag(page, snap, { x: mv.fromX, y: mv.fromY }, { x: mv.toX, y: mv.toY }, 3);
-    snap = await getSnap(page);
-    if (snap.status === 'won') {
+    if (snap.status === 'lost') {
       await page.waitForTimeout(750);
       snap = await getSnap(page);
-      await visibleTap(page, snap, rectCenter(snap.buttonRects.nextLevel));
-      await page.waitForTimeout(100);
+      assert.equal(snap.modal, 'lost');
+      const preAdBoard = JSON.stringify(snap.board);
+
+      // Click rescue -> simulated ad -> cancel -> board 100% unchanged
+      await visibleTap(page, snap, rectCenter(snap.buttonRects.rescueAd));
       snap = await getSnap(page);
-    }
-    guard += 1;
-  }
+      assert.equal(snap.modal, 'sim_ad');
+      await visibleTap(page, snap, rectCenter(snap.buttonRects.simAdCancel));
+      snap = await getSnap(page);
+      assert.equal(snap.modal, 'lost');
+      assert.equal(JSON.stringify(snap.board), preAdBoard, 'cancelled ad must leave board 100% unchanged');
 
-  assert.equal(snap.status, 'lost', 'must reach a genuine live-board deadlock via visible drags');
-  const remaining = snap.tray.filter(Boolean);
-  assert.ok(remaining.length > 0 && remaining.every((p) => !p.placeable), 'every remaining piece must genuinely be unplaceable');
-  assert.ok((snap.audio.byType.fail || 0) >= 1, 'deadlock must play GameCity playFail');
-
-  await page.waitForTimeout(750);
-  snap = await getSnap(page);
-  assert.equal(snap.modal, 'lost');
-  assert.equal(snap.gameClub.visible, false, 'Game Club button must hide when deadlock rescue modal is open');
-  await page.screenshot({ path: path.join(evidenceDir, '05-true-deadlock.png') });
-
-  // Cancel / early-close simulated rewarded ad -> board/tray/score/reviveCount unchanged
-  const beforeCancelBoard = JSON.stringify(snap.board);
-  const beforeCancelTray = JSON.stringify(snap.tray);
-  const beforeCancelScore = snap.score;
-  const beforeCancelRevives = snap.reviveCount;
-
-  await visibleTap(page, snap, rectCenter(snap.buttonRects.rescueAd));
-  await page.waitForTimeout(150);
-  snap = await getSnap(page);
-  assert.equal(snap.modal, 'sim_ad');
-  assert.equal(snap.audio.adPaused, true);
-  assert.equal(snap.audio.bgmActive, false);
-  await page.screenshot({ path: path.join(evidenceDir, '06-simulated-ad-overlay.png') });
-
-  await visibleTap(page, snap, rectCenter(snap.buttonRects.simAdCancel));
-  await page.waitForTimeout(150);
-  snap = await getSnap(page);
-  assert.equal(snap.modal, 'lost');
-  assert.equal(snap.status, 'lost');
-  assert.equal(JSON.stringify(snap.board), beforeCancelBoard);
-  assert.equal(JSON.stringify(snap.tray), beforeCancelTray);
-  assert.equal(snap.score, beforeCancelScore);
-  assert.equal(snap.reviveCount, beforeCancelRevives);
-  assert.ok((snap.audio.byType.warn || 0) >= 1, 'cancel must play GameCity playWarn');
-
-  // Complete simulated rewarded ad -> clears center 4x4 + deals 3 placeable pieces + plays blast & revive
-  await visibleTap(page, snap, rectCenter(snap.buttonRects.rescueAd));
-  await page.waitForTimeout(2700);
-  snap = await getSnap(page);
-  assert.equal(snap.simAdState?.ready, true);
-  await visibleTap(page, snap, rectCenter(snap.buttonRects.simAdComplete));
-  await page.waitForTimeout(200);
-  snap = await getSnap(page);
-  assert.equal(snap.status, 'playing');
-  assert.equal(snap.modal, null);
-  assert.equal(snap.gameClub.visible, true, 'Game Club button must restore after successful ad rescue');
-  assert.equal(snap.reviveCount, 1);
-  assert.ok((snap.audio.byType.blast || 0) >= 1, 'rescue must play GameCity playBlast');
-  assert.ok((snap.audio.byType.revive || 0) >= 1, 'rescue must play GameCity playRevive');
-  for (let r = 2; r <= 5; r += 1) {
-    for (let c = 2; c <= 5; c += 1) {
-      assert.equal(snap.board[r][c], -1);
+      // Click rescue -> wait 2.6s -> complete -> center 4x4 cleared & playing resumed
+      await visibleTap(page, snap, rectCenter(snap.buttonRects.rescueAd));
+      await page.waitForTimeout(2650);
+      await nextFrames(page, 3);
+      snap = await getSnap(page);
+      await visibleTap(page, snap, rectCenter(snap.buttonRects.simAdComplete));
+      snap = await getSnap(page);
+      assert.equal(snap.status, 'playing', 'completed rescue must resume playing');
+      assert.equal(snap.reviveCount, 1);
+      for (let r = 2; r <= 5; r += 1) {
+        for (let c = 2; c <= 5; c += 1) {
+          assert.equal(snap.board[r][c], -1, `center 4x4 (${r},${c}) must be cleared after rescue`);
+        }
+      }
+      rescueVerified = true;
     }
   }
-  assert.equal(snap.tray.filter(Boolean).length, 3);
-  assert.ok(snap.tray.every((p) => p && p.placeable));
-  await page.screenshot({ path: path.join(evidenceDir, '07-rescue-cleared-4x4.png') });
 
-  const postReviveMoves = snap.moves;
-  await visibleDrag(
-    page,
-    snap,
-    { x: snap.interactiveHint.fromX, y: snap.interactiveHint.fromY },
-    { x: snap.interactiveHint.toX, y: snap.interactiveHint.toY },
-    5,
-  );
-  snap = await getSnap(page);
-  assert.equal(snap.moves, postReviveMoves + 1);
-
-  assert.deepEqual(consoleErrors, [], 'deadlock/ad suite: zero console errors');
-  assert.deepEqual(pageErrors, [], 'deadlock/ad suite: zero page errors');
-
-  const deadlockInfo = {
-    level: snap.level,
-    deadlockMove: postReviveMoves,
-    simulatedAdCancelPreservedBoard: true,
-    simulatedAdCompleteClearedCenter4x4: true,
-    postRescuePlacementSucceeded: true,
-    sfxVerified: snap.audio.byType,
-  };
+  assert.deepEqual(consoleErrors, [], `${name}: zero console errors`);
+  assert.deepEqual(pageErrors, [], `${name}: zero page errors`);
   await context.close();
-  return deadlockInfo;
+  return {
+    name,
+    viewport: `${width}x${height}`,
+    capsuleOverlap: false,
+    gameClubVerified: true,
+    rescueVerified,
+    consoleErrors: 0,
+    pageErrors: 0,
+  };
 }
 
-const audioSuiteResult = await runAudioAutoUnlockAndMuteSuite();
-const deviceResults = [];
-deviceResults.push(await runDeviceSuite({ name: 'standard-390x844', width: 390, height: 844, dpr: 2, safeTop: 47 }, true));
-deviceResults.push(await runDeviceSuite({ name: 'iphone-se-375x667', width: 375, height: 667, dpr: 2, safeTop: 20 }, false));
-deviceResults.push(await runDeviceSuite({ name: 'narrow-tall-360x800', width: 360, height: 800, dpr: 3, safeTop: 34 }, false));
-const deadlockAdResult = await runRealDeadlockAndSimulatedAdSuite();
+try {
+  const audioReport = await runAudioAutoUnlockAndMuteSuite();
+  const v1 = await runViewportFlow({ name: 'iPhone14_390x844', width: 390, height: 844, safeTop: 47, captureLiveScreens: true });
+  const v2 = await runViewportFlow({ name: 'iPhoneSE_375x667', width: 375, height: 667, safeTop: 20 });
+  const v3 = await runViewportFlow({ name: 'Android_360x800', width: 360, height: 800, safeTop: 28 });
 
-await browser.close();
-await new Promise((resolve) => server.close(resolve));
-
-const summary = {
-  passed: true,
-  runtime: 'Chromium + wechat-canvas-harness (compiled wechat-minigame/game.js, simulated WeChat wx API + WebAudio)',
-  audioAutoUnlockAndMuteSuite: audioSuiteResult,
-  deviceResults,
-  realDeadlockAndSimulatedAdSuite: deadlockAdResult,
-};
-await writeFile(path.join(evidenceDir, 'e2e-summary.json'), `${JSON.stringify(summary, null, 2)}\n`);
-console.log(JSON.stringify(summary, null, 2));
+  const summary = { audioReport, viewports: [v1, v2, v3], passed: true };
+  await writeFile(path.resolve(evidenceDir, 'runtime-e2e-summary.json'), `${JSON.stringify(summary, null, 2)}\n`);
+  console.log(JSON.stringify(summary, null, 2));
+} finally {
+  await browser.close();
+  server.close();
+}

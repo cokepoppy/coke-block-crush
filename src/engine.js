@@ -2,30 +2,62 @@ import { ZH } from './locale-zh.js';
 
 export const GRID_SIZE = 8;
 export const BOARD_SIZE = GRID_SIZE;
+export const ADVENTURE_TOTAL_LEVELS = 96;
 
-// Exact 7 saturated bevel-facet colors from accepted GameCity #01
+// Exact 7 saturated bevel-facet colors matching iOS Block Blast! v1.9.131
 export const PALETTE = Object.freeze([
-  { name: 'red', base: '#F03B3B', top: '#FF7D7D', left: '#FB5757', right: '#C92424', bottom: '#9E1515' },
+  { name: 'red', base: '#EE3A3A', top: '#FF7D7D', left: '#FB5757', right: '#C92424', bottom: '#9E1515' },
   { name: 'orange', base: '#FF8419', top: '#FFC06E', left: '#FFA142', right: '#D96106', bottom: '#AE4700' },
-  { name: 'yellow', base: '#FFC714', top: '#FFF08A', left: '#FFD94A', right: '#D99E00', bottom: '#AD7A00' },
-  { name: 'green', base: '#32C944', top: '#85F291', left: '#53DF63', right: '#1E9E2E', bottom: '#127A20' },
+  { name: 'yellow', base: '#F5BE20', top: '#FFF08A', left: '#FFD94A', right: '#D49408', bottom: '#A87000' },
+  { name: 'green', base: '#2DC43F', top: '#7CF289', left: '#4EDB5F', right: '#1C9A2C', bottom: '#11751E' },
   { name: 'cyan', base: '#20C2F2', top: '#87E7FF', left: '#4ED3FA', right: '#0D96C4', bottom: '#077099' },
-  { name: 'blue', base: '#3973FF', top: '#8CB0FF', left: '#5B8EFF', right: '#1F52D1', bottom: '#123AA3' },
-  { name: 'purple', base: '#9D4DFF', top: '#CF9EFF', left: '#B675FF', right: '#762AD6', bottom: '#5819AD' },
+  { name: 'blue', base: '#3D6FF5', top: '#8AB0FF', left: '#5C8BFF', right: '#2350CC', bottom: '#163A9E' },
+  { name: 'purple', base: '#9A4CF2', top: '#CF9BFF', left: '#B674FF', right: '#7529CF', bottom: '#5718A6' },
 ]);
 
 export const GEM_STYLES = Object.freeze({
-  diamond: { id: 'diamond', name: '蓝钻', fill: '#38bdf8', light: '#e0f2fe', dark: '#0284c7', tileBase: '#d4a373' },
-  pentagon: { id: 'pentagon', name: '橙晶', fill: '#fb923c', light: '#ffedd5', dark: '#c2410c', tileBase: '#d4a373' },
-  star: { id: 'star', name: '金星', fill: '#facc15', light: '#fef9c3', dark: '#ca8a04', tileBase: '#d4a373' },
-  ruby: { id: 'ruby', name: '红宝', fill: '#f43f5e', light: '#ffe4e6', dark: '#be123c', tileBase: '#d4a373' },
-  spike: { id: 'spike', name: '紫晶', fill: '#e879f9', light: '#fae8ff', dark: '#a21caf', tileBase: '#d4a373' },
-  emerald: { id: 'emerald', name: '绿钻', fill: '#4ade80', light: '#dcfce7', dark: '#15803d', tileBase: '#d4a373' },
+  diamond: { id: 'diamond', name: '蓝钻', fill: '#1EC8FF', light: '#D6F6FF', dark: '#0369A1', tileBase: '#C9A063' },
+  pentagon: { id: 'pentagon', name: '橙晶', fill: '#FF8C14', light: '#FFE8B8', dark: '#B44200', tileBase: '#C9A063' },
+  star: { id: 'star', name: '金星', fill: '#FACC15', light: '#FEF9C3', dark: '#B45309', tileBase: '#C9A063' },
+  ruby: { id: 'ruby', name: '红宝', fill: '#F43F5E', light: '#FFE4E6', dark: '#9F1239', tileBase: '#C9A063' },
+  spike: { id: 'spike', name: '紫晶', fill: '#D946EF', light: '#FAE8FF', dark: '#86198F', tileBase: '#C9A063' },
+  emerald: { id: 'emerald', name: '绿钻', fill: '#22C55E', light: '#DCFCE7', dark: '#15803D', tileBase: '#C9A063' },
 });
 
-// Exact 29 shapes with weights calibrated to observed FILGA 2024-01 Adventure trays:
-// ~1% 1-cell, ~7% 2-cell, ~24% 3-cell, ~40% 4-cell, ~18% 5-cell, ~4% 6-cell, ~6% 3x3 (9-cell).
-// Tiny 1x1/1x2 pieces NEVER dominate the tray.
+// Exact 13-row, 96-cell irregular jigsaw silhouette transcribed pixel-for-pixel
+// from iOS App Store Block Blast! v1.9.131_109_B (docs/ios-reference/04-adventure-96-map.jpg).
+// 11 columns (0..10), numbered bottom-to-top (row 0 = bottom, row 12 = top), left-to-right 1..96.
+export const ADVENTURE_MAP_ROWS = Object.freeze([
+  { row: 0, startCol: 0, endCol: 10, startLevel: 1, endLevel: 11 },   // 11 cells
+  { row: 1, startCol: 1, endCol: 9, startLevel: 12, endLevel: 20 },   // 9 cells
+  { row: 2, startCol: 2, endCol: 9, startLevel: 21, endLevel: 28 },   // 8 cells
+  { row: 3, startCol: 3, endCol: 8, startLevel: 29, endLevel: 34 },   // 6 cells
+  { row: 4, startCol: 2, endCol: 7, startLevel: 35, endLevel: 40 },   // 6 cells
+  { row: 5, startCol: 2, endCol: 8, startLevel: 41, endLevel: 47 },   // 7 cells
+  { row: 6, startCol: 2, endCol: 9, startLevel: 48, endLevel: 55 },   // 8 cells
+  { row: 7, startCol: 1, endCol: 9, startLevel: 56, endLevel: 64 },   // 9 cells
+  { row: 8, startCol: 1, endCol: 8, startLevel: 65, endLevel: 72 },   // 8 cells
+  { row: 9, startCol: 1, endCol: 8, startLevel: 73, endLevel: 80 },   // 8 cells
+  { row: 10, startCol: 2, endCol: 8, startLevel: 81, endLevel: 87 },  // 7 cells
+  { row: 11, startCol: 2, endCol: 7, startLevel: 88, endLevel: 93 },  // 6 cells
+  { row: 12, startCol: 4, endCol: 6, startLevel: 94, endLevel: 96 },  // 3 cells
+]);
+
+export const ADVENTURE_MAP_CELLS = Object.freeze(
+  (() => {
+    const cells = [];
+    for (const r of ADVENTURE_MAP_ROWS) {
+      let lvl = r.startLevel;
+      for (let col = r.startCol; col <= r.endCol; col += 1) {
+        cells.push(Object.freeze({ level: lvl, row: r.row, col }));
+        lvl += 1;
+      }
+    }
+    return cells;
+  })(),
+);
+
+// 31 polyomino shapes with balanced natural weights (tiny 1x1/1x2 pieces never dominate).
 export const SHAPES = Object.freeze([
   { id: 0, label: '单格', cells: [[0, 0]], weight: 1 },
   { id: 1, label: '横二格', cells: [[0, 0], [0, 1]], weight: 5 },
@@ -56,9 +88,46 @@ export const SHAPES = Object.freeze([
   { id: 26, label: '倒丁字方块', cells: [[1, 0], [1, 1], [1, 2], [0, 1]], weight: 7 },
   { id: 27, label: '曲折方块', cells: [[0, 1], [0, 2], [1, 0], [1, 1]], weight: 5 },
   { id: 28, label: '曲折方块', cells: [[0, 0], [0, 1], [1, 1], [1, 2]], weight: 5 },
+  { id: 29, label: '四格折角', cells: [[0, 0], [0, 1], [1, 1], [2, 1]], weight: 6 },
+  { id: 30, label: '四格折角', cells: [[0, 0], [0, 1], [1, 0], [2, 0]], weight: 6 },
 ]);
 
-// Helper to build 8x8 board + gem matrix from coordinate specs
+const CHAR_COLOR = Object.freeze({
+  R: 0,
+  O: 1,
+  Y: 2,
+  G: 3,
+  C: 4,
+  B: 5,
+  P: 6,
+});
+
+const CHAR_GEM = Object.freeze({
+  D: 'diamond',
+  N: 'pentagon',
+  S: 'star',
+  U: 'ruby',
+  K: 'spike',
+  E: 'emerald',
+});
+
+function parsePixelArtBoard(rows) {
+  const blocks = [];
+  const gems = [];
+  for (let r = 0; r < GRID_SIZE; r += 1) {
+    const rowStr = rows[r] || '........';
+    for (let c = 0; c < GRID_SIZE; c += 1) {
+      const ch = rowStr[c] || '.';
+      if (ch in CHAR_COLOR) {
+        blocks.push([r, c, CHAR_COLOR[ch]]);
+      } else if (ch in CHAR_GEM) {
+        gems.push([r, c, CHAR_GEM[ch]]);
+      }
+    }
+  }
+  return { blocks, gems };
+}
+
 function buildBoardSpec(blocks = [], gems = []) {
   const board = Array.from({ length: GRID_SIZE }, () => Array(GRID_SIZE).fill(-1));
   const gemGrid = Array.from({ length: GRID_SIZE }, () => Array(GRID_SIZE).fill(null));
@@ -69,446 +138,564 @@ function buildBoardSpec(blocks = [], gems = []) {
   }
   for (const [r, c, gemType] of gems) {
     if (r >= 0 && r < GRID_SIZE && c >= 0 && c < GRID_SIZE) {
-      board[r][c] = 2; // golden gem host block
+      board[r][c] = 2; // wooden sand-gold gem crate host marker
       gemGrid[r][c] = gemType;
     }
   }
   return { board, gemGrid };
 }
 
+function makeAuthoredLevel({
+  level,
+  title,
+  goalType,
+  target,
+  collectTargets = null,
+  evidenceStatus = 'ios_v1_9_style_authored',
+  evidenceRef,
+  art,
+  solvableAssist = false,
+  openingWave = null,
+}) {
+  const parsed = parsePixelArtBoard(art);
+  return Object.freeze({
+    level,
+    title,
+    goalType,
+    target,
+    collectTargets: collectTargets ? Object.freeze({ ...collectTargets }) : null,
+    evidenceStatus,
+    evidenceRef,
+    unknownCells: Object.freeze([]),
+    blocks: Object.freeze(parsed.blocks),
+    gems: Object.freeze(parsed.gems),
+    solvableAssist,
+    openingWave,
+  });
+}
+
 /**
- * Pinned Target Official Build & Season (2026-season-v1):
- * Hungry Studio — Block Blast! Adventure Master (iOS, Mar 2026 Bird-Silhouette Weekly Adventure Season)
- * Sources (single continuous 2026 season verified by identical Bird-Silhouette Adventure jigsaw across both parts):
- *  - NOVA_2026_P1 (2026-03-06): https://www.youtube.com/watch?v=xVpOH2LS8yM (L1–L10)
- *  - NOVA_2026_P2 (2026-03-06): https://www.youtube.com/watch?v=_f5K-c-iaB8 (L11–L20)
+ * Pinned Target Official Build (block-blast-ios-store-v1):
+ * Hungry Studio — Block Blast! Adventure Master (iOS App Store v1.9.131_109_B)
  *
- * Evidence status contract:
- *  - 'observed_exact': All 64 cells of the settled initial 8x8 board (prior to Move 1),
- *    goal/counters, and level number are directly legible and cell-for-cell verified (20 levels: L1–L20).
- *  - 'partial_occluded': 0 levels in this pinned 2026 season (no modal-occluded or jump-cut initial boards).
- *  - 'unverified_provisional': Beyond L20 (L21+); no public footage from this pinned 2026 Bird-Silhouette
- *    season was recovered (NOT claimed as original replicas).
- *
- * Cross-season / cross-era recordings (Jan 2024 FILGA Palm-Tree season, 2026-03-04 CherieGaming L19,
- * and 2026-08-30 RSQ World Horse-Silhouette season) are explicitly excluded so zero cross-season mixing occurs.
+ * Honest Evidence Classification:
+ *  - 'screenshot_exact': Directly verified cell-for-cell / pixel-for-pixel from the 6 owner-supplied
+ *    real-device iOS screenshots in docs/ios-reference/ (Loading logo 02, Dual-Mode Home 03,
+ *    96-Level Jigsaw Silhouette Map 04, L3 Giant Eggplant board + goals + Wave 1 mixed tray 05,
+ *    and Classic Mode UI 06).
+ *  - 'ios_v1_9_style_authored': L1–L2, L4–L20, and L21–L96 authored to faithfully match the
+ *    iOS v1.9.131 full-canvas pixel-art + Wooden Sand-Gold Gem Crate + mixed-material dealing style.
  */
 export const PINNED_TARGET_BUILD = Object.freeze({
   product: 'Block Blast! Adventure Master',
   developer: 'Hungry Studio',
   packageId: 'com.block.juggle',
-  era: 'iOS Mar 2026 (Bird-Silhouette Weekly Adventure Season)',
-  seasonId: '2026-03-bird-silhouette',
-  sources: Object.freeze([
-    {
-      id: 'NOVA_2026_P1',
-      url: 'https://www.youtube.com/watch?v=xVpOH2LS8yM',
-      publisher: "Nova's Puzzle Den",
-      publishedAt: '2026-03-06',
-      levels: 'L1-L10',
-    },
-    {
-      id: 'NOVA_2026_P2',
-      url: 'https://www.youtube.com/watch?v=_f5K-c-iaB8',
-      publisher: "Nova's Puzzle Den",
-      publishedAt: '2026-03-06',
-      levels: 'L11-L20',
-    },
+  version: 'v1.9.131_109_B',
+  era: 'iOS App Store Real-Device Edition (v1.9.131_109_B)',
+  seasonId: 'ios-store-v1.9.131-96-map',
+  referenceScreenshots: Object.freeze([
+    'docs/ios-reference/01-hungry-studio-splash.jpg',
+    'docs/ios-reference/02-block-blast-loading.jpg',
+    'docs/ios-reference/03-home-dual-mode.jpg',
+    'docs/ios-reference/04-adventure-96-map.jpg',
+    'docs/ios-reference/05-adventure-level3-eggplant.jpg',
+    'docs/ios-reference/06-classic-mode.jpg',
   ]),
-  verifiedExactLevels: Object.freeze([
-    1, 2, 3, 4, 5, 6, 7, 8, 9, 10,
+  screenshotExactLevels: Object.freeze([3]),
+  authoredStyleLevels: Object.freeze([
+    1, 2, 4, 5, 6, 7, 8, 9, 10,
     11, 12, 13, 14, 15, 16, 17, 18, 19, 20,
   ]),
-  partialOccludedLevels: Object.freeze([]),
 });
 
 export const ADVENTURE_LEVELS = Object.freeze([
-  {
+  // L1: Welcoming Red Apple pixel-art board (clears briskly in ~6-10 moves)
+  makeAuthoredLevel({
     level: 1,
-    title: '红颜笑脸',
-    goalType: 'score',
-    target: 128,
-    evidenceStatus: 'observed_exact',
-    evidenceRef: 'NOVA_2026_P1 xVpOH2LS8yM @ 00:09 (8 red blocks smiley face, score 128)',
-    unknownCells: [],
-    blocks: [
-      [2, 2, 0], [2, 5, 0],
-      [4, 1, 0], [4, 6, 0],
-      [6, 2, 0], [6, 3, 0], [6, 4, 0], [6, 5, 0],
-    ],
-    gems: [],
+    title: '红润苹果',
+    goalType: 'collect',
+    target: 12,
+    collectTargets: { diamond: 12 },
+    evidenceStatus: 'ios_v1_9_style_authored',
+    evidenceRef: 'iOS v1.9.131 style-authored L1 full-canvas Red Apple pixel art + 6 Wooden Diamond Crates (collect 12)',
     solvableAssist: true,
-  },
-  {
+    art: [
+      '....GG..',
+      '...G....',
+      '..RRRR..',
+      '.RRDDRR.',
+      '.RDDRDR.',
+      '.RRDDRR.',
+      '..RRRR..',
+      '........',
+    ],
+  }),
+
+  // L2: Vibrant Golden Crown pixel-art board (clears smoothly in ~8-12 moves)
+  makeAuthoredLevel({
     level: 2,
-    title: '蓝钻初探',
-    goalType: 'collect',
-    target: 6,
-    collectTargets: { diamond: 6 },
-    evidenceStatus: 'observed_exact',
-    evidenceRef: 'NOVA_2026_P1 xVpOH2LS8yM @ 00:40 (4 blue diamonds, collect 6)',
-    unknownCells: [],
-    blocks: [],
-    gems: [
-      [4, 1, 'diamond'], [4, 6, 'diamond'],
-      [7, 3, 'diamond'], [7, 4, 'diamond'],
-    ],
-    solvableAssist: true,
-  },
-  {
-    level: 3,
-    title: '双晶映辉',
-    goalType: 'collect',
-    target: 8,
-    collectTargets: { diamond: 4, pentagon: 4 },
-    evidenceStatus: 'observed_exact',
-    evidenceRef: 'NOVA_2026_P1 xVpOH2LS8yM @ 01:06 (2 diamonds + 2 pentagons, collect 4+4)',
-    unknownCells: [],
-    blocks: [],
-    gems: [
-      [0, 2, 'diamond'], [0, 5, 'diamond'],
-      [5, 1, 'pentagon'], [5, 6, 'pentagon'],
-    ],
-    solvableAssist: true,
-  },
-  {
-    level: 4,
-    title: '星钻六芒',
+    title: '金耀皇冠',
     goalType: 'collect',
     target: 16,
-    collectTargets: { diamond: 5, pentagon: 5, star: 6 },
-    evidenceStatus: 'observed_exact',
-    evidenceRef: 'NOVA_2026_P1 xVpOH2LS8yM @ 01:38 (4 stars + 2 diamonds, collect D5/N5/S6)',
-    unknownCells: [],
-    blocks: [],
-    gems: [
-      [0, 2, 'star'], [0, 5, 'star'],
-      [3, 1, 'diamond'], [3, 6, 'diamond'],
-      [7, 2, 'star'], [7, 5, 'star'],
+    collectTargets: { diamond: 8, ruby: 8 },
+    evidenceStatus: 'ios_v1_9_style_authored',
+    evidenceRef: 'iOS v1.9.131 style-authored L2 Golden Crown pixel art + 8 Wooden Gem Crates (collect D8/U8)',
+    solvableAssist: true,
+    art: [
+      '........',
+      '.Y.YY.Y.',
+      '.Y.YY.Y.',
+      '.YDUUDY.',
+      '.YUDDUY.',
+      '.YYYYYY.',
+      '..OOOO..',
+      '........',
     ],
-    solvableAssist: false,
-  },
-  {
+  }),
+
+  // L3: 100% SCREENSHOT-EXACT GIANT EGGPLANT (docs/ios-reference/05-adventure-level3-eggplant.jpg)
+  // Exact 4 Green stem + 14 Purple skin + 10 Wooden Gem Crates (4 Blue Diamonds + 6 Orange Pentagons) = 28 cells
+  makeAuthoredLevel({
+    level: 3,
+    title: '紫韵大茄',
+    goalType: 'collect',
+    target: 50,
+    collectTargets: { diamond: 25, pentagon: 25 },
+    evidenceStatus: 'screenshot_exact',
+    evidenceRef: 'docs/ios-reference/05-adventure-level3-eggplant.jpg (exact 8x8 Giant Eggplant + D25/N25 + Wave 1 mixed tray)',
+    solvableAssist: true,
+    art: [
+      '.....G..',
+      '....GGG.',
+      '....PPP.',
+      '...PNDP.',
+      '..PNDNP.',
+      '.PNDNP..',
+      '.PDNP...',
+      '.PPP....',
+    ],
+    openingWave: Object.freeze([
+      // Left: 3x2 J-shape — (0,1),(1,1) Green + (2,0),(2,1) Wooden Crate (pentagon)
+      Object.freeze({ shapeId: 22, color: 3, cellGems: Object.freeze([null, null, 'pentagon', 'pentagon']) }),
+      // Middle: 3x3 inverted-L — (0,0),(0,1),(2,2) Blue + (0,2) pentagon + (1,2) diamond
+      Object.freeze({ shapeId: 20, color: 5, cellGems: Object.freeze([null, null, 'pentagon', 'diamond', null]) }),
+      // Right: 3x2 inverted-L — (0,0) pentagon + (0,1) diamond + (1,1),(2,1) Yellow
+      Object.freeze({ shapeId: 29, color: 2, cellGems: Object.freeze(['pentagon', 'diamond', null, null]) }),
+    ]),
+  }),
+
+  // L4: Sweet Strawberry pixel art
+  makeAuthoredLevel({
+    level: 4,
+    title: '甜心草莓',
+    goalType: 'collect',
+    target: 24,
+    collectTargets: { star: 12, pentagon: 12 },
+    evidenceRef: 'iOS v1.9.131 style-authored L4 Strawberry pixel art + Wooden Gem Crates (S12/N12)',
+    art: [
+      '..GGGG..',
+      '.GGRRGG.',
+      '.RNSNSR.',
+      '.RSNNSR.',
+      '..RNSR..',
+      '..RSSR..',
+      '...RR...',
+      '........',
+    ],
+  }),
+
+  // L5: Watermelon Slice pixel art (score challenge)
+  makeAuthoredLevel({
     level: 5,
-    title: '三色星环',
-    goalType: 'collect',
-    target: 18,
-    collectTargets: { diamond: 6, ruby: 6, star: 6 },
-    evidenceStatus: 'observed_exact',
-    evidenceRef: 'NOVA_2026_P1 xVpOH2LS8yM @ 02:25 (8 gems ring, collect D6/U6/S6)',
-    unknownCells: [],
-    blocks: [],
-    gems: [
-      [1, 3, 'diamond'], [1, 4, 'diamond'],
-      [3, 0, 'star'], [3, 7, 'star'],
-      [4, 1, 'ruby'], [4, 6, 'ruby'],
-      [6, 3, 'diamond'], [6, 4, 'diamond'],
+    title: '翡翠西瓜',
+    goalType: 'score',
+    target: 480,
+    evidenceRef: 'iOS v1.9.131 style-authored L5 Watermelon pixel art (score 480)',
+    art: [
+      '........',
+      '...RR...',
+      '..RURR..',
+      '.RRURRR.',
+      '.RURRUR.',
+      '.GRRRRG.',
+      '.GGGGGG.',
+      '........',
     ],
-    solvableAssist: false,
-  },
-  {
+  }),
+
+  // L6: Twin Cherries pixel art
+  makeAuthoredLevel({
     level: 6,
-    title: '红宝盛宴',
+    title: '双樱蜜果',
     goalType: 'collect',
-    target: 72,
-    collectTargets: { ruby: 72 },
-    gemFeastType: 'ruby',
-    evidenceStatus: 'observed_exact',
-    evidenceRef: 'NOVA_2026_P1 xVpOH2LS8yM @ 04:01 (8 rubies + all-ruby feast trays, collect 72)',
-    unknownCells: [],
-    blocks: [],
-    gems: [
-      [1, 0, 'ruby'], [1, 1, 'ruby'], [1, 6, 'ruby'], [1, 7, 'ruby'],
-      [4, 3, 'ruby'], [4, 4, 'ruby'],
-      [7, 3, 'ruby'], [7, 4, 'ruby'],
+    target: 30,
+    collectTargets: { ruby: 16, diamond: 14 },
+    evidenceRef: 'iOS v1.9.131 style-authored L6 Twin Cherries pixel art (U16/D14)',
+    art: [
+      '...GG...',
+      '..G..G..',
+      '.G....G.',
+      '.RR..RR.',
+      'RUDRRDUR',
+      'RDURRUDR',
+      '.RR..RR.',
+      '........',
     ],
-    solvableAssist: false,
-  },
-  {
+  }),
+
+  // L7: Glowing Heart pixel art
+  makeAuthoredLevel({
     level: 7,
-    title: '紫晶宝冠',
-    goalType: 'collect',
-    target: 26,
-    collectTargets: { diamond: 8, pentagon: 9, spike: 9 },
-    evidenceStatus: 'observed_exact',
-    evidenceRef: 'NOVA_2026_P1 xVpOH2LS8yM @ 04:40 (8 gems crown rows 3-4, collect D8/N9/K9)',
-    unknownCells: [],
-    blocks: [],
-    gems: [
-      [3, 3, 'diamond'], [3, 4, 'diamond'],
-      [4, 1, 'pentagon'], [4, 2, 'spike'], [4, 3, 'diamond'],
-      [4, 4, 'diamond'], [4, 5, 'spike'], [4, 6, 'pentagon'],
-    ],
-    solvableAssist: false,
-  },
-  {
-    level: 8,
-    title: '底线三晶',
-    goalType: 'collect',
-    target: 33,
-    collectTargets: { diamond: 11, pentagon: 11, ruby: 11 },
-    evidenceStatus: 'observed_exact',
-    evidenceRef: 'NOVA_2026_P1 xVpOH2LS8yM @ 05:33 (6 gems rows 2 & 7, collect D11/N11/U11)',
-    unknownCells: [],
-    blocks: [],
-    gems: [
-      [2, 2, 'pentagon'], [2, 5, 'pentagon'],
-      [7, 1, 'ruby'], [7, 2, 'diamond'], [7, 5, 'diamond'], [7, 6, 'ruby'],
-    ],
-    solvableAssist: false,
-  },
-  {
-    level: 9,
-    title: '赤甲城垣',
-    goalType: 'score',
-    target: 380,
-    evidenceStatus: 'observed_exact',
-    evidenceRef: 'NOVA_2026_P1 xVpOH2LS8yM @ 06:51 (24 red blocks, score 380)',
-    unknownCells: [],
-    blocks: [
-      [0, 0, 0], [0, 2, 0], [0, 5, 0], [0, 7, 0],
-      [1, 0, 0], [1, 7, 0],
-      [3, 2, 0], [3, 3, 0], [3, 4, 0], [3, 5, 0],
-      [5, 1, 0], [5, 2, 0], [5, 3, 0], [5, 4, 0], [5, 5, 0], [5, 6, 0],
-      [6, 0, 0], [6, 3, 0], [6, 4, 0], [6, 7, 0],
-      [7, 2, 0], [7, 3, 0], [7, 4, 0], [7, 5, 0],
-    ],
-    gems: [],
-    solvableAssist: false,
-  },
-  {
-    level: 10,
-    title: '烈焰面具',
-    goalType: 'score',
-    target: 500,
-    evidenceStatus: 'observed_exact',
-    evidenceRef: 'NOVA_2026_P1 xVpOH2LS8yM @ 08:30 (18 red blocks, score 500)',
-    unknownCells: [],
-    blocks: [
-      [0, 1, 0], [0, 6, 0],
-      [1, 1, 0], [1, 3, 0], [1, 4, 0], [1, 6, 0],
-      [2, 1, 0], [2, 6, 0],
-      [3, 1, 0], [3, 3, 0], [3, 4, 0], [3, 6, 0],
-      [4, 0, 0], [4, 7, 0],
-      [5, 2, 0], [5, 5, 0],
-      [6, 3, 0], [6, 4, 0],
-    ],
-    gems: [],
-    solvableAssist: false,
-  },
-  {
-    level: 11,
-    title: '蔚蓝城堡',
-    goalType: 'score',
-    target: 600,
-    evidenceStatus: 'observed_exact',
-    evidenceRef: 'NOVA_2026_P2 _f5K-c-iaB8 @ 00:06 (24 blue blocks, score 600)',
-    unknownCells: [],
-    blocks: [
-      [0, 2, 5], [0, 5, 5],
-      [1, 2, 5], [1, 3, 5], [1, 4, 5], [1, 5, 5],
-      [2, 0, 5], [2, 2, 5], [2, 5, 5], [2, 7, 5],
-      [4, 1, 5], [4, 6, 5],
-      [5, 3, 5], [5, 4, 5],
-      [6, 1, 5], [6, 2, 5], [6, 5, 5], [6, 6, 5],
-      [7, 1, 5], [7, 2, 5], [7, 3, 5], [7, 4, 5], [7, 5, 5], [7, 6, 5],
-    ],
-    gems: [],
-    solvableAssist: false,
-  },
-  {
-    level: 12,
-    title: '苍穹双翼',
-    goalType: 'score',
-    target: 700,
-    evidenceStatus: 'observed_exact',
-    evidenceRef: 'NOVA_2026_P2 _f5K-c-iaB8 @ 01:43 (22 blue blocks, score 700)',
-    unknownCells: [],
-    blocks: [
-      [0, 0, 5], [0, 1, 5], [0, 6, 5], [0, 7, 5],
-      [1, 3, 5], [1, 4, 5],
-      [2, 1, 5], [2, 2, 5], [2, 5, 5], [2, 6, 5],
-      [3, 3, 5], [3, 4, 5],
-      [5, 3, 5], [5, 4, 5],
-      [6, 0, 5], [6, 1, 5], [6, 2, 5], [6, 5, 5], [6, 6, 5], [6, 7, 5],
-      [7, 3, 5], [7, 4, 5],
-    ],
-    gems: [],
-    solvableAssist: false,
-  },
-  {
-    level: 13,
-    title: '星芒紫棘',
-    goalType: 'collect',
-    target: 14,
-    collectTargets: { star: 7, spike: 7 },
-    evidenceStatus: 'observed_exact',
-    evidenceRef: 'NOVA_2026_P2 _f5K-c-iaB8 @ 02:40 (8 gems, collect S7/K7)',
-    unknownCells: [],
-    blocks: [],
-    gems: [
-      [3, 2, 'spike'], [3, 5, 'spike'],
-      [6, 0, 'star'], [6, 1, 'star'], [6, 6, 'star'], [6, 7, 'star'],
-      [7, 0, 'spike'], [7, 7, 'spike'],
-    ],
-    solvableAssist: false,
-  },
-  {
-    level: 14,
-    title: '金星橙塔',
-    goalType: 'collect',
-    target: 18,
-    collectTargets: { star: 9, pentagon: 9 },
-    evidenceStatus: 'observed_exact',
-    evidenceRef: 'NOVA_2026_P2 _f5K-c-iaB8 @ 03:58 (8 gems, collect S9/N9)',
-    unknownCells: [],
-    blocks: [],
-    gems: [
-      [0, 0, 'star'], [0, 1, 'star'], [0, 6, 'star'], [0, 7, 'star'],
-      [2, 2, 'pentagon'], [2, 5, 'pentagon'],
-      [4, 2, 'pentagon'], [4, 5, 'pentagon'],
-    ],
-    solvableAssist: false,
-  },
-  {
-    level: 15,
-    title: '星红宝座',
-    goalType: 'collect',
-    target: 25,
-    collectTargets: { star: 12, ruby: 13 },
-    evidenceStatus: 'observed_exact',
-    evidenceRef: 'NOVA_2026_P2 _f5K-c-iaB8 @ 04:55 (10 gems, collect S12/U13)',
-    unknownCells: [],
-    blocks: [],
-    gems: [
-      [1, 2, 'ruby'], [1, 5, 'ruby'],
-      [4, 0, 'star'], [4, 7, 'star'],
-      [6, 3, 'star'], [6, 4, 'star'],
-      [7, 1, 'ruby'], [7, 3, 'star'], [7, 4, 'star'], [7, 6, 'ruby'],
-    ],
-    solvableAssist: false,
-  },
-  {
-    level: 16,
-    title: '红宝狂欢',
-    goalType: 'collect',
-    target: 84,
-    collectTargets: { ruby: 84 },
-    gemFeastType: 'ruby',
-    evidenceStatus: 'observed_exact',
-    evidenceRef: 'NOVA_2026_P2 _f5K-c-iaB8 @ 06:37 (10 rubies + all-ruby feast trays, collect 84)',
-    unknownCells: [],
-    blocks: [],
-    gems: [
-      [0, 2, 'ruby'], [0, 5, 'ruby'],
-      [4, 0, 'ruby'], [4, 7, 'ruby'],
-      [6, 2, 'ruby'], [6, 3, 'ruby'], [6, 4, 'ruby'], [6, 5, 'ruby'],
-      [7, 3, 'ruby'], [7, 4, 'ruby'],
-    ],
-    solvableAssist: false,
-  },
-  {
-    level: 17,
-    title: '紫橙双阵',
-    goalType: 'collect',
-    target: 32,
-    collectTargets: { spike: 16, pentagon: 16 },
-    evidenceStatus: 'observed_exact',
-    evidenceRef: 'NOVA_2026_P2 _f5K-c-iaB8 @ 07:42 (10 gems, collect K16/N16)',
-    unknownCells: [],
-    blocks: [],
-    gems: [
-      [2, 0, 'pentagon'], [2, 2, 'pentagon'], [2, 5, 'pentagon'], [2, 7, 'pentagon'],
-      [3, 3, 'spike'], [3, 4, 'spike'],
-      [5, 3, 'spike'], [5, 4, 'spike'],
-      [7, 2, 'pentagon'], [7, 5, 'pentagon'],
-    ],
-    solvableAssist: false,
-  },
-  {
-    level: 18,
-    title: '红橙四隅',
-    goalType: 'collect',
-    target: 36,
-    collectTargets: { ruby: 18, pentagon: 18 },
-    evidenceStatus: 'observed_exact',
-    evidenceRef: 'NOVA_2026_P2 _f5K-c-iaB8 @ 09:32 (8 gems, collect U18/N18)',
-    unknownCells: [],
-    blocks: [],
-    gems: [
-      [0, 0, 'ruby'], [0, 7, 'ruby'],
-      [4, 0, 'ruby'], [4, 2, 'pentagon'], [4, 5, 'pentagon'], [4, 7, 'ruby'],
-      [7, 2, 'pentagon'], [7, 5, 'pentagon'],
-    ],
-    solvableAssist: false,
-  },
-  {
-    level: 19,
-    title: '星钻穹顶',
+    title: '炽热爱心',
     goalType: 'collect',
     target: 34,
-    collectTargets: { diamond: 17, star: 17 },
-    evidenceStatus: 'observed_exact',
-    evidenceRef: 'NOVA_2026_P2 _f5K-c-iaB8 @ 12:05 (8 gems, collect D17/S17)',
-    unknownCells: [],
-    blocks: [],
-    gems: [
-      [0, 1, 'star'], [0, 6, 'star'],
-      [1, 0, 'diamond'], [1, 3, 'diamond'], [1, 4, 'diamond'], [1, 7, 'diamond'],
-      [5, 1, 'star'], [5, 6, 'star'],
+    collectTargets: { ruby: 18, star: 16 },
+    evidenceRef: 'iOS v1.9.131 style-authored L7 Glowing Heart pixel art (U18/S16)',
+    art: [
+      '........',
+      '.RR..RR.',
+      'RUSRRSUR',
+      'RSUURUSR',
+      '.RURRUR.',
+      '..RSSR..',
+      '...RR...',
+      '........',
     ],
-    solvableAssist: false,
-  },
-  {
-    level: 20,
-    title: '钻棘横梁',
+  }),
+
+  // L8: Crystal Butterfly pixel art
+  makeAuthoredLevel({
+    level: 8,
+    title: '幻彩蝴蝶',
+    goalType: 'collect',
+    target: 32,
+    collectTargets: { diamond: 16, spike: 16 },
+    evidenceRef: 'iOS v1.9.131 style-authored L8 Butterfly pixel art (D16/K16)',
+    art: [
+      '.CC..CC.',
+      'CDKP PKDC'.replace(' ', ''),
+      'CKDYYDKC',
+      '..PYYP..',
+      '.PKYYKP.',
+      '.CD..DC.',
+      '..C..C..',
+      '........',
+    ],
+  }),
+
+  // L9: Tropical Pineapple pixel art (score challenge)
+  makeAuthoredLevel({
+    level: 9,
+    title: '热带菠萝',
+    goalType: 'score',
+    target: 650,
+    evidenceRef: 'iOS v1.9.131 style-authored L9 Pineapple pixel art (score 650)',
+    art: [
+      '..G..G..',
+      '..GGGG..',
+      '..YYYY..',
+      '.YONNOY.',
+      '.YNOONY.',
+      '.YONNOY.',
+      '..OOOO..',
+      '........',
+    ],
+  }),
+
+  // L10: Champion Trophy pixel art
+  makeAuthoredLevel({
+    level: 10,
+    title: '荣耀奖杯',
+    goalType: 'collect',
+    target: 42,
+    collectTargets: { star: 14, diamond: 14, pentagon: 14 },
+    evidenceRef: 'iOS v1.9.131 style-authored L10 Champion Trophy pixel art (S14/D14/N14)',
+    art: [
+      '.YYYYYY.',
+      'Y.SDNS.Y',
+      'Y.NDSN.Y',
+      '..YSSY..',
+      '...YY...',
+      '...OO...',
+      '..OOOO..',
+      '........',
+    ],
+  }),
+
+  // L11: Fairy Mushroom pixel art
+  makeAuthoredLevel({
+    level: 11,
+    title: '童话蘑菇',
+    goalType: 'collect',
+    target: 38,
+    collectTargets: { ruby: 20, star: 18 },
+    evidenceRef: 'iOS v1.9.131 style-authored L11 Mushroom pixel art (U20/S18)',
+    art: [
+      '..RRRR..',
+      '.RUSURR.',
+      '.URRRUS.',
+      '.RRRRRR.',
+      '..YSSY..',
+      '..YUUY..',
+      '..YYYY..',
+      '........',
+    ],
+  }),
+
+  // L12: Deep-Sea Tropical Fish pixel art
+  makeAuthoredLevel({
+    level: 12,
+    title: '深海小鱼',
     goalType: 'collect',
     target: 40,
-    collectTargets: { diamond: 20, spike: 20 },
-    evidenceStatus: 'observed_exact',
-    evidenceRef: 'NOVA_2026_P2 _f5K-c-iaB8 @ 13:15 (8 gems, collect D20/K20)',
-    unknownCells: [],
-    blocks: [],
-    gems: [
-      [0, 2, 'spike'], [0, 5, 'spike'],
-      [5, 1, 'diamond'], [5, 2, 'spike'], [5, 3, 'diamond'],
-      [5, 4, 'diamond'], [5, 5, 'spike'], [5, 6, 'diamond'],
+    collectTargets: { diamond: 20, pentagon: 20 },
+    evidenceRef: 'iOS v1.9.131 style-authored L12 Tropical Fish pixel art (D20/N20)',
+    art: [
+      '........',
+      '...CC...',
+      'O.CDNC..',
+      'OOCDNDC.',
+      'OOCNDNC.',
+      'O.CNDC..',
+      '...CC...',
+      '........',
     ],
-    solvableAssist: false,
-  },
+  }),
+
+  // L13: Sky Rocket pixel art (score challenge)
+  makeAuthoredLevel({
+    level: 13,
+    title: '冲天火箭',
+    goalType: 'score',
+    target: 820,
+    evidenceRef: 'iOS v1.9.131 style-authored L13 Sky Rocket pixel art (score 820)',
+    art: [
+      '...RR...',
+      '..RRRR..',
+      '..CDDC..',
+      '..CGGC..',
+      '.BCCBBC.',
+      '.B.OO.B.',
+      '...YY...',
+      '........',
+    ],
+  }),
+
+  // L14: Rubber Duck pixel art
+  makeAuthoredLevel({
+    level: 14,
+    title: '萌趣小鸭',
+    goalType: 'collect',
+    target: 42,
+    collectTargets: { star: 22, pentagon: 20 },
+    evidenceRef: 'iOS v1.9.131 style-authored L14 Rubber Duck pixel art (S22/N20)',
+    art: [
+      '..YYY...',
+      '.YYBYY..',
+      'OOYYY...',
+      '..YNSYY.',
+      '.YSNNSY.',
+      '.YNSNSY.',
+      '..YYYY..',
+      '........',
+    ],
+  }),
+
+  // L15: Radiant Five-Point Star pixel art
+  makeAuthoredLevel({
+    level: 15,
+    title: '闪耀五星',
+    goalType: 'collect',
+    target: 48,
+    collectTargets: { star: 16, diamond: 16, ruby: 16 },
+    evidenceRef: 'iOS v1.9.131 style-authored L15 Big Star pixel art (S16/D16/U16)',
+    art: [
+      '...YY...',
+      '...YY...',
+      '.YYSDYY.',
+      'YYDUUSYY',
+      '..YSSY..',
+      '.YY..YY.',
+      '.Y....Y.',
+      '........',
+    ],
+  }),
+
+  // L16: Fantasy Castle pixel art
+  makeAuthoredLevel({
+    level: 16,
+    title: '奇幻城堡',
+    goalType: 'collect',
+    target: 52,
+    collectTargets: { spike: 18, diamond: 18, emerald: 16 },
+    evidenceRef: 'iOS v1.9.131 style-authored L16 Castle pixel art (K18/D18/E16)',
+    art: [
+      '.P.PP.P.',
+      '.PPPPPP.',
+      '.PKDDKP.',
+      '.PDEEDP.',
+      '.PKEEKP.',
+      '.PP..PP.',
+      '.BB..BB.',
+      '........',
+    ],
+  }),
+
+  // L17: Gem Vault Chest pixel art (score challenge)
+  makeAuthoredLevel({
+    level: 17,
+    title: '宝石秘匣',
+    goalType: 'score',
+    target: 980,
+    evidenceRef: 'iOS v1.9.131 style-authored L17 Gem Vault pixel art (score 980)',
+    art: [
+      '........',
+      '.OOOOOO.',
+      'OYDUUDYO',
+      'OYYYYYYO',
+      'OOSDDSOO',
+      'OORUUROO',
+      '.OOOOOO.',
+      '........',
+    ],
+  }),
+
+  // L18: Seven-Color Rainbow Arch pixel art
+  makeAuthoredLevel({
+    level: 18,
+    title: '七彩虹桥',
+    goalType: 'collect',
+    target: 54,
+    collectTargets: { diamond: 18, emerald: 18, star: 18 },
+    evidenceRef: 'iOS v1.9.131 style-authored L18 Rainbow Arch pixel art (D18/E18/S18)',
+    art: [
+      '..RRRR..',
+      '.ROOOOR.',
+      'ROYSSYOR',
+      'ROGEGGOR',
+      'RD.EE.DR',
+      'RC.DD.CR',
+      '........',
+      '........',
+    ],
+  }),
+
+  // L19: Night Owl pixel art
+  makeAuthoredLevel({
+    level: 19,
+    title: '夜空枭羽',
+    goalType: 'collect',
+    target: 58,
+    collectTargets: { spike: 20, star: 20, pentagon: 18 },
+    evidenceRef: 'iOS v1.9.131 style-authored L19 Night Owl pixel art (K20/S20/N18)',
+    art: [
+      '.P....P.',
+      '.PPPPPP.',
+      '.PSNPSP.',
+      '.PPNNPP.',
+      '.PKSSKP.',
+      '..PNNP..',
+      '..O..O..',
+      '........',
+    ],
+  }),
+
+  // L20: Diamond Chalice pixel art
+  makeAuthoredLevel({
+    level: 20,
+    title: '钻石圣杯',
+    goalType: 'collect',
+    target: 62,
+    collectTargets: { diamond: 22, ruby: 20, emerald: 20 },
+    evidenceRef: 'iOS v1.9.131 style-authored L20 Diamond Chalice pixel art (D22/U20/E20)',
+    art: [
+      '.CCCCCC.',
+      '.CDUUDC.',
+      '.CEUDDC.',
+      '..CEEC..',
+      '...BB...',
+      '..BBBB..',
+      '.BBBBBB.',
+      '........',
+    ],
+  }),
 ]);
 
-export const LEVEL_CONFIGS = ADVENTURE_LEVELS;
-export const LEVEL_TARGETS = Object.freeze(ADVENTURE_LEVELS.map((cfg) => cfg.target));
+// Procedural continuation for L21..L96 reusing and remixing the 20 pixel-art templates
+// with rotated palettes and gem combinations so all 96 map levels are rich and playable.
+const GEM_ROTATION = ['diamond', 'pentagon', 'star', 'ruby', 'spike', 'emerald'];
+const EXTRA_TITLES = [
+  '星辉秘境', '翡翠迷宫', '赤焰试炼', '极光之境', '紫晶回廊', '碧海遗珠',
+  '鎏金圣殿', '霓虹拼图', '苍穹跃动', '幻彩工坊', '宝石奇旅', '王者之路',
+];
 
-const COLOR_TOKENS = ['R', 'O', 'Y', 'G', 'C', 'B', 'P'];
-const GEM_TOKENS = {
-  diamond: 'GD',
-  pentagon: 'GP',
-  star: 'GS',
-  ruby: 'GR',
-  spike: 'GK',
-  emerald: 'GE',
-};
-
-export function boardMatrixToStrings(cfg) {
-  const { board, gemGrid } = buildBoardSpec(cfg.blocks || [], cfg.gems || []);
-  const rows = [];
-  for (let r = 0; r < GRID_SIZE; r += 1) {
-    const tokens = [];
-    for (let c = 0; c < GRID_SIZE; c += 1) {
-      if (gemGrid[r][c]) {
-        tokens.push(GEM_TOKENS[gemGrid[r][c]] || 'G?');
-      } else if (board[r][c] >= 0) {
-        tokens.push(COLOR_TOKENS[board[r][c]] || '?');
-      } else {
-        tokens.push('.');
-      }
-    }
-    rows.push(tokens.join(' '));
+export function getLevelConfig(level) {
+  const safeLevel = Math.max(1, Math.min(ADVENTURE_TOTAL_LEVELS, Math.floor(Number(level) || 1)));
+  if (safeLevel <= ADVENTURE_LEVELS.length) {
+    return ADVENTURE_LEVELS[safeLevel - 1];
   }
-  return rows;
+  const template = ADVENTURE_LEVELS[(safeLevel - 1) % ADVENTURE_LEVELS.length];
+  const tier = Math.floor((safeLevel - 1) / ADVENTURE_LEVELS.length);
+  const colorShift = (safeLevel * 2) % PALETTE.length;
+  const gemShift = safeLevel % GEM_ROTATION.length;
+  const mapGem = (g) => {
+    const idx = GEM_ROTATION.indexOf(g);
+    return GEM_ROTATION[(Math.max(0, idx) + gemShift) % GEM_ROTATION.length];
+  };
+
+  const blocks = template.blocks.map(([r, c, col]) => [r, c, (col + colorShift) % PALETTE.length]);
+  const gems = template.gems.map(([r, c, g]) => [r, c, mapGem(g)]);
+  const title = EXTRA_TITLES[(safeLevel - 21) % EXTRA_TITLES.length];
+
+  if (template.goalType === 'score') {
+    const target = template.target + tier * 240;
+    return {
+      level: safeLevel,
+      title,
+      goalType: 'score',
+      target,
+      collectTargets: null,
+      evidenceStatus: 'ios_v1_9_style_authored',
+      evidenceRef: `iOS v1.9.131 style-authored L${safeLevel} remixed pixel-art score challenge`,
+      unknownCells: [],
+      blocks,
+      gems,
+      solvableAssist: false,
+      openingWave: null,
+    };
+  }
+
+  const collectTargets = {};
+  let total = 0;
+  for (const [g, count] of Object.entries(template.collectTargets || { diamond: 18, pentagon: 18 })) {
+    const mapped = mapGem(g);
+    const nextCount = Math.min(36, count + tier * 4);
+    collectTargets[mapped] = (collectTargets[mapped] || 0) + nextCount;
+    total += nextCount;
+  }
+  return {
+    level: safeLevel,
+    title,
+    goalType: 'collect',
+    target: total,
+    collectTargets,
+    evidenceStatus: 'ios_v1_9_style_authored',
+    evidenceRef: `iOS v1.9.131 style-authored L${safeLevel} remixed pixel-art gem challenge`,
+    unknownCells: [],
+    blocks,
+    gems,
+    solvableAssist: false,
+    openingWave: null,
+  };
 }
+
+const WEIGHTED_SHAPE_POOL = (() => {
+  const pool = [];
+  for (const s of SHAPES) {
+    for (let i = 0; i < s.weight; i += 1) pool.push(s.id);
+  }
+  return pool;
+})();
 
 function nextSeed(seed) {
   return (Math.imul(seed >>> 0, 1664525) + 1013904223) >>> 0;
@@ -516,11 +703,11 @@ function nextSeed(seed) {
 
 function randFloat(rng) {
   rng.seed = nextSeed(rng.seed);
-  return rng.seed / 4294967296;
+  return (rng.seed >>> 0) / 4294967296;
 }
 
-function shuffleArray(list, rng) {
-  const arr = list.slice();
+function shuffleArray(items, rng) {
+  const arr = items.slice();
   for (let i = arr.length - 1; i > 0; i -= 1) {
     const j = Math.floor(randFloat(rng) * (i + 1));
     const tmp = arr[i];
@@ -530,92 +717,33 @@ function shuffleArray(list, rng) {
   return arr;
 }
 
-export function getLevelConfig(level) {
-  const safeLevel = Math.max(1, Math.floor(Number(level) || 1));
-  if (safeLevel <= ADVENTURE_LEVELS.length) {
-    return ADVENTURE_LEVELS[safeLevel - 1];
-  }
-  // Explicitly marked unverified_provisional beyond observed 2026 Bird-Silhouette L1-L20 (NEVER labeled original replica)
-  const extra = safeLevel - ADVENTURE_LEVELS.length;
-  const isScore = extra % 3 === 0;
-  if (isScore) {
-    return {
-      level: safeLevel,
-      title: '无尽高分',
-      goalType: 'score',
-      target: 700 + extra * 50,
-      evidenceStatus: 'unverified_provisional',
-      evidenceRef: 'Unverified provisional continuation beyond pinned Nova\'s Puzzle Den Mar 2026 L1-L20 (NOT an original replica)',
-      unknownCells: ['all_64_cells_unverified'],
-      blocks: [],
-      gems: [],
-      solvableAssist: false,
-    };
-  }
-  const perGem = Math.min(18, 12 + Math.floor(extra / 2));
-  return {
-    level: safeLevel,
-    title: '无尽收集',
-    goalType: 'collect',
-    target: perGem * 3,
-    collectTargets: { diamond: perGem, star: perGem, ruby: perGem },
-    evidenceStatus: 'unverified_provisional',
-    evidenceRef: 'Unverified provisional continuation beyond pinned Nova\'s Puzzle Den Mar 2026 L1-L20 (NOT an original replica)',
-    unknownCells: ['all_64_cells_unverified'],
-    blocks: [],
-    gems: [
-      [1, 1, 'diamond'], [1, 6, 'diamond'],
-      [3, 3, 'star'], [3, 4, 'star'],
-      [6, 1, 'ruby'], [6, 6, 'ruby'],
-    ],
-    solvableAssist: false,
-  };
-}
-
-export function targetForLevel(level) {
-  return getLevelConfig(level).target;
-}
-
-export function cloneBoard(src) {
-  return src.map((row) => row.slice());
-}
-
-export function cloneGems(src) {
-  return src.map((row) => row.slice());
-}
-
-export function normalizeShape(cells) {
-  let minR = Infinity;
-  let minC = Infinity;
-  let maxR = -Infinity;
-  let maxC = -Infinity;
-  for (const [r, c] of cells) {
-    if (r < minR) minR = r;
-    if (c < minC) minC = c;
-    if (r > maxR) maxR = r;
-    if (c > maxC) maxC = c;
-  }
-  return {
-    cells: cells.map(([r, c]) => [r - minR, c - minC]),
-    rows: maxR - minR + 1,
-    cols: maxC - minC + 1,
-  };
-}
-
-export function makePiece(shapeDef, colorIdx, id, gemCellIndex = -1, gemType = null) {
-  const norm = normalizeShape(shapeDef.cells);
-  const cellGems = norm.cells.map((_, idx) => (idx === gemCellIndex && gemType ? gemType : null));
+export function makePiece(shape, color, id, cellGems = null, cellColors = null) {
+  const rows = Math.max(...shape.cells.map(([r]) => r)) + 1;
+  const cols = Math.max(...shape.cells.map(([, c]) => c)) + 1;
   return {
     id,
-    shapeId: shapeDef.id,
-    label: shapeDef.label,
-    cells: norm.cells,
-    cellGems,
-    rows: norm.rows,
-    cols: norm.cols,
-    color: ((colorIdx % PALETTE.length) + PALETTE.length) % PALETTE.length,
+    shapeId: shape.id,
+    label: shape.label,
+    cells: shape.cells.map(([r, c]) => [r, c]),
+    color,
+    cellColors: Array.isArray(cellColors)
+      ? cellColors.slice(0, shape.cells.length)
+      : shape.cells.map(() => color),
+    cellGems: Array.isArray(cellGems)
+      ? cellGems.slice(0, shape.cells.length)
+      : shape.cells.map(() => null),
+    rows,
+    cols,
     spawnT: 0,
   };
+}
+
+function cloneBoard(board) {
+  return board.map((row) => row.slice());
+}
+
+function cloneGems(gemGrid) {
+  return gemGrid.map((row) => row.slice());
 }
 
 export function canPlaceOnBoard(board, piece, r0, c0) {
@@ -639,6 +767,80 @@ export function hasAnyPlacement(board, piece) {
   return false;
 }
 
+export function getPreviewClears(board, piece, r0, c0) {
+  if (!canPlaceOnBoard(board, piece, r0, c0)) return { rows: [], cols: [] };
+  const temp = cloneBoard(board);
+  for (let i = 0; i < piece.cells.length; i += 1) {
+    const [dr, dc] = piece.cells[i];
+    const gem = piece.cellGems?.[i] || null;
+    temp[r0 + dr][c0 + dc] = gem ? 2 : (piece.cellColors?.[i] ?? piece.color);
+  }
+  const rows = [];
+  const cols = [];
+  for (let r = 0; r < GRID_SIZE; r += 1) {
+    if (temp[r].every((v) => v !== -1)) rows.push(r);
+  }
+  for (let c = 0; c < GRID_SIZE; c += 1) {
+    let ok = true;
+    for (let r = 0; r < GRID_SIZE; r += 1) {
+      if (temp[r][c] === -1) {
+        ok = false;
+        break;
+      }
+    }
+    if (ok) cols.push(c);
+  }
+  return { rows, cols };
+}
+
+function simulatePlacement(board, piece, r0, c0) {
+  const next = cloneBoard(board);
+  for (let i = 0; i < piece.cells.length; i += 1) {
+    const [dr, dc] = piece.cells[i];
+    next[r0 + dr][c0 + dc] = piece.cellColors?.[i] ?? piece.color;
+  }
+  const fullRows = [];
+  const fullCols = [];
+  for (let r = 0; r < GRID_SIZE; r += 1) {
+    if (next[r].every((v) => v !== -1)) fullRows.push(r);
+  }
+  for (let c = 0; c < GRID_SIZE; c += 1) {
+    let ok = true;
+    for (let r = 0; r < GRID_SIZE; r += 1) {
+      if (next[r][c] === -1) {
+        ok = false;
+        break;
+      }
+    }
+    if (ok) fullCols.push(c);
+  }
+  for (const r of fullRows) {
+    for (let c = 0; c < GRID_SIZE; c += 1) next[r][c] = -1;
+  }
+  for (const c of fullCols) {
+    for (let r = 0; r < GRID_SIZE; r += 1) next[r][c] = -1;
+  }
+  return next;
+}
+
+function hasSequentialPlacement(board, pieces) {
+  const active = pieces.filter(Boolean);
+  if (active.length === 0) return true;
+  for (let i = 0; i < active.length; i += 1) {
+    const piece = active[i];
+    const rest = active.filter((_, idx) => idx !== i);
+    for (let r = 0; r <= GRID_SIZE - piece.rows; r += 1) {
+      for (let c = 0; c <= GRID_SIZE - piece.cols; c += 1) {
+        if (!canPlaceOnBoard(board, piece, r, c)) continue;
+        if (rest.length === 0) return true;
+        const nextBoard = simulatePlacement(board, piece, r, c);
+        if (hasSequentialPlacement(nextBoard, rest)) return true;
+      }
+    }
+  }
+  return false;
+}
+
 export function getBoardOccupancy(board) {
   let filled = 0;
   for (let r = 0; r < GRID_SIZE; r += 1) {
@@ -649,104 +851,16 @@ export function getBoardOccupancy(board) {
   return filled / (GRID_SIZE * GRID_SIZE);
 }
 
-export function getPreviewClears(board, piece, r0, c0) {
-  const rows = [];
-  const cols = [];
-  const filled = new Set(piece.cells.map(([dr, dc]) => `${r0 + dr},${c0 + dc}`));
-  for (let r = 0; r < GRID_SIZE; r += 1) {
-    let ok = true;
-    for (let c = 0; c < GRID_SIZE; c += 1) {
-      if (board[r][c] === -1 && !filled.has(`${r},${c}`)) {
-        ok = false;
-        break;
-      }
-    }
-    if (ok) rows.push(r);
-  }
-  for (let c = 0; c < GRID_SIZE; c += 1) {
-    let ok = true;
-    for (let r = 0; r < GRID_SIZE; r += 1) {
-      if (board[r][c] === -1 && !filled.has(`${r},${c}`)) {
-        ok = false;
-        break;
-      }
-    }
-    if (ok) cols.push(c);
-  }
-  return { rows, cols };
-}
-
-export function simulatePlacement(srcBoard, piece, r0, c0) {
-  const sim = cloneBoard(srcBoard);
-  for (const [dr, dc] of piece.cells) sim[r0 + dr][c0 + dc] = piece.color;
-  const fullR = [];
-  const fullC = [];
-  for (let r = 0; r < GRID_SIZE; r += 1) {
-    if (sim[r].every((v) => v !== -1)) fullR.push(r);
-  }
-  for (let c = 0; c < GRID_SIZE; c += 1) {
-    let ok = true;
-    for (let r = 0; r < GRID_SIZE; r += 1) {
-      if (sim[r][c] === -1) {
-        ok = false;
-        break;
-      }
-    }
-    if (ok) fullC.push(c);
-  }
-  for (const r of fullR) for (let c = 0; c < GRID_SIZE; c += 1) sim[r][c] = -1;
-  for (const c of fullC) for (let r = 0; r < GRID_SIZE; r += 1) sim[r][c] = -1;
-  return { board: sim, clears: fullR.length + fullC.length };
-}
-
-function findFastPlacement(board, piece) {
-  let best = null;
-  for (let r = 0; r <= GRID_SIZE - piece.rows; r += 1) {
-    for (let c = 0; c <= GRID_SIZE - piece.cols; c += 1) {
-      if (!canPlaceOnBoard(board, piece, r, c)) continue;
-      const sim = simulatePlacement(board, piece, r, c);
-      const score = sim.clears * 100 - (r + c) * 0.1;
-      if (!best || score > best.score) {
-        best = { r, c, board: sim.board, score };
-        if (sim.clears >= 1) return best;
-      }
-    }
-  }
-  return best;
-}
-
-function hasSequentialPlacement(board, pieces) {
-  let sim = board;
-  for (const p of pieces) {
-    const res = findFastPlacement(sim, p);
-    if (!res) return false;
-    sim = res.board;
-  }
-  return true;
-}
-
-// Build weighted pool matching observed FILGA Adventure shape distribution
-const WEIGHTED_SHAPE_POOL = (() => {
-  const pool = [];
-  for (const s of SHAPES) {
-    for (let i = 0; i < s.weight; i += 1) pool.push(s.id);
-  }
-  return pool;
-})();
-
 function pickNeededGems(state) {
-  if (state.goalType !== 'collect' || !state.collectTargets) return [];
+  if (state.mode === 'classic' || state.goalType !== 'collect' || !state.collectTargets) return [];
   const needed = [];
   for (const [gemType, target] of Object.entries(state.collectTargets)) {
-    const have = state.collected[gemType] || 0;
-    const onBoard = countGemOnBoard(state.gemGrid, gemType);
-    const remaining = target - have;
+    const remaining = Math.max(0, target - (state.collected[gemType] || 0));
     if (remaining > 0) {
-      // Weight toward gems that are still needed and have fewer on-board instances
-      const deficit = Math.max(1, remaining - onBoard);
-      for (let i = 0; i < Math.min(4, deficit + 1); i += 1) needed.push(gemType);
+      needed.push({ gemType, remaining });
     }
   }
+  needed.sort((a, b) => b.remaining - a.remaining);
   return needed;
 }
 
@@ -761,7 +875,7 @@ export function countGemOnBoard(gemGrid, gemType) {
 }
 
 export function getCollectProgress(state) {
-  if (state.goalType !== 'collect' || !state.collectTargets) {
+  if (state.mode === 'classic' || state.goalType !== 'collect' || !state.collectTargets) {
     return { totalTarget: 0, totalCollected: 0, remainingTotal: 0, items: [] };
   }
   const items = Object.entries(state.collectTargets).map(([gemType, target]) => {
@@ -784,27 +898,33 @@ export function getCollectProgress(state) {
   };
 }
 
+/**
+ * Mixed-material dealing matching iOS Block Blast! v1.9.131 (Screenshot 5):
+ * On collect levels, multiple tray pieces naturally combine normal colored blocks
+ * with 1–2 Wooden Sand-Gold Gem Crates carrying needed target gems.
+ */
 function attachGemsToTray(tray, state, rng) {
-  const cfg = getLevelConfig(state.level);
-  if (cfg.gemFeastType && state.goalType === 'collect') {
-    const feastGem = cfg.gemFeastType;
-    for (const piece of tray) {
-      if (!piece) continue;
-      piece.cellGems = piece.cells.map(() => feastGem);
-    }
-    return tray;
-  }
+  if (state.mode === 'classic' || state.goalType !== 'collect') return tray;
   const needed = pickNeededGems(state);
   if (needed.length === 0) return tray;
-  // Observed in 2026 Bird-Silhouette Adventure collect levels: 1 to 2 pieces per wave carry a needed gem
-  const count = needed.length >= 2 && randFloat(rng) < 0.72 ? 2 : 1;
-  const slots = shuffleArray([0, 1, 2], rng).slice(0, count);
-  for (const slotIdx of slots) {
-    const piece = tray[slotIdx];
+
+  const remainingTotal = needed.reduce((s, it) => s + it.remaining, 0);
+  // Deal 2–3 mixed-material pieces when remaining target is substantial (just like Screenshot 5!)
+  const pieceCount = remainingTotal >= 20 ? 3 : (remainingTotal >= 8 ? 2 : 1);
+  const slots = shuffleArray([0, 1, 2], rng).slice(0, pieceCount);
+
+  for (let sIdx = 0; sIdx < slots.length; sIdx += 1) {
+    const piece = tray[slots[sIdx]];
     if (!piece) continue;
-    const gemType = needed[Math.floor(randFloat(rng) * needed.length)];
-    const cellIdx = Math.floor(randFloat(rng) * piece.cells.length);
-    piece.cellGems[cellIdx] = gemType;
+    const len = piece.cells.length;
+    const maxCrates = len >= 4 && remainingTotal >= 14 ? 2 : 1;
+    const crateCount = Math.min(len, maxCrates);
+    const cellIndices = shuffleArray(Array.from({ length: len }, (_, i) => i), rng).slice(0, crateCount);
+    for (let k = 0; k < cellIndices.length; k += 1) {
+      // Pick needed gem type, alternating across needed types so all goals stay balanced
+      const pick = needed[(sIdx + k) % needed.length];
+      piece.cellGems[cellIndices[k]] = pick.gemType;
+    }
   }
   return tray;
 }
@@ -830,27 +950,23 @@ export function dealNextTray(state) {
   const wavesDealt = state.wavesDealt + 1;
   const colors = shuffleArray([0, 1, 2, 3, 4, 5, 6], rng);
   const idCursor = state.nextPieceId;
-  const cfg = getLevelConfig(state.level);
+  const isClassic = state.mode === 'classic';
+  const cfg = isClassic ? null : getLevelConfig(state.level);
 
-  // Level 1 Wave 1: observed 2026 Nova's Puzzle Den L1 @ 00:09 opening tray (3x2, 1x4, 1x5 red; zero 1x1 spam)
-  if (state.level === 1 && wavesDealt === 1) {
-    const w1 = [
-      makePiece(SHAPES[11], 0, idCursor), // 3x2 red (observed @ 00:09)
-      makePiece(SHAPES[5], 0, idCursor + 1), // 1x4 red (observed @ 00:09)
-      makePiece(SHAPES[7], 0, idCursor + 2), // 1x5 red (observed @ 00:09)
-    ];
-    w1.forEach((p, idx) => { p.spawnT = -idx * 0.08; });
+  // Exact Screenshot 5 opening mixed-material wave for Level 3 (or any level with openingWave)
+  if (!isClassic && wavesDealt === 1 && Array.isArray(cfg?.openingWave) && cfg.openingWave.length === 3) {
+    const w1 = cfg.openingWave.map((spec, idx) => {
+      const piece = makePiece(SHAPES[spec.shapeId], spec.color, idCursor + idx, spec.cellGems, spec.cellColors);
+      piece.spawnT = -idx * 0.08;
+      return piece;
+    });
     return { tray: w1, wavesDealt, nextPieceId: idCursor + 3, seed: rng.seed };
   }
 
-  // On welcoming/breather levels (solvableAssist === true), resample varied triples up to 16 times
-  // so the wave stays sequentially solvable WITHOUT collapsing to tiny 1x1/1x2 pieces.
-  // On standard/pressure levels, draw naturally from the observed varied distribution (with a
-  // light 4-attempt fit check for slot 0 when board occupancy is still moderate < 58%).
   const occ = getBoardOccupancy(state.board);
   let chosen = null;
 
-  if (cfg.solvableAssist) {
+  if (!isClassic && cfg?.solvableAssist) {
     for (let attempt = 0; attempt < 18; attempt += 1) {
       const cand = drawVariedTriple(colors, idCursor, rng);
       if (hasSequentialPlacement(state.board, cand)) {
@@ -859,7 +975,7 @@ export function dealNextTray(state) {
       }
     }
   } else {
-    const attempts = occ < 0.58 ? 4 : 1;
+    const attempts = wavesDealt === 1 ? 18 : (occ < 0.58 ? 4 : 1);
     for (let attempt = 0; attempt < attempts; attempt += 1) {
       const cand = drawVariedTriple(colors, idCursor, rng);
       if (cand.some((p) => hasAnyPlacement(state.board, p))) {
@@ -874,12 +990,13 @@ export function dealNextTray(state) {
     chosen = drawVariedTriple(colors, idCursor, rng);
   }
 
-  attachGemsToTray(chosen, state, rng);
+  if (!isClassic) {
+    attachGemsToTray(chosen, state, rng);
+  }
   return { tray: chosen, wavesDealt, nextPieceId: idCursor + 3, seed: rng.seed };
 }
 
 export function dealSaviorTray(board, nextPieceId = 1, stateForGems = null) {
-  // Varied rescue pieces that are guaranteed to fit the post-4x4-blast board (not three 1x1s!)
   const candidateSets = [
     [13, 9, 3], // 3-cell corner, 2x2, 1x3
     [1, 14, 9], // 1x2, 3-cell corner, 2x2
@@ -899,7 +1016,7 @@ export function dealSaviorTray(board, nextPieceId = 1, stateForGems = null) {
     picked = [0, 0, 0].map((sIdx, i) => makePiece(SHAPES[sIdx], colors[i], nextPieceId + i));
   }
   picked.forEach((p, i) => { p.spawnT = -i * 0.08; });
-  if (stateForGems) {
+  if (stateForGems && stateForGems.mode !== 'classic') {
     attachGemsToTray(picked, stateForGems, { seed: (stateForGems.seed ^ 0x51f15) >>> 0 });
   }
   return { tray: picked, nextPieceId: nextPieceId + 3 };
@@ -937,7 +1054,7 @@ export function scanBoardDeadlock(board, tray) {
 }
 
 export function createInitialState(level = 1, options = {}) {
-  const safeLevel = Math.max(1, Math.floor(Number(level) || 1));
+  const safeLevel = Math.max(1, Math.min(ADVENTURE_TOTAL_LEVELS, Math.floor(Number(level) || 1)));
   const cfg = getLevelConfig(safeLevel);
   const seed = (options.seed ?? (0x5a17c3 + safeLevel * 7919)) >>> 0;
   const built = buildBoardSpec(cfg.blocks, cfg.gems);
@@ -948,6 +1065,7 @@ export function createInitialState(level = 1, options = {}) {
   }
 
   const base = {
+    mode: 'adventure',
     level: safeLevel,
     levelTitle: cfg.title,
     goalType: cfg.goalType,
@@ -995,6 +1113,58 @@ export function createInitialState(level = 1, options = {}) {
   };
 }
 
+export function createClassicState(options = {}) {
+  const seed = (options.seed ?? (0x2026c1a5 + (options.generation || 0) * 65537)) >>> 0;
+  const built = buildBoardSpec([], []);
+  const base = {
+    mode: 'classic',
+    level: 0,
+    levelTitle: ZH.classicMode,
+    goalType: 'endless',
+    evidenceStatus: 'screenshot_exact',
+    evidenceRef: 'docs/ios-reference/06-classic-mode.jpg (Classic Endless 8x8 clean start)',
+    collectTargets: null,
+    collected: {},
+    board: built.board,
+    gemGrid: built.gemGrid,
+    tray: [null, null, null],
+    wavesDealt: 0,
+    nextPieceId: 1,
+    seed,
+    score: 0,
+    levelScore: 0,
+    levelTarget: 0,
+    bestScore: Math.max(0, Number(options.bestScore) || 0),
+    highestLevel: Math.max(1, Number(options.highestLevel) || 1),
+    combo: 0,
+    streakMovesLeft: 0,
+    maxCombo: 0,
+    totalLines: 0,
+    moves: 0,
+    levelValidMoves: 0,
+    activePlayMs: 0,
+    reviveCount: 0,
+    status: 'playing',
+    deadlockReport: null,
+    generation: options.generation ?? 0,
+    traySizeHistogram: { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0, 6: 0, 9: 0 },
+  };
+
+  const dealt = dealNextTray(base);
+  const hist = { ...base.traySizeHistogram };
+  for (const p of dealt.tray) {
+    if (p) hist[p.cells.length] = (hist[p.cells.length] || 0) + 1;
+  }
+  return {
+    ...base,
+    tray: dealt.tray,
+    wavesDealt: dealt.wavesDealt,
+    nextPieceId: dealt.nextPieceId,
+    seed: dealt.seed,
+    traySizeHistogram: hist,
+  };
+}
+
 export function advanceActivePlayTime(state, deltaMs) {
   if (state.status !== 'playing' || !Number.isFinite(deltaMs) || deltaMs <= 0) return state;
   return {
@@ -1004,6 +1174,7 @@ export function advanceActivePlayTime(state, deltaMs) {
 }
 
 function isLevelWon(state) {
+  if (state.mode === 'classic' || state.goalType === 'endless') return false;
   if (state.goalType === 'collect' && state.collectTargets) {
     return Object.entries(state.collectTargets).every(
       ([gemType, target]) => (state.collected[gemType] || 0) >= target,
@@ -1029,7 +1200,8 @@ export function placePiece(state, trayIdx, r0, c0) {
     const r = r0 + dr;
     const c = c0 + dc;
     const gem = piece.cellGems?.[i] || null;
-    nextBoard[r][c] = gem ? 2 : piece.color;
+    const cellColor = piece.cellColors?.[i] ?? piece.color;
+    nextBoard[r][c] = gem ? 2 : cellColor;
     if (gem) nextGems[r][c] = gem;
     placedCells.push({ r, c, color: nextBoard[r][c], gem });
   }
@@ -1054,7 +1226,6 @@ export function placePiece(state, trayIdx, r0, c0) {
   }
 
   const lines = fullRows.length + fullCols.length;
-  // Observed Adventure scoring scale (FILGA: +cells on place, +10 for 1 line, +30 for 2 lines, +combo bonus)
   let gained = piece.cells.length;
   let combo = state.combo;
   let streakMovesLeft = state.streakMovesLeft;
@@ -1153,7 +1324,7 @@ export function placePiece(state, trayIdx, r0, c0) {
     workingState = {
       ...workingState,
       status: 'won',
-      highestLevel: Math.max(workingState.highestLevel, workingState.level + 1),
+      highestLevel: Math.min(ADVENTURE_TOTAL_LEVELS, Math.max(workingState.highestLevel, workingState.level + 1)),
       deadlockReport: null,
     };
     events.push({ type: 'won', level: workingState.level });
@@ -1233,7 +1404,17 @@ export function applyRescue(state) {
   };
 }
 
+export function restartClassic(state) {
+  return createClassicState({
+    bestScore: Math.max(state.bestScore || 0, state.score || 0),
+    highestLevel: state.highestLevel || 1,
+    generation: (state.generation || 0) + 1,
+    seed: nextSeed((state.seed || 0x2026c1a5) ^ 0x9e3779b9),
+  });
+}
+
 export function restartLevel(state) {
+  if (state.mode === 'classic') return restartClassic(state);
   return createInitialState(state.level, {
     bestScore: state.bestScore,
     highestLevel: state.highestLevel,
@@ -1243,12 +1424,12 @@ export function restartLevel(state) {
 }
 
 export function advanceToNextLevel(state) {
-  const nextLvl = state.level + 1;
+  const nextLvl = Math.min(ADVENTURE_TOTAL_LEVELS, state.level + 1);
   return createInitialState(nextLvl, {
     carryScore: state.score,
     carryMoves: state.moves,
     bestScore: state.bestScore,
-    highestLevel: Math.max(state.highestLevel, nextLvl),
+    highestLevel: Math.min(ADVENTURE_TOTAL_LEVELS, Math.max(state.highestLevel, nextLvl)),
     generation: state.generation + 1,
   });
 }
@@ -1264,7 +1445,6 @@ export function findInteractiveHint(state) {
         if (!canPlaceOnBoard(state.board, piece, r, c)) continue;
         const prev = getPreviewClears(state.board, piece, r, c);
         const clears = prev.rows.length + prev.cols.length;
-        // Count gems that would be cleared
         let gemHits = 0;
         if (clears > 0 && state.goalType === 'collect') {
           const hitSet = new Set();
@@ -1281,7 +1461,6 @@ export function findInteractiveHint(state) {
             }
           }
         }
-        // Heuristic: favor gem clears, line clears, and completing nearly-full rows/cols
         let lineAffinity = 0;
         for (const [dr, dc] of piece.cells) {
           let rCnt = 0;
