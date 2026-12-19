@@ -1,0 +1,66 @@
+你是顶级手游音频总监与 WebAudio / DSP 物理建模合成专家（精通 Modal Synthesis、FM 马林巴/电钢/水晶钟琴、Schroeder/Velvet 算法混响与微信小游戏 `wx.createWebAudioContext()` 性能优化）。
+
+老板试玩 v3 后给出高度明确的反馈：**“v3 的动画特效和发牌爽感已经非常好了！这一轮（v4）我们全力攻克音效，把消除、连击和全部操作音效做到商业大作级丝滑、饱满、上头！”**
+
+本附件 `video-v4-audio-master-handoff.zip` 包含：
+1. 当前已验收的《方块爆破》v3 完整可运行源码（`wechat-minigame/`、`index.html`、`package.json`、`tests/`）；
+2. **《原作全量音效法医级解剖清单表》初稿 `docs/V4_ORIGINAL_AUDIO_CATALOG.md`**（基于原版 44.1 kHz 零背景音隔离 iOS 实录，精确到 `±1 cent` 的 **12 大类音效三段式指纹** + **实测 Combo 1→7 真实和弦音阶表**）；
+3. **高码率《原版音效逐项原声试听片》`reference-v4/orig-sfx-listening-reel.mp4`**（`AAC 192k 44.1kHz Stereo`，逐项播放原版真实立体声 + 关键音效 `0.5×` 保音高慢放细节，请务必亲耳听清每一个音效的起音质感、和弦色彩与丝绒混响尾韵！）；
+4. **高清 STFT 语谱图 + 波形包络展板 `reference-v4/orig-sfx-spectrograms.png`** 与完整 JSON 实测数据 `reference-v4/forensic-audio-data.json`。
+
+---
+
+## 本轮核心目标：将 `wechat-minigame/src/audio/soundEngine.js` 升级为「工作室级纯程序化 Buffer DSP 合成引擎」（100% 净室原创代码，零 WAV 搬运！）
+
+### 我们从原版隔离实录中破解的 3 个关键声学密码（请务必逐一攻克！）
+1. **彻底告别干瘪廉价的裸 `oscillator.start()` 电子蜂鸣！改用纯内存 `Float32Array` 工作室级 DSP Buffer 合成架构**：
+   - 运行时在内存用纯 JS 数学算法合成高质感 `Float32Array` PCM 缓冲（带轻量缓存池，零 GC 卡顿），通过 `wx.createWebAudioContext()` → `ctx.createBuffer(1, len, sr)` → `ctx.createBufferSource()` 零延迟触发（并在极老版本无 `createBuffer` 时自动降级回基础振荡器不报错）；
+   - **版权与净室红线**：严禁嵌入任何原版录音 WAV/MP3/Base64 采样，100% 纯程序化数学 DSP 代码，小游戏整包保持轻量（`< 200 KB`）。
+2. **攻克核心爽点：消除（单行/多行/十字）与连击递增（Combo 1→15+）！**
+   - **严格复刻原版实测连击音阶规律**：我们实测发现原版并不是单薄五声音阶，而是**半音阶上行的丰满大三/大九和弦**：
+     - Combo 1 = **C Major** (`+0 st`)
+     - Combo 2 = **C# Major** (`+1 st`)
+     - Combo 3 = **D Major** (`+2 st`)
+     - Combo 4 = **D# Major** (`+3 st`)
+     - Combo 5 = **F Major9** (`+5 st` 华丽全音跃升!)
+     - Combo 6 = **F# Major** (`+6 st`)
+     - Combo 7→15+ = 在保持原版 1–6 完全一致的基础上，继续平滑半音攀升（`G → G# → A → A# → B → C5 → C#5 → D5 → D#5`），并逐级叠入更高亮的水晶钟泛音与星芒滚音！
+   - **四层工作室级消除合成配方**：
+     - **第 1 层（0–18ms 爆珠脆响瞬态）**：短促有音高的 FM/玻璃爆珠脆击 + 极速上扬气泡扫频（干净抓耳，**彻底消灭刺耳白噪沙沙声**）；
+     - **第 2 层（0–95ms 扎实低频弹性 Punch）**：温暖饱满的指数下潜正弦低音（`155→54Hz`），多行同消（2/3/4 行与十字同消）时加厚肉感并经过温和 `tanh` 暖饱和，给足“刷一下炸掉一大块”的爽快冲击；
+     - **第 3 层（15–380ms FM 马林巴 / 暖电钢 / 水晶钟多声部和弦）**：用 2-Op FM 合成（带快速衰减调制指数 `modIndex * exp(-t/tau)`）塑造温润击槌音色，单行清脆明快大三和弦，2 行丰满宽广四声部，3–4 行/十字同消展开华丽大九和弦 + **18–24ms 错峰珠落玉盘式快速滚音**；
+     - **第 4 层（80–950ms 丝绒算法大厅混响 + 高频星光 Shimmer）**：实现纯数学 **4-Comb + 2-Allpass Schroeder/Velvet 阻尼混响算法**（带温和低通阻尼避免高频刺耳），让每一次消除的温暖根音+大三度如商业大作般在空气中丝滑散开，彻底终结“干瘪生硬”！
+3. **精雕细琢其余全部 9 类音效（对照清单 S01–S12 逐项拉满质感）**：
+   - **S01 UI 按钮 (`playTap`)**：清脆温润马林巴木琴点按（`A3+A4+E5` 轻击）；
+   - **S02 拾起 (`playPickup(cellCount)`)**：**Modal 物理建模木玉轻弹**（25ms 紧致非谐波模态 `1 : 0.72 : 0.91`，约 `1550/1120/1420Hz` + 2.5ms 锤击脉冲，大块 `>=6格` 叠入微沉木体共鸣，毫无电子滴声）；
+   - **S03 落块 (`playPlace(cellCount)`)**：**Modal 实木块叩击**（65ms 扎实温润木腔 `411/448/500/554Hz` + 指数低频 thock `185→72Hz`，高频柔和收敛无白噪毛刺；大块 `>=6格` 叠入沉稳 `183Hz` 重木共鸣 + `110ms` 轻微归位叩响）；
+   - **S04 放偏回弹 (`playInvalid`)**：温润弹性木腔下弯双音，利落不刺耳；
+   - **S08 宝石破箱与连珠命中 (`playGemCollect` / `playGemHit`)**：破箱短脆木裂 + 命中顶部极其晶莹通透的 **FM 水晶钟琴**（`E5+C6+G6` 基调随 `orderIdx` 逐颗连珠上扬 + 丝绒星光余韵）；
+   - **S09 进度 80% 冲刺 (`playMilestone`)**：昂扬清亮 `F5→A5→C6→F6` 激励光铃 + 轻混响；
+   - **S10 全清棋盘 (`playAllClear`)**：温暖礼炮低频 + 7 音高速璀璨水晶竖琴琶音直冲 `C7` + 宏大饱满和弦与 `1.1s` 厅堂混响；
+   - **S11 通关胜利 (`playWin`)**：温暖辉煌 `C4→D4→F4→G4→C5` / `C5→E5→G5→A5→C6` 大调胜利短乐句 + 细腻彩带闪烁 + 厅堂混响；
+   - **S12 死局警告 / 复活清 4×4 爆破 + 柔和 BGM (`playFail` / `playReviveBlast` / BGM)**：清脆玻璃钟警示 + 紧迫下行和弦；复活 4×4 重低音震撼爆破 + 爽脆爆散 + 希望大调续命和弦；`104 BPM` 暖电钢/马林巴分解和弦 BGM（由同一套 Buffer DSP 生成，柔和退居二线低于 SFX 约 16dB，绝不抢戏）。
+
+---
+
+## 极其重要的工程契约：100% 确定性统一 DSP 导出 + 严格保护 v3 视觉/动画/发牌零退化！
+
+1. **统一离线渲染导出（必须实现，供本机 E2E 3 分钟录屏与原版 vs v4 A/B 盲听视频直接调用！）**：
+   - `wechat-minigame/src/audio/soundEngine.js` 必须同时导出：
+     - `SoundEngine`
+     - `COMBO_CHORD_SEMITONES`（及保留兼容的 `COMBO_SCALE_HZ`、`GEM_SCALE_HZ`、`MASTER_LPF_HZ`）
+     - **`renderSfxBuffer(eventName, params = {}, sampleRate = 44100)`** → 返回确定性 `Float32Array`（支持 `'tap'`, `'pickup'`, `'place'`, `'invalid'`, `'clear'`, `'gemCollect'`, `'gemHit'`, `'milestone'`, `'allClear'`, `'win'`, `'fail'`, `'reviveBlast'`；`params` 支持 `{ cellCount, linesCleared, combo, isCross, orderIdx }`）；
+     - **`renderBgmStepBuffer(stepIndex, sampleRate = 44100)`** → 返回确定性 `Float32Array`；
+   - `SoundEngine` 内部发声必须统一调用 `renderSfxBuffer` / `renderBgmStepBuffer` 并经单一可观测钩子 `_playBufferEvent(eventName, params, samples, sampleRate)` 播放，确保：**手机微信里听到的每一帧声音，和本机录屏 / A/B 盲听对比视频里听到的 100% 逐样本完全一致！**
+   - 所有合成算法必须使用确定性 PRNG（零 `Math.random()`）、严控单次渲染峰值在 `[-0.92, 0.92]`、零 `NaN`/`Infinity`、零直流偏置（或极微），并注意性能优化（每类音色 44.1 kHz 单次合成 `< 8ms` 且内置缓存，手机端绝不掉帧！）。
+2. **严格锁定 v3 已验收的视觉/动画/关卡/发牌（零退化！）**：
+   - **严禁破坏或改动** v3 的 14 项动画特效（`fx.js`、`drawTiles.js`、`renderer.js`）、关卡配置（`levels.js`）、`1×1 = 0%` 多行发牌器（`shapes.js`、`dealer.js`）、全中文零英文（`strings.js`）、微信胶囊避让（`layout.js`、`env.js`）、测试 AppID `wx91b93b31d0145e09`（`project.config.json`）和空置广告位（`ads.js`）！
+   - 仅允许对 `main.js` / `gameState.js` 做极轻量的音频参数透传（如 `sound.playPickup(piece.shape.cells.length)`、`sound.playPlace(piece.shape.cells.length)`、`sound.playClear(result.linesCleared, this.combo, isCross)`），且所有参数必须有默认值以保持完全向后兼容！
+3. **扩充单测 & 回填清单表 & 返回完整源码 ZIP**：
+   - 在 `tests/unit.test.js` 中保留原有全部 12 项单测通过，并新增 v4 Studio DSP 专项单测：
+     - 验证所有 12 类 `renderSfxBuffer` 与 `renderBgmStepBuffer` 均产出有效非静音 `Float32Array`、零 `NaN/Infinity`、无削顶（`maxAbs <= 0.98`）、混响尾韵有效（`clear` 在 `150–450ms` 仍有饱满平滑能量而非骤断）；
+     - 验证 Combo 1→6 精确对应 `+0,+1,+2,+3,+5,+6` 半音（`C→C#→D→D#→F→F#`）且 Combo 1→15 严格单调升调；
+     - 验证 `SoundEngine` 在微信 `wx.createWebAudioContext`（含 `createBuffer`）与老版本降级环境下均 0 报错运行；
+   - 运行 `npm run test:unit` 与 `npm run test:e2e` 全部 PASS；
+   - **逐条回填 `docs/V4_ORIGINAL_AUDIO_CATALOG.md`**（把 S01–S12 的「v4 实现方法 / 参数」「实测基频/峰值」「自检 ✅」全部填实！）；
+   - 将更新后的完整可运行项目源码（含 `wechat-minigame/`、`index.html`、`package.json`、`tests/`、`docs/V4_ORIGINAL_AUDIO_CATALOG.md`，不含 `node_modules` 和 `reference-v4/`）打包为 **`video-to-game-from-scratch-v4-audio-master-source.zip`** 附件提供下载，并在回复中明确给出该 ZIP 的 **精确字节数与 SHA-256 校验值**！
