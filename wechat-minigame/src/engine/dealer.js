@@ -5,81 +5,71 @@ const { TILE_COLOR_KEYS } = require('../config/palette');
 const { BOARD_SIZE } = require('./board');
 
 /**
- * v3 多行同消棋盘感知智能发牌引擎（Multi-Line Sweep Smart Dealer）
+ * v9 还原 v2 灵魂的棋盘感知智能发牌引擎（Pure Dealer Feel · Zero 1×1）
  *
- * 核心升级目标：
- * 1. 彻底禁绝常规 1×1（dot1）泛滥：常规发牌池默认 0% 出现 dot1，压低 1×2/2×1（<= 8%）；
- * 2. 全阶段（含 L1–L3 蜜月期）开放并重仓 3~9 格中大块（2×2/2×3/3×2/3×3/1×4/1×5/L/T/大L），
- *    保持平均单块格数 >= 3.8 格；
- * 3. 3 步序贯前瞻搜索 + 多行/十字同消专项加权：
- *    - 实时扫描 8×8 棋盘近满行/列（5~7 格）与横竖十字交汇位；
- *    - 高权重构造“第 1 块铺垫近满十字 + 第 2/3 块用中大块一举同时消掉 2~4 行/列或全清”的爆爽组合；
- *    - 中后期与经典模式平滑过渡到真实策略博弈与真实死局 → 激励救盘闭环。
+ * 设计宗旨（根治 v3 改发牌带来的三大副作用，100% 还原并升华 v2「拿到 3 块一放进去啪一下就消」的爽感）：
+ * 1. 仅剔除 1×1 单格块（dot1 常规池 0.00%），绝不连坐误杀 1×2 / 2×1（恢复自然健康权重，同轮最多自然出现 1 块）；
+ * 2. 彻底删除 v3 的大块尺寸霸凌加分（cellLen*4.8+16+12）与废步铺垫加分（setupCrossBonus），
+ *    恢复 honeymoon（L1–L3）与 rescue 的 allowTier3=false（仅当 tier 3 大块当下就能直接多行同消或一步全清时特批入选）；
+ * 3. 绝对优先「当下立刻能消 + 多行连消 + 丝滑无 1×1 全清」：
+ *    - 当存在当下可消除块时，绝不因 topK 随机抽到 0 消块稀释手感；
+ *    - 精准全清规划器完整保留 v2 丝滑全清体验，用 >=2 格合法块与 h2..h5 / v2..v5 严丝合缝清盘（6 空缺自动拆 4+2 防留 1 格孤洞）；
+ * 4. 中后期关卡（assisted -> balanced -> strategic）与经典无尽模式平滑回归空间博弈与真实死局 → 激励救盘闭环。
  */
 const ASSIST_PROFILES = {
   honeymoon: {
     assistChance: 0.96,
     guaranteeSolvable: true,
-    allowTier3: true,
-    allClearBonus: 460,
-    multiLineBonus: 210,
-    crossClearBonus: 310,
-    singleLineBonus: 58,
-    setupCrossBonus: 48,
+    allowTier3: false,
+    allClearBonus: 480,
+    multiLineBonus: 185,
+    crossClearBonus: 120,
+    singleLineBonus: 96,
     finisherWeight: 1.0,
-    small2Allowance: 0.04,
     topK: 2,
   },
   assisted: {
-    assistChance: 0.84,
+    assistChance: 0.80,
     guaranteeSolvable: true,
     allowTier3: true,
     allClearBonus: 340,
-    multiLineBonus: 165,
-    crossClearBonus: 245,
-    singleLineBonus: 46,
-    setupCrossBonus: 36,
+    multiLineBonus: 135,
+    crossClearBonus: 90,
+    singleLineBonus: 70,
     finisherWeight: 0.72,
-    small2Allowance: 0.06,
     topK: 3,
   },
   balanced: {
-    assistChance: 0.56,
+    assistChance: 0.52,
     guaranteeSolvable: false,
     allowTier3: true,
     allClearBonus: 220,
-    multiLineBonus: 120,
-    crossClearBonus: 175,
-    singleLineBonus: 32,
-    setupCrossBonus: 24,
-    finisherWeight: 0.35,
-    small2Allowance: 0.07,
-    topK: 4,
+    multiLineBonus: 90,
+    crossClearBonus: 60,
+    singleLineBonus: 46,
+    finisherWeight: 0.30,
+    topK: 5,
   },
   strategic: {
-    assistChance: 0.28,
+    assistChance: 0.24,
     guaranteeSolvable: false,
     allowTier3: true,
-    allClearBonus: 150,
-    multiLineBonus: 82,
-    crossClearBonus: 120,
-    singleLineBonus: 22,
-    setupCrossBonus: 14,
-    finisherWeight: 0.1,
-    small2Allowance: 0.08,
-    topK: 6,
+    allClearBonus: 130,
+    multiLineBonus: 55,
+    crossClearBonus: 35,
+    singleLineBonus: 26,
+    finisherWeight: 0,
+    topK: 7,
   },
   rescue: {
     assistChance: 0.98,
     guaranteeSolvable: true,
-    allowTier3: true,
-    allClearBonus: 420,
-    multiLineBonus: 205,
-    crossClearBonus: 295,
-    singleLineBonus: 60,
-    setupCrossBonus: 44,
-    finisherWeight: 0.9,
-    small2Allowance: 0.04,
+    allowTier3: false,
+    allClearBonus: 440,
+    multiLineBonus: 175,
+    crossClearBonus: 110,
+    singleLineBonus: 92,
+    finisherWeight: 0.90,
     topK: 2,
   },
 };
@@ -95,8 +85,8 @@ function createRng(seed) {
 function getProfileForContext(ctx) {
   if (ctx.isRescue) return ASSIST_PROFILES.rescue;
   if (ctx.mode === 'classic') {
-    if (ctx.score < 280) return ASSIST_PROFILES.assisted;
-    if (ctx.score < 1100) return ASSIST_PROFILES.balanced;
+    if (ctx.score < 260) return ASSIST_PROFILES.assisted;
+    if (ctx.score < 1050) return ASSIST_PROFILES.balanced;
     return ASSIST_PROFILES.strategic;
   }
   const baseKey = ctx.assistLevel || 'balanced';
@@ -179,59 +169,20 @@ function countActiveLines(board) {
 }
 
 /**
- * 扫描盘面近满行/列（5~7 格）与十字交汇潜力，供「铺垫→大块多行爆消」打分
- */
-function analyzeMultiLinePotential(board) {
-  const rowCounts = new Array(BOARD_SIZE).fill(0);
-  const colCounts = new Array(BOARD_SIZE).fill(0);
-  for (let r = 0; r < BOARD_SIZE; r++) {
-    for (let c = 0; c < BOARD_SIZE; c++) {
-      if (board.grid[r][c] !== null) {
-        rowCounts[r]++;
-        colCounts[c]++;
-      }
-    }
-  }
-
-  let nearRows = 0;
-  let nearCols = 0;
-  let crossSetupCells = 0;
-  let adjacentNearPairs = 0;
-
-  for (let r = 0; r < BOARD_SIZE; r++) {
-    if (rowCounts[r] >= 5 && rowCounts[r] <= 7) nearRows++;
-    if (r > 0 && rowCounts[r] >= 5 && rowCounts[r - 1] >= 5) adjacentNearPairs++;
-  }
-  for (let c = 0; c < BOARD_SIZE; c++) {
-    if (colCounts[c] >= 5 && colCounts[c] <= 7) nearCols++;
-    if (c > 0 && colCounts[c] >= 5 && colCounts[c - 1] >= 5) adjacentNearPairs++;
-  }
-
-  // 横竖同时接近满行且交叉点为空：下一手放中大块极易触发十字双消/三消
-  for (let r = 0; r < BOARD_SIZE; r++) {
-    if (rowCounts[r] < 5) continue;
-    for (let c = 0; c < BOARD_SIZE; c++) {
-      if (colCounts[c] >= 5 && board.grid[r][c] === null) {
-        crossSetupCells++;
-      }
-    }
-  }
-
-  return { nearRows, nearCols, crossSetupCells, adjacentNearPairs };
-}
-
-/**
- * 精准全清规划器（v3 升级版：严禁吐出 dot1 单格块！优先 3~6 格中大块一举清盘）
+ * 精准全清规划器（v9：完整找回 v2 高频全清爽感，且绝不吐出 dot1！）
+ * 1. 先检查全部 >=2 格常规形态能否 1 步直接全清棋盘（含 h2/v2、h3/v3、sq2、l3、h4/v4、h5/v5 等）；
+ * 2. 若仅剩 1~2 个活跃行/列，按连续空缺长度严丝合缝配发 h2..h5 或 v2..v5：
+ *    - 当连续空缺恰好为 6 格时，自动先发 4 格（留 2 格给下一槽完美收尾），避免发 5 格留下 1 格孤洞！
  */
 function tryPlanAllClearStep(board, profile) {
-  if (profile.finisherWeight < 0.55) return null;
+  if (profile.finisherWeight < 0.6) return null;
   const occ = board.countOccupied();
-  if (occ === 0 || occ > 18) return null;
+  if (occ === 0 || occ > 16) return null;
 
-  // 1. 优先直接搜寻能一步全清棋盘的 3~9 格中大块（彻底告别 dot1 补洞）
+  // 1. 优先搜索能一步直接全清棋盘的任何 >=2 格合法块（绝不包含 dot1）
   let bestDirect = null;
-  for (let i = 0; i < MEDIUM_LARGE_SHAPES.length; i++) {
-    const shape = MEDIUM_LARGE_SHAPES[i];
+  for (let i = 0; i < REGULAR_SHAPES.length; i++) {
+    const shape = REGULAR_SHAPES[i];
     const placements = board.findAllPlacements(shape);
     for (let j = 0; j < placements.length; j++) {
       const pos = placements[j];
@@ -242,7 +193,8 @@ function tryPlanAllClearStep(board, profile) {
         preview.clearCols.length * BOARD_SIZE -
         preview.clearRows.length * preview.clearCols.length;
       if (occ + shape.cells.length - clearedEst <= 0) {
-        const sc = 1200 + lines * 120 + shape.cells.length * 25;
+        // 优先消更多行，其次优先略饱满的形态（仍允许 h2/v2 一步全清）
+        const sc = 1200 + lines * 120 + shape.cells.length * 10;
         if (!bestDirect || sc > bestDirect.score) {
           bestDirect = {
             shape,
@@ -258,7 +210,7 @@ function tryPlanAllClearStep(board, profile) {
   }
   if (bestDirect) return bestDirect;
 
-  // 2. 若仅剩 1~2 个活跃行或活跃列且存在长度 >= 3 的连续空缺，精准配发 3~5 格条块推进全清
+  // 2. 统计活跃行/列，沿剩余 <=2 行或 <=2 列用 >=2 格条块顺畅推进全清
   const rowCounts = new Array(BOARD_SIZE).fill(0);
   const colCounts = new Array(BOARD_SIZE).fill(0);
   for (let r = 0; r < BOARD_SIZE; r++) {
@@ -277,80 +229,84 @@ function tryPlanAllClearStep(board, profile) {
     if (colCounts[i] > 0) activeCols.push({ idx: i, count: colCounts[i] });
   }
 
-  // 绝不吐 dot1；len >= 3 随时可用，len === 2 仅当一步直接全清（最后 1 行/列）时允许
   const hShapes = { 2: SHAPE_BY_ID.h2, 3: SHAPE_BY_ID.h3, 4: SHAPE_BY_ID.h4, 5: SHAPE_BY_ID.h5 };
   const vShapes = { 2: SHAPE_BY_ID.v2, 3: SHAPE_BY_ID.v3, 4: SHAPE_BY_ID.v4, 5: SHAPE_BY_ID.v5 };
 
   if (activeRows.length <= activeCols.length && activeRows.length <= 2) {
     activeRows.sort((a, b) => b.count - a.count);
-    const targetRow = activeRows[0].idx;
-    let bestStart = -1;
-    let bestLen = 0;
-    let curStart = -1;
-    let curLen = 0;
-    for (let c = 0; c < BOARD_SIZE; c++) {
-      if (board.grid[targetRow][c] === null) {
-        if (curStart === -1) curStart = c;
-        curLen++;
-        if (curLen > bestLen) {
-          bestLen = curLen;
-          bestStart = curStart;
+    for (let k = 0; k < activeRows.length; k++) {
+      const targetRow = activeRows[k].idx;
+      let bestStart = -1;
+      let bestLen = 0;
+      let curStart = -1;
+      let curLen = 0;
+      for (let c = 0; c < BOARD_SIZE; c++) {
+        if (board.grid[targetRow][c] === null) {
+          if (curStart === -1) curStart = c;
+          curLen++;
+          if (curLen > bestLen) {
+            bestLen = curLen;
+            bestStart = curStart;
+          }
+        } else {
+          curStart = -1;
+          curLen = 0;
         }
-      } else {
-        curStart = -1;
-        curLen = 0;
       }
-    }
-    if (bestLen >= 3 || (bestLen === 2 && activeRows.length === 1)) {
-      const len = Math.min(5, bestLen);
-      const shape = hShapes[len];
-      if (shape && board.canPlace(shape, targetRow, bestStart)) {
-        const preview = board.previewPlacement(shape, targetRow, bestStart);
-        return {
-          shape,
-          placement: { r: targetRow, c: bestStart },
-          lines: preview.clearRows.length + preview.clearCols.length,
-          isCross: preview.clearRows.length > 0 && preview.clearCols.length > 0,
-          isAllClear: activeRows.length === 1 && preview.clearRows.includes(targetRow),
-          score: 999,
-        };
+      if (bestLen >= 2) {
+        // 关键无 1×1 技巧：连续空缺恰为 6 格时拆成 4+2（而非 5+1），确保下一块可无缝全清！
+        const len = bestLen === 6 ? 4 : Math.min(5, bestLen);
+        const shape = hShapes[len];
+        if (shape && board.canPlace(shape, targetRow, bestStart)) {
+          const preview = board.previewPlacement(shape, targetRow, bestStart);
+          return {
+            shape,
+            placement: { r: targetRow, c: bestStart },
+            lines: preview.clearRows.length + preview.clearCols.length,
+            isCross: preview.clearRows.length > 0 && preview.clearCols.length > 0,
+            isAllClear: activeRows.length === 1 && preview.clearRows.includes(targetRow),
+            score: 999,
+          };
+        }
       }
     }
   }
 
   if (activeCols.length <= 2) {
     activeCols.sort((a, b) => b.count - a.count);
-    const targetCol = activeCols[0].idx;
-    let bestStart = -1;
-    let bestLen = 0;
-    let curStart = -1;
-    let curLen = 0;
-    for (let r = 0; r < BOARD_SIZE; r++) {
-      if (board.grid[r][targetCol] === null) {
-        if (curStart === -1) curStart = r;
-        curLen++;
-        if (curLen > bestLen) {
-          bestLen = curLen;
-          bestStart = curStart;
+    for (let k = 0; k < activeCols.length; k++) {
+      const targetCol = activeCols[k].idx;
+      let bestStart = -1;
+      let bestLen = 0;
+      let curStart = -1;
+      let curLen = 0;
+      for (let r = 0; r < BOARD_SIZE; r++) {
+        if (board.grid[r][targetCol] === null) {
+          if (curStart === -1) curStart = r;
+          curLen++;
+          if (curLen > bestLen) {
+            bestLen = curLen;
+            bestStart = curStart;
+          }
+        } else {
+          curStart = -1;
+          curLen = 0;
         }
-      } else {
-        curStart = -1;
-        curLen = 0;
       }
-    }
-    if (bestLen >= 3 || (bestLen === 2 && activeCols.length === 1)) {
-      const len = Math.min(5, bestLen);
-      const shape = vShapes[len];
-      if (shape && board.canPlace(shape, bestStart, targetCol)) {
-        const preview = board.previewPlacement(shape, bestStart, targetCol);
-        return {
-          shape,
-          placement: { r: bestStart, c: targetCol },
-          lines: preview.clearRows.length + preview.clearCols.length,
-          isCross: preview.clearRows.length > 0 && preview.clearCols.length > 0,
-          isAllClear: activeCols.length === 1 && preview.clearCols.includes(targetCol),
-          score: 999,
-        };
+      if (bestLen >= 2) {
+        const len = bestLen === 6 ? 4 : Math.min(5, bestLen);
+        const shape = vShapes[len];
+        if (shape && board.canPlace(shape, bestStart, targetCol)) {
+          const preview = board.previewPlacement(shape, bestStart, targetCol);
+          return {
+            shape,
+            placement: { r: bestStart, c: targetCol },
+            lines: preview.clearRows.length + preview.clearCols.length,
+            isCross: preview.clearRows.length > 0 && preview.clearCols.length > 0,
+            isAllClear: activeCols.length === 1 && preview.clearCols.includes(targetCol),
+            score: 999,
+          };
+        }
       }
     }
   }
@@ -358,7 +314,7 @@ function tryPlanAllClearStep(board, profile) {
   return null;
 }
 
-function evaluateShapeOnBoard(board, shape, profile, usedShapeIds, slotIdx) {
+function evaluateShapeOnBoard(board, shape, profile, usedShapeIds) {
   const placements = board.findAllPlacements(shape);
   if (placements.length === 0) return null;
 
@@ -368,7 +324,7 @@ function evaluateShapeOnBoard(board, shape, profile, usedShapeIds, slotIdx) {
   let bestCross = false;
   let bestAllClear = false;
   const beforeOcc = board.countOccupied();
-  const inFinisherWindow = profile.finisherWeight > 0 && beforeOcc > 0 && beforeOcc <= 22;
+  const inFinisherWindow = profile.finisherWeight > 0 && beforeOcc > 0 && beforeOcc <= 20;
   const cellLen = shape.cells.length;
 
   for (let i = 0; i < placements.length; i++) {
@@ -383,46 +339,28 @@ function evaluateShapeOnBoard(board, shape, profile, usedShapeIds, slotIdx) {
     const afterOccEstimate = beforeOcc + cellLen -
       (rCleared * BOARD_SIZE + cCleared * BOARD_SIZE - rCleared * cCleared);
 
-    // 1. 强力偏好中大块（3~9 格），严格抑制 2 格小块滥用
-    if (shape.isSmall2) {
-      score -= lines >= 2 || (lines > 0 && afterOccEstimate <= 0) ? 12 : 68;
-    } else {
-      score += cellLen * 4.8;
-      if (cellLen >= 4) score += 16;
-      if (cellLen >= 6) score += 12;
-    }
-
-    // 2. 多行/十字同消与全清重赏
+    // 1. 当下立刻消除 / 多行同消 / 全清 绝对优先（彻底移除 v3 尺寸霸凌与 setupCrossBonus！）
     if (lines > 0 && afterOccEstimate <= 0) {
       score += profile.allClearBonus;
     }
     if (lines >= 2) {
-      const mult = lines >= 4 ? 5.5 : (lines === 3 ? 3.5 : 2.0);
-      score += mult * profile.multiLineBonus;
+      score += lines * profile.multiLineBonus;
       if (isCross) {
-        score += profile.crossClearBonus;
+        score += profile.crossClearBonus || 0;
       }
     } else if (lines === 1) {
       score += profile.singleLineBonus;
+    } else {
+      // 未消行时仅保留 v2 风格极克制的格数微调（<= +10），绝不压倒当下立即消除！
+      score += Math.min(cellLen, 5) * 2.0;
     }
 
-    // 3. 棋盘紧凑度 + 多行/十字铺垫潜力评估（让下一块大块更容易一举多消！）
-    if (lines > 0 || inFinisherWindow || i % 2 === 0 || placements.length <= 18) {
+    // 2. 盘面紧凑度与全清清扫评估（完全沿用 v2 简洁平衡公式）
+    if (lines > 0 || inFinisherWindow || i % 2 === 0 || placements.length <= 16) {
       const sim = board.clone();
       sim.applyPlacement({ shape, color: 'green', cellGems: {} }, pos.r, pos.c);
       const q = sim.evaluateBoardQuality();
-      score += q.nearFullBonus * 0.85 - q.isolatedHoles * 16 - q.occupied * 0.45;
-
-      // 在第 1/2 块未立即多消时，大力奖励构造“多条近满行/列 + 十字交汇空位”的盘面，
-      // 供后续同轮大块一手炸掉 2~4 条线！
-      if (slotIdx < 2 && lines <= 1 && profile.setupCrossBonus > 0) {
-        const pot = analyzeMultiLinePotential(sim);
-        score += pot.adjacentNearPairs * profile.setupCrossBonus * 0.65;
-        score += Math.min(4, pot.crossSetupCells) * profile.setupCrossBonus * 0.55;
-        if (pot.nearRows >= 2 || pot.nearCols >= 2) {
-          score += profile.setupCrossBonus * 0.8;
-        }
-      }
+      score += q.nearFullBonus * 0.72 - q.isolatedHoles * 16 - q.occupied * 0.55;
 
       if (lines > 0 && q.occupied === 0) {
         score += profile.allClearBonus;
@@ -431,21 +369,19 @@ function evaluateShapeOnBoard(board, shape, profile, usedShapeIds, slotIdx) {
         const beforeMin = Math.min(beforeAct.activeRows, beforeAct.activeCols);
         const act = countActiveLines(sim);
         const minLinesLeft = Math.min(act.activeRows, act.activeCols);
-        score += (8 - minLinesLeft) * 42 * profile.finisherWeight;
+        score += (8 - minLinesLeft) * 28 * profile.finisherWeight;
         if (minLinesLeft < beforeMin) {
-          score += (beforeMin - minLinesLeft) * 75 * profile.finisherWeight;
-        } else if (minLinesLeft > beforeMin) {
-          score -= (minLinesLeft - beforeMin) * 55 * profile.finisherWeight;
+          score += (beforeMin - minLinesLeft) * 45 * profile.finisherWeight;
         }
         if (q.occupied < beforeOcc) {
-          score += (beforeOcc - q.occupied) * 16 * profile.finisherWeight;
+          score += (beforeOcc - q.occupied) * 11 * profile.finisherWeight;
         }
       }
     }
 
-    // 同轮块型多样化（避免 3 块全一样）
-    if (usedShapeIds.has(shape.id) && lines < 2) {
-      score -= 22;
+    // 3. 同轮块型多样化（避免 3 块重复无趣）
+    if (usedShapeIds.has(shape.id) && lines === 0) {
+      score -= 18;
     }
 
     if (score > bestScore) {
@@ -472,9 +408,11 @@ function dealRack(board, ctx, rngFn) {
   const profile = getProfileForContext(ctx || {});
   const simBoard = board.clone();
 
-  // 常规候选池：彻底排除 dot1（1×1），中大块绝对主力；小 2 格块按极低概率开放
-  const baseLargePool = MEDIUM_LARGE_SHAPES;
-  const fullRegularPool = REGULAR_SHAPES;
+  // 常规候选池：彻底排除 dot1（1×1）；honeymoon/rescue 还原 allowTier3=false
+  const regularBasePool = profile.allowTier3
+    ? REGULAR_SHAPES
+    : REGULAR_SHAPES.filter((s) => s.tier <= 2);
+  const tier3Pool = REGULAR_SHAPES.filter((s) => s.tier === 3);
 
   const rack = [];
   const usedShapeIds = new Set();
@@ -488,28 +426,39 @@ function dealRack(board, ctx, rngFn) {
 
   for (let slot = 0; slot < 3; slot++) {
     const useAssist = rng() < profile.assistChance;
-    // 本槽是否允许考虑 h2/v2：整轮最多 1 块且受 small2Allowance 限制
-    const allowSmall2ThisSlot = small2CountInRack === 0 && rng() < profile.small2Allowance;
-    const activePool = allowSmall2ThisSlot ? fullRegularPool : baseLargePool;
+    // 自然节制：同轮最多自然出现 1 块 2 格小块（不锁死、不重罚，全清规划或兜底时仍可正常使用）
+    const activePool = small2CountInRack >= 1
+      ? regularBasePool.filter((s) => !s.isSmall2)
+      : regularBasePool;
     let chosenEval = null;
 
     if (useAssist) {
-      // 1. 进入低占用窗口优先尝试中大块精准全清规划
+      // 1. 进入低占用清扫窗口时，优先激活无 1×1 精准全清规划器
       chosenEval = tryPlanAllClearStep(simBoard, profile);
 
-      // 2. 全形态棋盘感知评分（优先多行/十字同消与 2~3 步大块铺垫）
+      // 2. 否则执行全形态棋盘感知评分（当下立刻能消绝对优先）
       if (!chosenEval) {
         const evals = [];
         for (let i = 0; i < activePool.length; i++) {
-          const ev = evaluateShapeOnBoard(simBoard, activePool[i], profile, usedShapeIds, slot);
+          const ev = evaluateShapeOnBoard(simBoard, activePool[i], profile, usedShapeIds);
           if (ev) evals.push(ev);
         }
 
-        // 若中大块全放不下，才放开 h2/v2（仍绝不发 dot1）
-        if (evals.length === 0 && !allowSmall2ThisSlot) {
-          for (let i = 0; i < fullRegularPool.length; i++) {
-            if (!fullRegularPool[i].isSmall2) continue;
-            const ev = evaluateShapeOnBoard(simBoard, fullRegularPool[i], profile, usedShapeIds, slot);
+        // honeymoon/rescue 的 tier 3 特批通道：仅当该大块当下直接多行同消(>=2)或一步全清时才允许入选！
+        if (!profile.allowTier3) {
+          for (let i = 0; i < tier3Pool.length; i++) {
+            const ev = evaluateShapeOnBoard(simBoard, tier3Pool[i], profile, usedShapeIds);
+            if (ev && (ev.isAllClear || ev.lines >= 2)) {
+              evals.push(ev);
+            }
+          }
+        }
+
+        // 若因同轮已有 1 块 2 格块而无合法落点，放开 h2/v2（绝不发 dot1）
+        if (evals.length === 0 && small2CountInRack >= 1) {
+          for (let i = 0; i < regularBasePool.length; i++) {
+            if (!regularBasePool[i].isSmall2) continue;
+            const ev = evaluateShapeOnBoard(simBoard, regularBasePool[i], profile, usedShapeIds);
             if (ev) evals.push(ev);
           }
         }
@@ -517,36 +466,40 @@ function dealRack(board, ctx, rngFn) {
         if (evals.length > 0) {
           evals.sort((a, b) => b.score - a.score);
           const best = evals[0];
-          // 遇到全清、十字同消或 >=2 行爆消时直接锁定，不随机稀释爽感！
           if ((best.isAllClear || best.lines >= 2) && profile.assistChance >= 0.5) {
             chosenEval = best;
+          } else if (best.lines >= 1 && profile.assistChance >= 0.7) {
+            // 关键手感保障：只要存在当下立刻能消的块，绝不因 topK 随机抽中 0 消块而打断「一放就消」的爽感！
+            const clearingEvals = evals.filter((e) => e.lines >= 1);
+            const occNow = simBoard.countOccupied();
+            const k = occNow > 0 && occNow <= 16 && profile.finisherWeight >= 0.8
+              ? 1
+              : Math.min(profile.topK, clearingEvals.length);
+            chosenEval = clearingEvals[Math.floor(rng() * k)];
           } else {
             const occNow = simBoard.countOccupied();
-            const k = occNow > 0 && occNow <= 16 && profile.finisherWeight >= 0.75
+            const k = occNow > 0 && occNow <= 16 && profile.finisherWeight >= 0.8
               ? 1
               : Math.min(profile.topK, evals.length);
-            const pickIdx = Math.floor(rng() * k);
-            chosenEval = evals[pickIdx];
+            chosenEval = evals[Math.floor(rng() * k)];
           }
         }
       }
     }
 
     if (!chosenEval) {
-      // 非辅助随机分支同样彻底排除 dot1，且优先中大块
-      const randomPool = allowSmall2ThisSlot ? fullRegularPool : baseLargePool;
+      // 非辅助随机分支：同样彻底排除 dot1，保留自然均衡手感
       let candidatePool = profile.guaranteeSolvable
-        ? randomPool.filter((s) => simBoard.findAllPlacements(s).length > 0)
-        : randomPool;
+        ? activePool.filter((s) => simBoard.findAllPlacements(s).length > 0)
+        : activePool;
 
-      if (candidatePool.length === 0) {
-        candidatePool = fullRegularPool.filter((s) => simBoard.findAllPlacements(s).length > 0);
+      if (candidatePool.length === 0 && profile.guaranteeSolvable) {
+        candidatePool = REGULAR_SHAPES.filter((s) => simBoard.findAllPlacements(s).length > 0);
       }
 
       if (candidatePool.length > 0) {
         const pickedShape = pickWeightedShape(candidatePool, rng);
         const placements = simBoard.findAllPlacements(pickedShape);
-        // 即使随机挑中块，也优先模拟其能消最多行的落点，以便后续槽位衔接多消
         let bestPos = placements.length > 0 ? placements[Math.floor(rng() * placements.length)] : null;
         let bestL = 0;
         let bestC = false;
@@ -567,10 +520,10 @@ function dealRack(board, ctx, rngFn) {
           isAllClear: false,
         };
       } else {
-        // 极端死局兜底：非必解模式仍发中大块形成真实空间死局；必解模式才在无任何 2+ 格落点时兜底
+        // 非必解模式（balanced/strategic）仍按常规无 1×1 池发牌，形成真实空间死局
         const fallbackShape = (profile.guaranteeSolvable && simBoard.findAllPlacements(SHAPE_BY_ID.dot1).length > 0)
           ? SHAPE_BY_ID.dot1
-          : pickWeightedShape(baseLargePool, rng);
+          : pickWeightedShape(regularBasePool, rng);
         const placements = simBoard.findAllPlacements(fallbackShape);
         chosenEval = {
           shape: fallbackShape,
@@ -617,9 +570,9 @@ function dealRack(board, ctx, rngFn) {
     }
   }
 
-  // 蜜月/辅助/复活必解安全网：优先替换为一个能合法落下的中大块，其次 2 格块，仅当满盘全是孤立单格才动用 dot1
+  // 蜜月/辅助/复活必解安全网：优先 3+ 格，其次 h2/v2，仅极端全盘孤立单格才回退 dot1
   if (profile.guaranteeSolvable && !board.hasAnyLegalMove(rack)) {
-    const rescueCandidates = baseLargePool.concat([SHAPE_BY_ID.h2, SHAPE_BY_ID.v2, SHAPE_BY_ID.dot1]);
+    const rescueCandidates = MEDIUM_LARGE_SHAPES.concat([SHAPE_BY_ID.h2, SHAPE_BY_ID.v2, SHAPE_BY_ID.dot1]);
     for (let i = 0; i < rescueCandidates.length; i++) {
       const sh = rescueCandidates[i];
       if (board.findAllPlacements(sh).length > 0) {

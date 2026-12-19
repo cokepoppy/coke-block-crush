@@ -146,8 +146,8 @@ async function main() {
     assert.ok(allClearOpportunities >= 1, `Expected >=1 all-clear setup in L1-L3 simulation, got ${allClearOpportunities}`);
   });
 
-  // 5. [v3 Dealer] 150 轮大样本统计断言：1x1 <= 2%、1x2 <= 8%、平均格数 >= 3.6、高频多行同消
-  await runTest('v3 Multi-Line Smart Dealer: 150-rack stats (1x1<=2%, 1x2<=8%, avgCells>=3.6, frequent multi-line)', () => {
+  // 5. [v9 Pure Dealer Feel] 150 轮大样本统计断言：1x1 严格 0%、1x2/2x1 恢复自然健康区间、平均格数 3.4-4.35、保留多行同消
+  await runTest('v9 Pure Dealer Feel: 150-rack stats (1x1=0%, healthy 1x2/2x1, avgCells 3.4-4.35, multi-line intact)', () => {
     assert.ok(!REGULAR_SHAPES.some((s) => s.id === 'dot1'), 'Regular shape pool must exclude dot1');
 
     const rng = createRng(20261219);
@@ -211,10 +211,10 @@ async function main() {
     const small2Ratio = small2Count / totalPieces;
     const avgCells = totalCells / totalPieces;
 
-    assert.ok(dot1Ratio <= 0.02, `Expected 1x1 ratio <= 2%, got ${(dot1Ratio * 100).toFixed(2)}%`);
-    assert.ok(small2Ratio <= 0.08, `Expected 1x2/2x1 ratio <= 8%, got ${(small2Ratio * 100).toFixed(2)}%`);
-    assert.ok(avgCells >= 3.6, `Expected avg cells per piece >= 3.6, got ${avgCells.toFixed(2)}`);
-    assert.ok(multiLineMoves >= 15, `Expected frequent multi-line clears (>=15 in 150 racks), got ${multiLineMoves}`);
+    assert.strictEqual(dot1Count, 0, `Expected strictly 0% 1x1 (dot1), got ${dot1Count}/${totalPieces} (${(dot1Ratio * 100).toFixed(2)}%)`);
+    assert.ok(small2Ratio >= 0.05 && small2Ratio <= 0.28, `Expected healthy 1x2/2x1 ratio in [5%, 28%], got ${(small2Ratio * 100).toFixed(2)}%`);
+    assert.ok(avgCells >= 3.4 && avgCells <= 4.35, `Expected healthy avg cells per piece in [3.4, 4.35], got ${avgCells.toFixed(2)}`);
+    assert.ok(multiLineMoves >= 8, `Expected multi-line clears >=8 in 150 racks, got ${multiLineMoves}`);
     assert.ok(maxSingleMoveLines >= 2, `Expected max single-move lines >= 2, got ${maxSingleMoveLines}`);
   });
 
@@ -828,6 +828,118 @@ async function main() {
       const sz = fs.statSync(full).size;
       assert.ok(sz >= 4000 && sz <= 10500, `v7 voice ${spec.file} expected 4-10 KB, got ${sz} bytes`);
     }
+  });
+
+  // 20. [v9 Pure Dealer Feel] L1-L3 高即时消除手感、0 块 1x1、L1 开局零巨砖堵塞与高频全清回归
+  await runTest('v9 Pure Dealer Feel: L1-L3 high immediate-clear feel, zero 1x1, zero opening sq3 brick clog & frequent All-Clears', () => {
+    // A. 验证 L1 开局第 1 轮不再出现 v3/v8 的 sq3 巨砖 0 消卡手
+    const l1Cfg = getLevelConfig(1);
+    const l1Board = new Board();
+    l1Board.loadPreset(l1Cfg.preset, CHAR_TO_CELL);
+    const l1First = dealRack(l1Board, {
+      mode: l1Cfg.mode,
+      assistLevel: l1Cfg.assistLevel,
+      rackIndex: 0,
+      score: 0,
+      remainingGems: {},
+      gemDropRate: 0,
+    }, createRng(20261219));
+    assert.ok(l1First.meta.plannedClears >= 1, `L1 Rack0 must plan >=1 clear, got ${l1First.meta.plannedClears}`);
+    assert.ok(l1First.rack.every((p) => p.shape.id !== 'dot1' && p.shape.id !== 'sq3'),
+      `L1 Rack0 must not deal dot1 or sq3 brick: ${l1First.rack.map((p) => p.shape.id).join(',')}`);
+
+    // B. 多随机种子 L1–L3 蜜月期高即时消除率 + 高频全清 + 0% 1x1 + 100% 可解
+    const seeds = [20261219, 777, 42, 1337, 202601];
+    let totalRacks = 0;
+    let solvableRacks = 0;
+    let nonEmptyRacks = 0;
+    let nonEmptyImmediateClearRacks = 0;
+    let dot1Count = 0;
+    let sq3BigLCount = 0;
+    let totalPieces = 0;
+    let totalCells = 0;
+    let allClears = 0;
+
+    for (const seed of seeds) {
+      const rng = createRng(seed);
+      for (let lvl = 1; lvl <= 3; lvl++) {
+        const cfg = getLevelConfig(lvl);
+        const board = new Board();
+        board.loadPreset(cfg.preset, CHAR_TO_CELL);
+
+        for (let r = 0; r < 18; r++) {
+          const dealt = dealRack(board, {
+            mode: cfg.mode,
+            assistLevel: cfg.assistLevel,
+            rackIndex: r,
+            score: r * 45,
+            remainingGems: Object.assign({}, cfg.gems),
+            gemDropRate: cfg.gemDropRate,
+          }, rng);
+          totalRacks++;
+          if (hasFullRackSolution(board, dealt.rack)) solvableRacks++;
+
+          const wasNonEmpty = board.countOccupied() > 0;
+          let hasImmediateClear = false;
+          for (const p of dealt.rack) {
+            totalPieces++;
+            totalCells += p.shape.cells.length;
+            if (p.shape.id === 'dot1') dot1Count++;
+            if (p.shape.id === 'sq3' || p.shape.id.startsWith('bigL')) sq3BigLCount++;
+            if (!hasImmediateClear) {
+              for (const pos of board.findAllPlacements(p.shape)) {
+                if (board.previewPlacement(p.shape, pos.r, pos.c).willClear) {
+                  hasImmediateClear = true;
+                  break;
+                }
+              }
+            }
+          }
+          if (wasNonEmpty) {
+            nonEmptyRacks++;
+            if (hasImmediateClear) nonEmptyImmediateClearRacks++;
+          }
+
+          const rem = dealt.rack.slice();
+          while (rem.length > 0) {
+            let best = null;
+            for (let i = 0; i < rem.length; i++) {
+              const p = rem[i];
+              for (const pos of board.findAllPlacements(p.shape)) {
+                const sim = board.clone();
+                const res = sim.applyPlacement(p, pos.r, pos.c);
+                if (!res) continue;
+                let sc = res.linesCleared * 260 + (res.linesCleared >= 2 ? res.linesCleared * 260 : 0) + (res.isAllClear ? 2200 : 0) - sim.countOccupied() * 2.4;
+                for (let rr = 0; rr < 8; rr++) {
+                  let cnt = 0;
+                  for (let cc = 0; cc < 8; cc++) if (sim.grid[rr][cc]) cnt++;
+                  if (cnt >= 6) sc += cnt * 10;
+                }
+                for (let cc = 0; cc < 8; cc++) {
+                  let cnt = 0;
+                  for (let rr = 0; rr < 8; rr++) if (sim.grid[rr][cc]) cnt++;
+                  if (cnt >= 6) sc += cnt * 10;
+                }
+                if (!best || sc > best.sc) best = { i, pos, sc };
+              }
+            }
+            if (!best) break;
+            const [ch] = rem.splice(best.i, 1);
+            const res = board.applyPlacement(ch, best.pos.r, best.pos.c);
+            if (res && res.isAllClear) allClears++;
+          }
+        }
+      }
+    }
+
+    const immRate = nonEmptyImmediateClearRacks / nonEmptyRacks;
+    const avgCells = totalCells / totalPieces;
+    assert.strictEqual(dot1Count, 0, `Expected 0% dot1 in L1-L3 honeymoon, got ${dot1Count}`);
+    assert.strictEqual(solvableRacks, totalRacks, `Expected 100% solvable in L1-L3, got ${solvableRacks}/${totalRacks}`);
+    assert.ok(immRate >= 0.72, `Expected >=72% non-empty racks with immediate clear in L1-L3, got ${(immRate * 100).toFixed(2)}%`);
+    assert.ok(sq3BigLCount / totalPieces <= 0.02, `Expected <=2% sq3/bigL in L1-L3 honeymoon, got ${sq3BigLCount}/${totalPieces}`);
+    assert.ok(avgCells >= 3.4 && avgCells <= 4.3, `Expected healthy avgCells [3.4, 4.3] in L1-L3, got ${avgCells.toFixed(2)}`);
+    assert.ok(allClears >= 50, `Expected high All-Clear frequency (>=50 in 270 racks), got ${allClears}`);
   });
 
   // 打印结果摘要
