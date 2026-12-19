@@ -723,6 +723,94 @@ async function main() {
     assert.ok(bgmBuf instanceof Float32Array && bgmBuf.length > 0);
   });
 
+
+  // 17. [v6 Audio Fidelity] 33 条 MP3 存在且总体积严格 <= 220 KB（立体声板式光泽 + 商业人声融合）
+  await runTest('v6 Audio Pack Contract: 33 MP3 assets exist, valid headers & total size <= 220 KB', () => {
+    const sfxDir = path.join(__dirname, '..', 'wechat-minigame', 'assets', 'sfx');
+    const allFiles = Object.values(SFX_MANIFEST).concat(Object.values(VOICE_MANIFEST).map((v) => v.file));
+    assert.strictEqual(allFiles.length, 33, `Expected 33 v6 MP3 assets, got ${allFiles.length}`);
+
+    let totalBytes = 0;
+    for (const file of allFiles) {
+      const full = path.join(sfxDir, file);
+      assert.ok(fs.existsSync(full), `Missing v6 MP3 asset: ${file}`);
+      const buf = fs.readFileSync(full);
+      assert.ok(buf.length >= 400, `v6 MP3 asset too small: ${file} (${buf.length} bytes)`);
+      const isId3 = buf[0] === 0x49 && buf[1] === 0x44 && buf[2] === 0x33;
+      const isFrameSync = buf[0] === 0xff && (buf[1] & 0xe0) === 0xe0;
+      assert.ok(isId3 || isFrameSync, `Invalid MP3 header in ${file}`);
+      totalBytes += buf.length;
+    }
+    assert.ok(
+      totalBytes <= 220 * 1024,
+      `v6 total MP3 size ${totalBytes} bytes (${(totalBytes / 1024).toFixed(1)} KB) exceeds 220 KB ceiling`
+    );
+  });
+
+  // 18. [v6 Golden Timing & Routing] 消除人声黄金卡点 delayMs <= 60ms (40-48ms)、全清 65ms、通关 240ms、高优先级防撞与双端零 404
+  await runTest('v6 Golden Voice Timing (40-48ms clear / 65ms allClear / 240ms win), preemption & dual-platform zero-404', () => {
+    let fakeNow = 20000;
+    const sound = new SoundEngine({ nowFn: () => fakeNow });
+    const voiceEvents = [];
+    sound._playAssetEvent = (eventName, assetFile, opts) => {
+      if (opts && opts.category === 'voice') {
+        voiceEvents.push({ eventName, assetFile, delayMs: opts.delayMs, priority: opts.params.priority });
+      }
+      return true;
+    };
+
+    // 普通消除/多行/连击人声全部命中 40-48ms（严格 <= 60ms）黄金融合卡点
+    sound.playClear(2, 1, false, false);
+    fakeNow += 1200;
+    sound.playClear(3, 4, false, false);
+    fakeNow += 1200;
+    sound.playClear(4, 6, true, false);
+    fakeNow += 1200;
+    sound.playClear(2, 8, false, false);
+
+    assert.strictEqual(voiceEvents.length, 4);
+    const clearDelays = voiceEvents.map((e) => e.delayMs);
+    for (const d of clearDelays) {
+      assert.ok(d >= 40 && d <= 48 && d <= 60, `Expected clear voice delayMs in [40, 48] (<=60), got ${d}`);
+    }
+    assert.deepStrictEqual(
+      voiceEvents.map((e) => e.assetFile),
+      ['voice_good.mp3', 'voice_great.mp3', 'voice_perfect.mp3', 'voice_unbelievable.mp3']
+    );
+
+    // 冷却期内高优先级全清（65ms）与通关（240ms）可抢占且不撞音
+    fakeNow += 150;
+    sound.playClear(2, 5, true, true); // isAllClear=true 让位
+    sound.playAllClear();
+    fakeNow += 150;
+    sound.playWin();
+
+    assert.strictEqual(voiceEvents.length, 6);
+    assert.strictEqual(voiceEvents[4].assetFile, 'voice_allclear.mp3');
+    assert.strictEqual(voiceEvents[4].delayMs, 65);
+    assert.strictEqual(voiceEvents[5].assetFile, 'voice_win.mp3');
+    assert.strictEqual(voiceEvents[5].delayMs, 240);
+
+    // 双端零 404 路径再次校验（微信 assets/sfx/ vs 浏览器 HTTP wechat-minigame/assets/sfx/）
+    const prevWx = global.wx;
+    global.wx = {};
+    try {
+      assert.strictEqual(sound._resolveAssetUrl('clear_c1.mp3'), 'assets/sfx/clear_c1.mp3');
+    } finally {
+      if (prevWx === undefined) delete global.wx; else global.wx = prevWx;
+    }
+    const prevWin = global.window;
+    const prevDoc = global.document;
+    global.window = { location: { protocol: 'https:' } };
+    global.document = {};
+    try {
+      assert.strictEqual(sound._resolveAssetUrl('clear_c1.mp3'), 'wechat-minigame/assets/sfx/clear_c1.mp3');
+    } finally {
+      if (prevWin === undefined) delete global.window; else global.window = prevWin;
+      if (prevDoc === undefined) delete global.document; else global.document = prevDoc;
+    }
+  });
+
   // 打印结果摘要
   let failed = 0;
   for (const r of results) {

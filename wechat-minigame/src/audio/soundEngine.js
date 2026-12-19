@@ -649,7 +649,7 @@ class SoundEngine {
     return this._playAssetEvent(`voice_${voiceKey}`, spec.file, {
       gain: (opts && opts.gain) !== undefined ? opts.gain : 0.96,
       playbackRate: 1.0,
-      delayMs: (opts && opts.delayMs) !== undefined ? opts.delayMs : 120,
+      delayMs: (opts && opts.delayMs) !== undefined ? opts.delayMs : 44,
       category: 'voice',
       params: { voiceKey, text: spec.text, priority },
     });
@@ -791,16 +791,16 @@ class SoundEngine {
       });
     }
 
-    // 元气中文人声播报（全清时让位给更高优先级的 playAllClear 人声，绝不撞音）
+    // v6 黄金卡点中文人声播报（+40~48ms 卡在消除和弦爆发瞬间自然融合；全清时让位给高优先级 playAllClear）
     if (!isAllClear) {
       if (cmb >= 8) {
-        this._tryPlayVoice('unbelievable', { delayMs: 130 });
+        this._tryPlayVoice('unbelievable', { delayMs: 48 });
       } else if (lines >= 4 || cross || cmb >= 6) {
-        this._tryPlayVoice('perfect', { delayMs: 120 });
+        this._tryPlayVoice('perfect', { delayMs: 45 });
       } else if (lines === 3 || cmb >= 4) {
-        this._tryPlayVoice('great', { delayMs: 120 });
+        this._tryPlayVoice('great', { delayMs: 42 });
       } else if (lines === 2 || cmb >= 2) {
-        this._tryPlayVoice('good', { delayMs: 120 });
+        this._tryPlayVoice('good', { delayMs: 40 });
       }
     }
   }
@@ -848,7 +848,7 @@ class SoundEngine {
       category: 'event',
       params: {},
     });
-    this._tryPlayVoice('allclear', { delayMs: 150, gain: 1.0 });
+    this._tryPlayVoice('allclear', { delayMs: 65, gain: 1.0 });
   }
 
   playWin() {
@@ -859,7 +859,7 @@ class SoundEngine {
       category: 'event',
       params: {},
     });
-    this._tryPlayVoice('win', { delayMs: 220, gain: 1.0 });
+    this._tryPlayVoice('win', { delayMs: 240, gain: 1.0 });
   }
 
   playTick() {
