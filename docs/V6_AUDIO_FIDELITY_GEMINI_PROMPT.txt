@@ -1,0 +1,46 @@
+你是世界顶级休闲手游音频总监、物理建模数字信号处理（Python DSP）声音设计师与商业游戏音频母带工程师（精通 Block Blast / Royal Match / Candy Crush 级“柔润水晶木琴 + 丝滑水润板式光晕 + 影院级游戏人声融合”的终极手感音效打磨！）。
+
+## 一、背景与定量差距诊断（老板肯定 v5 已很棒，只差最后 10% 的高级质感！）
+
+本交接包 `video-v6-audio-fidelity-handoff.zip` 内含：
+1. `docs/V6_AUDIO_GAP_DIAGNOSIS.md`（**4 时段 × 16 梅尔频带 + 心理声学定量差距诊断报告 —— 精确到每组音效尖了多少 Hz、多了多少 dB 高频刺耳度、缺了多少 dB 温暖基座、短了多少 ms 混响与立体声宽度！**）
+2. `reference-v6/orig-sfx-listening-reel.mp4`（**原版 iOS 192k 隔离实录试听片**）
+3. `reference-v6/wx-exp-v5-sfx-ab-compare.mp4`（**原版 vs v5 A/B 对比片 —— 听一耳朵就精准听出最后 10% 质感差距！**）
+4. 当前已验收的完整可运行 v5 源码（含 `scripts/generate-v5-audio-assets.py`、`wechat-minigame/`、`tests/`、`index.html`、`package.json`）
+
+请先通读 `docs/V6_AUDIO_GAP_DIAGNOSIS.md` 并细听两段参考视频，精准攻克最后 5 个微距差距：
+1. **差距 #1（消除 & 连击 `clear_c1..c8` / `clear_multi_layer` 摆脱干脆金属/玩具钢片琴感，达到原版丝滑水润高级感）**：
+   - 定量诊断铁证：v5 的 `clear_c1` 在 `229–405 Hz` 温润木琴/颤音琴基音缺失 **`-22.3 dB`**，而 `2–8 kHz` 过亮 **`+8.3 ~ +14.8 dB`**，且为 `0.00` 立体声宽的干声！
+   - v6 配方：**柔和毡槌敲击木琴/颤音琴（Felt-Mallet Vibraphone/Marimba）温润基底（`C4–G#4` 圆滑起音 `3.5–5.0ms`，彻底弃用尖利 `mallet_click` 和硬金属 FM） + 丝滑水润气泡微扫 + 紧致透亮的 `0.46–0.58s` 真立体声板式光泽混响（Stereo Plate Air Sheen，立体声宽 `0.34–0.46`）**。声音要像抛光玻璃珠落入丝绒水波，既清脆欢快又极其丝滑高级，绝不回退成 v4 的 1.2s 闷重电风琴！
+2. **差距 #2（中文人声播报影院级空间融合 + `+40~48 ms` 黄金卡点）**：
+   - 彻底告别 v5 “干声新闻播报员贴在音效外面且 `+120ms` 触发过晚”的割裂感！
+   - 在脚本 `scripts/generate-v6-audio-assets.py` 中升级商业游戏播音母带链（支持 `ffmpeg` 或等价 Python DSP：`95 Hz` 高通 + `185 Hz +2.5 dB` 温暖胸腔 + `4.1 kHz +1.8 dB` 空气清晰度 + `6.8 kHz -4.0 dB` 柔和去齿音根治 `全清/不可思议` 刺耳 + 饱满软压缩 + 与消除音同空间的 `11–14%` 湿声立体声短板混响），并保留宿主机 `edge-tts` 多声线/活泼语调生成入口（无外网沙箱绝不许用机械 `espeak`，可保留或处理现有 `wechat-minigame/assets/sfx/voice_*.mp3` 施加 v6 商业母带融合链！）；
+   - 在 `wechat-minigame/src/audio/soundEngine.js` 中，将消除/多行/连击人声触发时机从 `120–130 ms` 调至 **`40–48 ms`**（全清 `65 ms`、通关 `240 ms`），让播报卡在消除爆发的黄金瞬间与和弦自然融为一体！
+3. **差距 #3（拾起 & 落块圆润木质感最后 10% 精雕）**：
+   - `pickup.mp3`：比 v5 更圆润可爱的空心木泡轻弹（`480→820 Hz` 圆润木泡 + 极短柔润竹木指触自然空气共振，去掉一丝尖锐点击感）；
+   - `place.mp3` / `place_big.mp3`：更柔和饱满的软木槌实木落槽轻叩（丰满 `310/490/710 Hz` 空心木腔共振，切掉紧绷次低频，极舒服解压）。
+4. **差距 #4（宝石连珠 `gem_break` & `gem_hit_0..5` 彻底摆脱 8-bit 电子嘀嘀感）**：
+   - 定量诊断铁证：v5 的 `gem_hit` 频谱重心高达 `3053 Hz`（比原版高 `+1433 Hz`）、刺耳度高 `+16.2 dB`，15ms 机械等距颤音听起来像 8-bit 电子嘀嘀！
+   - v6 配方：改为**极致丝滑晶莹的精灵尘水晶铃轻洒**——以甜润中高音域（`D5–G6` `587–1568 Hz`）纯净正弦 + 微失谐 `±4 cent` 立体声水晶合唱 + 非等距超轻柔高音星尘水珠 + 丝滑立体声板式空气光泽，0 电子嘀嘀感、绝不发尖发硬！
+5. **差距 #5（全清 `all_clear` & 通关 `win` 华丽 AAA 级收尾光泽）**：
+   - `all_clear.mp3`：柔化 `2.5–8 kHz` 尖峰并补回温暖丰满的 `C4–G4–C5` 丝绒毡槌大调和弦托底 + 立体声细密星尘散落；
+   - `win.mp3`：完整保留 v5 欢快俏皮的卡林巴气泡上行瀑布节奏，尾音升级为更饱满温润的 **C 大九和弦立体声丝绒绽放 + 细腻星尘光泽**！
+
+---
+
+## 二、硬性红线与交付要求
+
+1. **100% 净室版权红线**：**绝不从原版录屏裁剪、采样或拷贝任何原音频片段！** 全部 33 条 MP3 必须 100% 净室原创合成（Python 物理建模 DSP + 中文神经网络 TTS/现有神经网络语音母带融合 + `ffmpeg` LAME 压制）。
+2. **立体声与体积双赢控制**：
+   - 操作音（`tap/pickup/place/place_big/invalid/tick/gem_break`）单声道 `48 kbps`；
+   - 含板式光泽的立体声音色（`clear_c1..c8`、`clear_multi_layer`、`gem_hit_0..5`、`milestone_80`、`all_clear`、`win`、`fail`、`revive`、`voice_*`）采用 **Joint-Stereo `56–64 kbps` MP3**；
+   - 33 条 MP3 总体积严格控制在 **`<= 220 KB`**（微信小游戏整包 `< 400 KB`）！
+3. **11 个 v3 锁定文件 0 字节改动（绝不可碰！）**：
+   - `fx.js`、`drawTiles.js`、`renderer.js`、`levels.js`、`shapes.js`、`dealer.js`、`strings.js`、`layout.js`、`env.js`、`ads.js`、`project.config.json`（测试 AppID `wx91b93b31d0145e09`）必须保持 **0 字节改动**！
+   - 仅允许升级/新增：`scripts/generate-v6-audio-assets.py`、`wechat-minigame/assets/sfx/*.mp3`、`wechat-minigame/src/audio/soundEngine.js`、`tests/unit.test.js`、`docs/V6_ORIGINAL_AUDIO_CATALOG.md`。
+4. **声学自检与客观指标验收**：
+   - 在沙箱内运行 `scripts/generate-v6-audio-assets.py` 生成全套 33 条 v6 MP3，并运行 `scripts/analyze-v6-audio-gap.py`（若无原版 wav 则自检每条 MP3 的峰值 `-5.5 ~ -1.5 dB`、无削顶、`clear_c1..c8` 时长 `0.45–0.62 s`、频谱重心回到温润晶莹区间 `1400–2100 Hz`、立体声宽 `> 0.20`、`gem_hit` 刺耳度大幅下降、总大小 `<= 220 KB`）。
+   - 扩充 `tests/unit.test.js`（保留全部 16 项原单测，新增 v6 音频质感契约单测：33 条 MP3 存在且总大小 `<= 220 KB`、消除人声黄金卡点 `delayMs <= 60`、高优先级防撞与双端零 404 路径），并运行 `npm run test:unit` 与 `npm run test:e2e` 全部 PASS！
+   - 撰写 `docs/V6_ORIGINAL_AUDIO_CATALOG.md`（记录全部 33 条 MP3 声学指标与 5 大升级配方）。
+5. **返回可下载完整源码 ZIP**：
+   - 打包为 **`video-to-game-from-scratch-v6-audio-fidelity-source.zip`**（包含 `wechat-minigame/` 含全部 33 条 `assets/sfx/*.mp3`、`scripts/generate-v6-audio-assets.py`、`scripts/dev-server.js`、`index.html`、`package.json`、`tests/`、`docs/V6_ORIGINAL_AUDIO_CATALOG.md`，**不含 `node_modules/` 和 `reference-v6/`**），作为附件提供下载，并在回复中明确给出 ZIP 的 **精确字节数与 SHA-256 校验值**！
