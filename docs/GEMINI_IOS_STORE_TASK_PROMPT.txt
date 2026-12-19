@@ -1,0 +1,22 @@
+这是老板刚刚从 iOS App Store 下载的最新版 **Block Blast! Adventure Master（`v1.9.131_109_B`）** 实机高清截图复刻任务（独立微信小游戏分支 `wx/standalone/block-blast-ios-store-v1`）。
+
+请先解压阅读附件源码包中的 `docs/GEMINI_IOS_STORE_HANDOFF.md` 以及 `docs/ios-reference/01-hungry-studio-splash.jpg` 至 `06-classic-mode.jpg` 共 6 张 iOS 实机高清截图，逐屏逐像素 1:1 复刻这款新版游戏，彻底告别旧版“无大厅、稀疏散块”体验！
+
+核心硬要求：
+1. **完整 5 屏原生 iOS 体验**（严格 1:1 还原 6 张实机截图的蓝底渐变、配色、立体材质、排版与层级，按钮与文案使用自然简洁中文并保留高视觉辨识度，所有界面顶部均须严格遵守 `wechat-minigame/src/layout.js` 避让右上角微信胶囊，0 遮挡！）：
+   - **极速品牌加载过渡**（约 0.8s 自动进入主大厅，点击可跳过）：复刻图 2 皇家蓝渐变 + 彩色 3D 皇冠 `BLOCK BLAST` 大字 Logo + 漂浮黄色 L 块加载动效；
+   - **双模式主大厅**（1:1 复刻图 3）：上方 3D 皇冠 Logo，下方双大按钮——橙色 3D `冒险模式`（左白时钟图标 + 左上斜切红色丝带角标 `6d19h`）与青绿色 3D `经典模式`（左白 `∞` 图标 + 右上角金棕皇冠历史最高分徽章）；微信内置游戏圈按钮仅在主大厅左上角安全区显示，进入地图/局内或弹窗时自动隐藏；
+   - **96 关 Adventure 像素拼图剪影地图页**（1:1 复刻图 4）：顶部 `<` 返回 + `冒险模式`，奖杯剪影 + 提示文案，精确还原图 4 的 **13 行 96 格不规则剪影排版（`1..96`）**（已过关亮冰蓝色、当前/选中关金黄白边高亮 + 顶部悬浮 3D 黄钻、未解锁深蓝底色），支持点击已解锁关卡，底部翠绿 3D 大按钮 `第 N 关` 点进直接开局；
+   - **Adventure 局内极简 HUD + 满铺像素画大图案 + 木纹沙金宝石箱 + 混合材质发牌**（1:1 复刻图 5）：
+     - 极简顶栏（严格在胶囊下方）：左上 `<` 返回 96 关地图、右上 `⚙️` 设置齿轮（含音效/音乐/重开本关/返回地图/返回主页）、居中仅显示本关核心目标（大号蓝钻/橙五边形等宝石图标 + 剩余数，或分数目标），**去掉底部碍眼的“重新开始本关”大按钮**，让棋盘与 3 块托盘空间更舒展；
+     - 新增 **立体木纹沙金宝石箱（Wooden Gem Crate）** 材质与 **混合材质候选方块**（同一块内可同时拼接普通彩色高光块与嵌宝石的木纹沙金箱，100% 还原图 5！）；
+     - **第 3 关必须 100% 逐格精准还原图 5 大茄子像素画**（绿蒂 `(0,5),(1,4),(1,5),(1,6)` + 15 格紫皮斜向轮廓 + 内部 10 格木纹沙金宝石箱 [4 蓝钻 + 6 橙五边形]，目标 `蓝钻 25 + 橙晶 25`，开局第 1 波 3 块还原图 5 同款混合材质方块！）；
+     - 打造 **L1–L20 完整「满铺像素画大图案 + 木纹宝石箱 + 混合宝石发牌」冒险关卡序列**（L1/L2 精致易通入门像素画，L3 精确大茄子，L4–L20 丰富水果/动物/几何像素画 + L21–L96 延续），彻底告别旧版 4 颗散块敷衍关！在 `docs/V_IOS_STORE_HANDOFF_REPORT.md` 中诚实标注「截图直接逐格锁定」与「按 iOS `v1.9.131` 画风机制补齐」的边界；
+   - **Classic 经典无尽模式**（1:1 复刻图 6）：左上金皇冠历史最高分、右上主题切换图标（支持切换 3 套清爽背景主题）+ `⚙️` 设置齿轮、居中超大白字当前分、干净空盘无尽挑战、高光立体斜切方块、Combo 连击与真实空间死局 → 激励视频清中央 4×4 复活闭环！
+2. **100% 保护已认可资产（0 字节改动，回传报告须附 SHA-256 校验表）**：
+   - `src/audio.js`、`wechat-minigame/src/audio.js`（GameCity `#01` 原音频）、`wechat-minigame/src/layout.js`（胶囊安全区）、`wechat-minigame/src/ad-config.js` & `wechat-minigame/src/ads.js`（三类安全空 ID 广告位）、`wechat-minigame/src/game-club.js`（游戏圈控制器）、`wechat-minigame/project.config.json`（测试 AppID `wx91b93b31d0145e09`）均保持 **0 字节改动**！
+3. **测试与证据交付（你作为唯一游戏源码编辑者，单轮直接交付完备成品）**：
+   - 保持 `window.__GAME_DEBUG__` 暴露完整页面状态、按钮坐标、盘面/宝石/托盘/音频/胶囊碰撞信息方便自动化 E2E；
+   - 运行 `node scripts/build-wechat.mjs`、`node --test test/*.test.js` 全过，以及 `scripts/test-wechat-runtime.mjs` 三视口（`390×844` / `375×667` / `360×800`）可见点击拖拽 E2E（0 Console/PageError、0 胶囊重叠）；
+   - 在 `docs/ios-store-overlays/` 输出 4 张 `reference vs live (390×844)` 并排对比截图（`01-home-compare.png`、`02-map-96-compare.png`、`03-level3-eggplant-compare.png`、`04-classic-mode-compare.png`）与 `docs/V_IOS_STORE_HANDOFF_REPORT.md`；
+   - 回复中直接附带完整干净源码包 `block-blast-ios-store-v1-source.zip`（排除 `node_modules`/`.git`，含编译后的 `wechat-minigame/game.js`、`MANIFEST.json`、`SHA256SUMS.txt` 与全部对比截图）并注明 ZIP 的 SHA-256。不要合并、打 Tag 或发布。
