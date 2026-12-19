@@ -1,14 +1,137 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="zh-CN">
-  <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, user-scalable=no" />
-    <meta name="theme-color" content="#3C5CE0" />
-    <title>炫动方块</title>
-    <link rel="stylesheet" href="/styles.css" />
-  </head>
-  <body>
-    <main id="app" class="app"></main>
-    <script type="module" src="/src/main.js"></script>
-  </body>
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>方块爆破 · 微信小游戏本地预览</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-user-select: none; }
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #0d142c;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-family: "PingFang SC", "Microsoft YaHei", sans-serif;
+    }
+    #stage {
+      position: relative;
+      width: 100vw;
+      height: 100vh;
+      max-width: 430px;
+      max-height: 932px;
+      overflow: hidden;
+    }
+    #game-canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      touch-action: none;
+    }
+    /* 仅用于本地预览核对微信右上角胶囊安全区（真机由微信原生渲染） */
+    #wx-capsule-preview {
+      position: absolute;
+      pointer-events: none;
+      border-radius: 16px;
+      background: rgba(0, 0, 0, 0.28);
+      border: 1px solid rgba(255, 255, 255, 0.32);
+      display: flex;
+      align-items: center;
+      justify-content: space-evenly;
+      z-index: 10;
+    }
+    #wx-capsule-preview span {
+      display: inline-block;
+      width: 5px;
+      height: 5px;
+      border-radius: 50%;
+      background: rgba(255, 255, 255, 0.9);
+    }
+    #wx-capsule-preview .sep {
+      width: 1px;
+      height: 16px;
+      border-radius: 0;
+      background: rgba(255, 255, 255, 0.35);
+    }
+    #wx-capsule-preview .ring {
+      width: 14px;
+      height: 14px;
+      background: transparent;
+      border: 2px solid rgba(255, 255, 255, 0.9);
+    }
+  </style>
+</head>
+<body>
+  <div id="stage">
+    <canvas id="game-canvas"></canvas>
+    <div id="wx-capsule-preview" aria-hidden="true">
+      <span></span><span></span><span></span>
+      <span class="sep"></span>
+      <span class="ring"></span>
+    </div>
+  </div>
+  <script>
+    (function () { try {
+      // 轻量同步 CommonJS 模块加载器，直接运行 wechat-minigame/src 原始模块（零构建、零代码重复）
+      const cache = {};
+      function resolvePath(baseDir, req) {
+        const parts = (baseDir + '/' + req).split('/');
+        const stack = [];
+        for (const p of parts) {
+          if (!p || p === '.') continue;
+          if (p === '..') stack.pop();
+          else stack.push(p);
+        }
+        let full = stack.join('/');
+        if (!full.endsWith('.js')) full += '.js';
+        return full;
+      }
+
+      function loadModule(absPath) {
+        if (cache[absPath]) return cache[absPath].exports;
+        const xhr = new XMLHttpRequest();
+        xhr.open('GET', '/' + absPath, false);
+        xhr.send(null);
+        if (xhr.status < 200 || xhr.status >= 300) {
+          throw new Error('Failed to load module: ' + absPath + ' (' + xhr.status + ')');
+        }
+        const mod = { exports: {} };
+        cache[absPath] = mod;
+        const dir = absPath.substring(0, absPath.lastIndexOf('/'));
+        const localRequire = function (rel) {
+          return loadModule(resolvePath(dir, rel));
+        };
+        const fn = new Function('require', 'module', 'exports', xhr.responseText + '\n//# sourceURL=/' + absPath);
+        fn(localRequire, mod, mod.exports);
+        return mod.exports;
+      }
+
+      const stage = document.getElementById('stage');
+      const canvas = document.getElementById('game-canvas');
+      const capsuleEl = document.getElementById('wx-capsule-preview');
+      const { startGame } = loadModule('wechat-minigame/src/main.js');
+      const game = startGame({
+        canvas,
+        width: stage.clientWidth,
+        height: stage.clientHeight,
+      });
+
+      function syncCapsulePreview() {
+        const m = game.getMetrics();
+        const c = m.menuButton;
+        capsuleEl.style.left = c.left + 'px';
+        capsuleEl.style.top = c.top + 'px';
+        capsuleEl.style.width = c.width + 'px';
+        capsuleEl.style.height = c.height + 'px';
+      }
+      syncCapsulePreview();
+      window.addEventListener('resize', () => {
+        game.resize(stage.clientWidth, stage.clientHeight);
+        syncCapsulePreview();
+      });
+    } catch (e) { window.__BOOT_ERR__ = e && e.stack ? e.stack : String(e); console.error(e); } })();
+  </script>
+</body>
 </html>

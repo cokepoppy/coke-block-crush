@@ -1,8 +1,8 @@
 {
-  "description": "Coke Block Crush WeChat Mini Game",
+  "description": "From-Scratch Video-to-WeChat-Mini-Game Experiment",
   "compileType": "game",
   "appid": "wx91b93b31d0145e09",
-  "projectname": "coke-block-crush",
+  "projectname": "wx-video-from-scratch-v1",
   "setting": {
     "es6": true,
     "enhance": true,

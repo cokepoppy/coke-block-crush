@@ -1,30 +1,12 @@
 {
-  "name": "coke-block-crush",
-  "version": "0.1.0",
-  "private": true,
-  "type": "module",
+  "name": "wx-video-from-scratch-v1",
+  "version": "1.0.0",
+  "description": "From-scratch Canvas 2D WeChat Mini Game built strictly from iOS gameplay screen recording",
   "scripts": {
-    "dev": "vite --host 127.0.0.1",
-    "build": "vite build",
-    "build:wechat": "node scripts/build-wechat.mjs",
-    "preview": "vite preview --host 127.0.0.1",
-    "test": "node --test test/*.test.js",
-    "test:e2e": "playwright test",
-    "test:feedback": "npm run test && npm run build && npm run test:e2e",
-    "compare:reference": "node scripts/compare-reference.mjs",
-    "test:wechat-visual": "npm run build:wechat && node scripts/compare-wechat-render.mjs",
-    "test:wechat-runtime": "node scripts/test-wechat-runtime.mjs",
-    "test:wechat:simulator": "node scripts/test-wechat-devtools-simulator.mjs",
-    "test:wechat": "npm run build:wechat && npm run test:wechat-runtime && node scripts/compare-wechat-render.mjs",
-    "wechat:release": "node scripts/release-wechat.mjs"
+    "test": "node tests/unit.test.js",
+    "test:unit": "node tests/unit.test.js",
+    "test:e2e": "node tests/e2e.chromium.js",
+    "serve": "node scripts/dev-server.js"
   },
-  "devDependencies": {
-    "@playwright/test": "^1.63.0",
-    "pixelmatch": "^7.2.0",
-    "sharp": "^0.35.5",
-    "vite": "^7.3.8"
-  },
-  "dependencies": {
-    "playwright-core": "^1.51.1"
-  }
+  "private": true
 }

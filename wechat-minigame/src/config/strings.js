@@ -1,0 +1,79 @@
+'use strict';
+
+/**
+ * 全游戏唯一中文文案表（硬底线：严禁出现任何英文字母 A-Z / a-z）
+ */
+const STRINGS = {
+  // 主标题与副标题
+  GAME_TITLE: '方块爆破',
+  GAME_SUBTITLE: '益智消除',
+  EVENT_COUNTDOWN: '6天19时',
+
+  // 模式入口
+  BTN_ADVENTURE: '冒险模式',
+  BTN_CLASSIC: '经典模式',
+
+  // 冒险地图
+  ADVENTURE_TITLE: '冒险模式',
+  ADVENTURE_GREETING: '一块一块，帮我找回色彩吧！',
+  ADVENTURE_CHAPTER_PREFIX: '第',
+  ADVENTURE_CHAPTER_SUFFIX: '章',
+  CHAPTER_NAMES: [
+    '星夜画室 · 色彩复原',
+    '翡翠花园 · 晶石寻踪',
+    '黄金海湾 · 巅峰连消',
+  ],
+  levelLabel: (n) => `第 ${n} 关`,
+  progressLabel: (cur, total) => `关卡进度 ${cur} / ${total}`,
+
+  // 对局中 HUD
+  CLASSIC_TITLE: '经典模式',
+  BEST_SCORE_LABEL: '最高分',
+  CURRENT_SCORE_LABEL: '当前得分',
+  TARGET_LABEL: '目标',
+  COLLECTION_LABEL: '收集目标',
+
+  // 里程碑飘带
+  milestoneDone: (pct) => `已完成 ${pct}%`,
+
+  // 连击与夸赞飘字
+  comboLabel: (n) => `连击 ×${n}`,
+  PRAISE_NICE: '漂亮！',
+  PRAISE_GREAT: '超赞！',
+  PRAISE_PERFECT: '完美！',
+  PRAISE_UNSTOPPABLE: '无敌！',
+  PRAISE_ALL_CLEAR: '全清！',
+  FEVER_BANNER: '热潮暴走！',
+
+  // 死局倒计时与复活
+  DEADLOCK_TITLE: '无处可放',
+  DEADLOCK_HINT: '观看视频清除中央区域并立即续命',
+  BTN_REVIVE_AD: '看视频复活',
+  BTN_SKIP: '跳过',
+  AD_CANCELLED_TOAST: '未完整观看视频，盘面保持不变',
+  REVIVE_SUCCESS_TOAST: '复活成功！已清理中央区域',
+
+  // 失败结算
+  FAIL_TITLE: '就差一点！',
+  FAIL_SCORE_LABEL: '本局得分',
+  BTN_RETRY: '重新挑战',
+  BTN_HOME: '返回大厅',
+
+  // 通关结算
+  WIN_TITLE: '通关成功！',
+  BTN_NEXT_LEVEL: '下一关',
+  streakLabel: (n) => `连胜 ${n} 关`,
+
+  // 设置面板
+  SETTINGS_TITLE: '游戏设置',
+  SETTINGS_BGM: '背景音乐',
+  SETTINGS_SFX: '游戏音效',
+  SETTINGS_VIBRATE: '震动反馈',
+  SETTINGS_ON: '开启',
+  SETTINGS_OFF: '关闭',
+  BTN_RESTART_LEVEL: '重开本关',
+  BTN_BACK_HOME: '返回大厅',
+  BTN_CLOSE: '继续游戏',
+};
+
+module.exports = STRINGS;
