@@ -1,0 +1,57 @@
+你是顶级休闲手游音频总监、数字信号处理（Python DSP）声音设计师与微信小游戏音频架构师（极其擅长打造 Block Blast / Candy Crush / Royal Match 级别“水润气泡 + 晶莹玻璃木琴/钢片琴 + 元气人声”的爆爽解压音效！）。
+
+## 一、先亲耳听清 v4 为什么失败（必须先听本包里的两段视频！）
+
+老板与团队亲耳复听了 v4 的 A/B 对比视频，直指要害：**v4 听起来完全不像原作！**
+本交接包 `video-v5-real-audio-craft-handoff.zip` 里同时附带了两段关键音频参考视频：
+1. `reference-v5/orig-sfx-listening-reel.mp4`（**原版 iOS 隔离实录试听片**）
+2. `reference-v5/wx-exp-v4-sfx-ab-compare.mp4`（**原版 vs v4 对比片 —— 听一耳朵就明白 v4 错得有多离谱！**）
+3. `docs/V5_AUDIO_CRAFT_BRIEF.md`（**《v5 原版听感逐项修正表》**）
+4. 当前已验收的完整可运行源码（`wechat-minigame/`、`index.html`、`package.json`、`tests/`）
+
+请务必先听/剖析这两段视频，彻底吸收三大根因教训：
+- **根因 #1（彻底消灭 1.1s 教堂电风琴长和弦！）**：原版消除是 **极干脆、水润、轻盈、晶莹透亮的「气泡水花爆裂 + 明亮玻璃木琴/钢片琴星芒闪击」**（紧凑 `0.36–0.50s`，俏皮弹跳），而 v4 做成了沉闷拖沓的 `1.1s` 电钢琴/管风琴长和弦（`"DONG..."`）！
+- **根因 #2（加入元气中文人声夸奖播报！）**：原版消除/连击/全清配有极具感染力的 `"Good!" / "Great!" / "Amazing!" / "Unbelievable!"` 人声夸奖；我方是 100% 纯中文微信小游戏，必须加入同等元气饱满、清亮带感的 6 条中文播报（`漂亮！`、`太棒了！`、`完美！`、`不可思议！`、`全清！`、`过关啦！`）！
+- **根因 #3（彻底纠正拾起/落块/宝石/通关质感！）**：
+  - 拾起是极短俏皮的空心气泡/竹木轻弹（`"tok/bloop"`, `~35ms`），**绝不是尖锐金属叮**；
+  - 落块是轻快干脆、弹性十足的空心木槽一扣（`"pop/thuk"`, `~50ms`），**绝不是轰头低音底鼓**；
+  - 宝石收集是超快闪亮的精灵尘/水晶币连珠滚响（`"tinkle-tinkle-ding!"`），**绝不是慢吞吞 3 下呆板敲击**；
+  - 通关是俏皮气泡感木琴/卡林巴急速上行瀑布（`"bloop-bloop-bloop-DING!"`）+ 明亮星光欢呼，**绝不是僵硬 MIDI 教堂钟**！
+
+---
+
+## 二、本轮核心交付（v5 全新架构：工作室级净室离线精制 MP3 资产包 + 并发播放池）
+
+### 1. 编写 100% 净室原创离线音频精制脚本 `scripts/generate-v5-audio-assets.py` 并生成全套 `wechat-minigame/assets/sfx/*.mp3`
+- **绝对版权红线**：**严禁从原版录屏视频裁剪、采样或拷贝任何原音频片段！** 100% 用 Python（`numpy` / `scipy` / 标准数学库 + `ffmpeg` 压制 MP3）净室原创合成所有器乐音效！
+- **体积硬红线**：全部 `.mp3`（单条 `3–12 KB`，`44.1 kHz`，`48–64 kbps`）总计控制在 **`<= 240 KB`**（确保小游戏整包 `< 400 KB`）！
+- **必须产出的完整资产清单（全部位于 `wechat-minigame/assets/sfx/`）**：
+  - 操作层：`tap.mp3`、`pickup.mp3`、`place.mp3`、`place_big.mp3`、`invalid.mp3`
+  - 核心消除与连击层（**重中之重！紧凑 `0.36–0.50s`，水润气泡扫掠 + 明亮玻璃木琴/钢片琴双连闪击 + 干爽空气光泽，零电风琴长音！**）：
+    - `clear_c1.mp3`（C）、`clear_c2.mp3`（C#）、`clear_c3.mp3`（D）、`clear_c4.mp3`（D#）、`clear_c5.mp3`（F）、`clear_c6.mp3`（F#）、`clear_c7.mp3`（G）、`clear_c8.mp3`（G#）
+    - `clear_multi_layer.mp3`（多行/十字同消额外叠加的清脆水花爆散 + 璀璨上行微琶音星芒）
+  - 宝石与事件层：`gem_break.mp3`、`gem_hit_0.mp3` ~ `gem_hit_5.mp3`（6 级逐颗上扬精灵尘水晶连珠）、`milestone_80.mp3`、`all_clear.mp3`（高速魔幻竖琴/钢片琴上行扫弦 + 星尘爆开）、`win.mp3`（俏皮气泡卡林巴急速上行瀑布 + 欢快星光收尾）、`tick.mp3`（清脆木质滴答）、`fail.mp3`（轻柔木琴小叹息）、`revive.mp3`（爽脆水润清场爆裂 + 希望星铃）
+  - 中文人声播报层（6 条）：`voice_good.mp3`（「漂亮！」）、`voice_great.mp3`（「太棒了！」）、`voice_perfect.mp3`（「完美！」）、`voice_unbelievable.mp3`（「不可思议！」）、`voice_allclear.mp3`（「全清！」）、`voice_win.mp3`（「过关啦！」）
+    - 若沙箱能访问神经网络中文 TTS（如 `edge-tts`），请生成活泼元气、带明亮广播 EQ/轻压缩的真情感中文语音；**若沙箱无外网无优质神经网络中文 TTS，严禁使用难听的机械音 `espeak` 糊弄**，请生成干净的轻量占位（或在脚本保留 `edge-tts` 生成入口，并在 `docs/V5_ORIGINAL_AUDIO_CATALOG.md` 如实标注 `PENDING_HOST_NEURAL_TTS` 交由宿主机补齐真神经网络中文语音）！
+- **沙箱自审要求**：生成完成后，请务必在沙箱里做声学自检（核查每条 MP3 时长、`volumedetect` 峰值 `-6 ~ -1.5 dB`、无削顶、无 `clear` 超长拖尾、频谱重心清亮活泼而非沉闷低频风琴）！
+
+### 2. 升级 `wechat-minigame/src/audio/soundEngine.js`（原生本地 MP3 预解码/并发播放池 + 可观测事件钩子 + 优雅降级）
+- **双端零 404 路径自动适配**：
+  - 微信小游戏环境（`typeof wx !== 'undefined'`）：加载 `'assets/sfx/<file>'`，优先用 `wx.createWebAudioContext()` + `wx.getFileSystemManager().readFile()` + `decodeAudioData()` 预解码零延迟并发播放；若不支持则自动使用 `wx.createInnerAudioContext()` 并发播放池（复用池避免内存泄漏）。
+  - 浏览器预览环境（`typeof window !== 'undefined' && typeof document !== 'undefined'`）：当 `location.protocol` 为 `http:`/`https:` 时加载 `'wechat-minigame/assets/sfx/<file>'` 经 `fetch` + `AudioContext.decodeAudioData()` 预解码播放（绝不先请求 `assets/sfx/` 触发 404！）；在离线/单测/内联 HTML 环境优雅降级不抛任何错误！
+- **统一可观测播放钩子（极其重要！供本机 3 分钟 E2E 录屏直接用 `ffmpeg` 按精确时间戳混音真实 `.mp3`！）**：
+  - 每次触发音效或中文播报，统一经过 `this._playAssetEvent(eventName, assetFile, opts)`（`opts` 含 `{ gain, playbackRate, delayMs, category, params }`），使本机 E2E 录屏能 100% 捕获每一条真实 `.mp3` 播放时间与倍率并逐比特精准混音！
+- **中文人声播报智能防重叠调度**：
+  - 受 `sfxEnabled` 统一开关控制，具备独立冷却防撞（`>= 900ms`），高优先级事件（全清 `voice_allclear.mp3`、过关 `voice_win.mp3`）优先于普通消除人声（`voice_good` / `voice_great` / `voice_perfect` / `voice_unbelievable`），绝不叠音吵闹！
+- **柔和轻快 BGM**：可保留极其轻柔、完全退居二线（比 SFX 低 `~18 dB`）的轻快马林巴/拨弦点缀（受 `bgmEnabled` 开关控制，绝不抢音效风头）。
+- **向后兼容与单测**：
+  - 保留导出 `SoundEngine`、`SFX_MANIFEST`、`VOICE_MANIFEST`、`COMBO_CHORD_SEMITONES`、`COMBO_SCALE_HZ`、`GEM_SCALE_HZ`、`MASTER_LPF_HZ`（以及轻量 `renderSfxBuffer` / `renderBgmStepBuffer` 兼容导出以防旧调用报错）；
+  - 允许在 `wechat-minigame/src/engine/gameState.js` 做极轻量接入（例如死局倒计时每秒调用 `sound.playTick()`，以及把 `isAllClear` 传给 `playClear` 或在 `playAllClear` 统筹人声防重，确保不和 `playClear` 撞人声）；
+  - **严格锁定零改动文件**：`fx.js`、`drawTiles.js`、`renderer.js`、`levels.js`、`shapes.js`、`dealer.js`、`strings.js`、`layout.js`、`env.js`、`ads.js`、`project.config.json` 必须 **0 字节改动**！
+  - 同时在 `scripts/dev-server.js` 补上 `'.mp3': 'audio/mpeg'` MIME 类型支持。
+
+### 3. 扩充单测 + 完整文档 + 返回可下载 ZIP
+- 更新 `tests/unit.test.js`：保留全部原有单测（AppID、0 英文、三视口胶囊、发牌器 `1×1 <= 2%`、L1-L3 通关、死局复活、FX 特效等），新增 v5 MP3 资产与播放引擎专项单测（校验全部 MP3 文件存在且有效 MP3 头、总大小 `<= 260 KB`、`SoundEngine` 在模拟微信环境/浏览器环境/降级环境下全事件 0 报错触发正确 `assetFile`、连击 `1→12` 映射与 `playbackRate` 单调上扬、人声防重叠与开关控制）；
+- 运行 `npm run test:unit` 和 `npm run test:e2e` 全部 PASS；
+- 撰写 `docs/V5_ORIGINAL_AUDIO_CATALOG.md`（完整记录每条 MP3 资产的时长、字节数、峰值 dB、声学配方、人声状态与自检结果）；
+- 将更新后的完整可运行项目源码与音频资产（含 `wechat-minigame/` 含 `assets/sfx/*.mp3`、`scripts/generate-v5-audio-assets.py`、`scripts/dev-server.js`、`index.html`、`package.json`、`tests/`、`docs/V5_ORIGINAL_AUDIO_CATALOG.md`，**不含 `node_modules/` 和 `reference-v5/`**）打包为 **`video-to-game-from-scratch-v5-real-audio-craft-source.zip`** 附件提供下载，并在回复中明确给出该 ZIP 的 **精确字节数与 SHA-256 校验值**！
