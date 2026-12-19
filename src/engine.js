@@ -77,62 +77,64 @@ function buildBoardSpec(blocks = [], gems = []) {
 }
 
 /**
- * Pinned Target Official Build & Era (v4):
- * Hungry Studio — Block Blast! Adventure Master (Android, Jan 2024 Palm-Tree Weekly Season)
- * Sources:
- *  - FILGA Part 1 (2024-01-16): https://www.youtube.com/watch?v=fXc_7xwqIt4 (L1–L11)
- *  - FILGA Part 2 (2024-01-25): https://www.youtube.com/watch?v=5GBg429vOqM (L12–L18)
+ * Pinned Target Official Build & Season (2026-season-v1):
+ * Hungry Studio — Block Blast! Adventure Master (iOS, Mar 2026 Bird-Silhouette Weekly Adventure Season)
+ * Sources (single continuous 2026 season verified by identical Bird-Silhouette Adventure jigsaw across both parts):
+ *  - NOVA_2026_P1 (2026-03-06): https://www.youtube.com/watch?v=xVpOH2LS8yM (L1–L10)
+ *  - NOVA_2026_P2 (2026-03-06): https://www.youtube.com/watch?v=_f5K-c-iaB8 (L11–L20)
  *
  * Evidence status contract:
- *  - 'observed_exact': All 64 cells of the settled initial 8x8 board (prior to first move),
- *    goal, and level number are directly legible and cell-for-cell verified (17 levels: L1–L8, L10–L18).
- *  - 'partial_occluded': Goal and non-occluded rows are directly observed, but rows 2–5 are
- *    occluded by the Target Collection modal followed by a 23-second jump cut (L9 only; NOT claimed exact).
- *  - 'unverified_provisional': Beyond L18; no public footage from the pinned Jan 2024 Palm-Tree season
- *    was recovered (NOT claimed as original replicas).
+ *  - 'observed_exact': All 64 cells of the settled initial 8x8 board (prior to Move 1),
+ *    goal/counters, and level number are directly legible and cell-for-cell verified (20 levels: L1–L20).
+ *  - 'partial_occluded': 0 levels in this pinned 2026 season (no modal-occluded or jump-cut initial boards).
+ *  - 'unverified_provisional': Beyond L20 (L21+); no public footage from this pinned 2026 Bird-Silhouette
+ *    season was recovered (NOT claimed as original replicas).
  *
- * Cross-era recordings (2026-03 CherieGaming, 2026-03 Nova's Puzzle Den, 2026-08 RSQ World) are
- * explicitly excluded from this level sequence.
+ * Cross-season / cross-era recordings (Jan 2024 FILGA Palm-Tree season, 2026-03-04 CherieGaming L19,
+ * and 2026-08-30 RSQ World Horse-Silhouette season) are explicitly excluded so zero cross-season mixing occurs.
  */
 export const PINNED_TARGET_BUILD = Object.freeze({
   product: 'Block Blast! Adventure Master',
   developer: 'Hungry Studio',
   packageId: 'com.block.juggle',
-  era: 'Android Jan 2024 (Palm-Tree Weekly Adventure Season)',
+  era: 'iOS Mar 2026 (Bird-Silhouette Weekly Adventure Season)',
+  seasonId: '2026-03-bird-silhouette',
   sources: Object.freeze([
     {
-      id: 'FILGA_2024_P1',
-      url: 'https://www.youtube.com/watch?v=fXc_7xwqIt4',
-      publisher: 'FILGA',
-      publishedAt: '2024-01-16',
-      levels: 'L1-L11',
+      id: 'NOVA_2026_P1',
+      url: 'https://www.youtube.com/watch?v=xVpOH2LS8yM',
+      publisher: "Nova's Puzzle Den",
+      publishedAt: '2026-03-06',
+      levels: 'L1-L10',
     },
     {
-      id: 'FILGA_2024_P2',
-      url: 'https://www.youtube.com/watch?v=5GBg429vOqM',
-      publisher: 'FILGA',
-      publishedAt: '2024-01-25',
-      levels: 'L12-L18 (note: video spliced L16 @ 06:15 before L15 @ 08:16; restored to true in-game order)',
+      id: 'NOVA_2026_P2',
+      url: 'https://www.youtube.com/watch?v=_f5K-c-iaB8',
+      publisher: "Nova's Puzzle Den",
+      publishedAt: '2026-03-06',
+      levels: 'L11-L20',
     },
   ]),
-  verifiedExactLevels: Object.freeze([1, 2, 3, 4, 5, 6, 7, 8, 10, 11, 12, 13, 14, 15, 16, 17, 18]),
-  partialOccludedLevels: Object.freeze([9]),
+  verifiedExactLevels: Object.freeze([
+    1, 2, 3, 4, 5, 6, 7, 8, 9, 10,
+    11, 12, 13, 14, 15, 16, 17, 18, 19, 20,
+  ]),
+  partialOccludedLevels: Object.freeze([]),
 });
 
 export const ADVENTURE_LEVELS = Object.freeze([
   {
     level: 1,
-    title: '冒险启程',
+    title: '红颜笑脸',
     goalType: 'score',
     target: 128,
     evidenceStatus: 'observed_exact',
-    evidenceRef: 'FILGA_2024_P1 fXc_7xwqIt4 @ 00:02 (8 green blocks; v3 missed [2,7])',
+    evidenceRef: 'NOVA_2026_P1 xVpOH2LS8yM @ 00:09 (8 red blocks smiley face, score 128)',
     unknownCells: [],
     blocks: [
-      [0, 1, 3], [0, 6, 3],
-      [2, 0, 3], [2, 7, 3],
-      [4, 1, 3], [4, 6, 3],
-      [6, 3, 3], [6, 4, 3],
+      [2, 2, 0], [2, 5, 0],
+      [4, 1, 0], [4, 6, 0],
+      [6, 2, 0], [6, 3, 0], [6, 4, 0], [6, 5, 0],
     ],
     gems: [],
     solvableAssist: true,
@@ -144,290 +146,334 @@ export const ADVENTURE_LEVELS = Object.freeze([
     target: 6,
     collectTargets: { diamond: 6 },
     evidenceStatus: 'observed_exact',
-    evidenceRef: 'FILGA_2024_P1 fXc_7xwqIt4 @ 00:45 (4 blue diamonds)',
+    evidenceRef: 'NOVA_2026_P1 xVpOH2LS8yM @ 00:40 (4 blue diamonds, collect 6)',
     unknownCells: [],
     blocks: [],
     gems: [
-      [1, 2, 'diamond'], [1, 5, 'diamond'],
-      [3, 3, 'diamond'], [3, 4, 'diamond'],
+      [4, 1, 'diamond'], [4, 6, 'diamond'],
+      [7, 3, 'diamond'], [7, 4, 'diamond'],
     ],
     solvableAssist: true,
   },
   {
     level: 3,
-    title: '双晶辉映',
+    title: '双晶映辉',
     goalType: 'collect',
     target: 8,
     collectTargets: { diamond: 4, pentagon: 4 },
     evidenceStatus: 'observed_exact',
-    evidenceRef: 'FILGA_2024_P1 fXc_7xwqIt4 @ 01:06 (6 gems; v3 hallucinated mid-play [2,4]; interstitial @ 01:44-01:45 after clear)',
+    evidenceRef: 'NOVA_2026_P1 xVpOH2LS8yM @ 01:06 (2 diamonds + 2 pentagons, collect 4+4)',
     unknownCells: [],
     blocks: [],
     gems: [
-      [1, 3, 'pentagon'], [1, 4, 'pentagon'],
-      [4, 1, 'diamond'], [4, 6, 'diamond'],
-      [5, 3, 'pentagon'], [5, 4, 'pentagon'],
+      [0, 2, 'diamond'], [0, 5, 'diamond'],
+      [5, 1, 'pentagon'], [5, 6, 'pentagon'],
     ],
     solvableAssist: true,
   },
   {
     level: 4,
-    title: '三色星阵',
+    title: '星钻六芒',
     goalType: 'collect',
-    target: 12,
-    collectTargets: { diamond: 4, pentagon: 4, star: 4 },
+    target: 16,
+    collectTargets: { diamond: 5, pentagon: 5, star: 6 },
     evidenceStatus: 'observed_exact',
-    evidenceRef: 'FILGA_2024_P1 fXc_7xwqIt4 @ 01:47 (8 gems; v3 hallucinated [7,2] and [7,5])',
+    evidenceRef: 'NOVA_2026_P1 xVpOH2LS8yM @ 01:38 (4 stars + 2 diamonds, collect D5/N5/S6)',
     unknownCells: [],
     blocks: [],
     gems: [
-      [3, 2, 'star'], [3, 5, 'star'],
-      [5, 3, 'diamond'], [5, 4, 'diamond'],
-      [7, 1, 'star'], [7, 3, 'diamond'], [7, 4, 'diamond'], [7, 6, 'star'],
+      [0, 2, 'star'], [0, 5, 'star'],
+      [3, 1, 'diamond'], [3, 6, 'diamond'],
+      [7, 2, 'star'], [7, 5, 'star'],
     ],
     solvableAssist: false,
   },
   {
     level: 5,
-    title: '对角红宝',
-    goalType: 'collect',
-    target: 4,
-    collectTargets: { ruby: 4 },
-    evidenceStatus: 'observed_exact',
-    evidenceRef: 'FILGA_2024_P1 fXc_7xwqIt4 @ 02:30 (2 diagonal rubies, 0 ordinary blocks)',
-    unknownCells: [],
-    blocks: [],
-    gems: [[0, 0, 'ruby'], [7, 7, 'ruby']],
-    solvableAssist: false,
-  },
-  {
-    level: 6,
-    title: '拱桥聚宝',
+    title: '三色星环',
     goalType: 'collect',
     target: 18,
     collectTargets: { diamond: 6, ruby: 6, star: 6 },
     evidenceStatus: 'observed_exact',
-    evidenceRef: 'FILGA_2024_P1 fXc_7xwqIt4 @ 03:26 (8 gems)',
+    evidenceRef: 'NOVA_2026_P1 xVpOH2LS8yM @ 02:25 (8 gems ring, collect D6/U6/S6)',
     unknownCells: [],
     blocks: [],
     gems: [
-      [0, 3, 'star'], [0, 4, 'star'],
-      [1, 2, 'ruby'], [1, 5, 'ruby'],
-      [2, 1, 'diamond'], [2, 6, 'diamond'],
-      [4, 3, 'star'], [4, 4, 'star'],
-    ],
-    solvableAssist: false,
-  },
-  {
-    level: 7,
-    title: '星钻阶梯',
-    goalType: 'collect',
-    target: 21,
-    collectTargets: { diamond: 7, ruby: 7, star: 7 },
-    evidenceStatus: 'observed_exact',
-    evidenceRef: 'FILGA_2024_P1 fXc_7xwqIt4 @ 04:09 (8 gems at rows 4/6/7, 0 purple blocks; v3 read mid-play frame)',
-    unknownCells: [],
-    blocks: [],
-    gems: [
-      [4, 3, 'star'], [4, 4, 'star'],
-      [6, 0, 'diamond'], [6, 7, 'diamond'],
-      [7, 1, 'ruby'], [7, 3, 'star'], [7, 4, 'star'], [7, 6, 'ruby'],
-    ],
-    solvableAssist: false,
-  },
-  {
-    level: 8,
-    title: '紫晶迷城',
-    goalType: 'collect',
-    target: 22,
-    collectTargets: { diamond: 7, ruby: 7, spike: 8 },
-    evidenceStatus: 'observed_exact',
-    evidenceRef: 'FILGA_2024_P1 fXc_7xwqIt4 @ 05:16 (8 gems, 0 orange blocks; v3 read mid-play frame 05:17)',
-    unknownCells: [],
-    blocks: [],
-    gems: [
-      [0, 0, 'spike'], [0, 2, 'ruby'], [0, 5, 'ruby'], [0, 7, 'spike'],
       [1, 3, 'diamond'], [1, 4, 'diamond'],
+      [3, 0, 'star'], [3, 7, 'star'],
+      [4, 1, 'ruby'], [4, 6, 'ruby'],
       [6, 3, 'diamond'], [6, 4, 'diamond'],
     ],
     solvableAssist: false,
   },
   {
-    level: 9,
-    title: '红宝残图',
+    level: 6,
+    title: '红宝盛宴',
     goalType: 'collect',
-    target: 6,
-    collectTargets: { ruby: 6 },
-    evidenceStatus: 'partial_occluded',
-    evidenceRef: 'FILGA_2024_P1 fXc_7xwqIt4 @ 06:04 (goal=ruby x6; rows 2-5 occluded behind modal & 23s jump cut before 06:05; NOT claimed exact)',
-    unknownCells: [
-      'r2c0..r2c7', 'r3c0..r3c7', 'r4c0..r4c7', 'r5c0..r5c7',
-    ],
-    // Only the directly visible non-occluded blocks at 06:04 are seeded; rows 2-5 are left empty rather than guessed.
-    blocks: [[0, 3, 5], [0, 4, 5], [7, 4, 3]],
-    gems: [],
-    solvableAssist: true,
-  },
-  {
-    level: 10,
-    title: '十晶试炼',
-    goalType: 'collect',
-    target: 30,
-    collectTargets: { diamond: 10, pentagon: 10, spike: 10 },
+    target: 72,
+    collectTargets: { ruby: 72 },
+    gemFeastType: 'ruby',
     evidenceStatus: 'observed_exact',
-    evidenceRef: 'FILGA_2024_P1 fXc_7xwqIt4 @ 06:24 (6 gems; v3 hallucinated mid-play [1,4])',
+    evidenceRef: 'NOVA_2026_P1 xVpOH2LS8yM @ 04:01 (8 rubies + all-ruby feast trays, collect 72)',
     unknownCells: [],
     blocks: [],
     gems: [
-      [0, 1, 'diamond'], [0, 6, 'diamond'],
-      [2, 0, 'pentagon'], [2, 7, 'pentagon'],
-      [3, 1, 'spike'], [3, 6, 'spike'],
+      [1, 0, 'ruby'], [1, 1, 'ruby'], [1, 6, 'ruby'], [1, 7, 'ruby'],
+      [4, 3, 'ruby'], [4, 4, 'ruby'],
+      [7, 3, 'ruby'], [7, 4, 'ruby'],
     ],
+    solvableAssist: false,
+  },
+  {
+    level: 7,
+    title: '紫晶宝冠',
+    goalType: 'collect',
+    target: 26,
+    collectTargets: { diamond: 8, pentagon: 9, spike: 9 },
+    evidenceStatus: 'observed_exact',
+    evidenceRef: 'NOVA_2026_P1 xVpOH2LS8yM @ 04:40 (8 gems crown rows 3-4, collect D8/N9/K9)',
+    unknownCells: [],
+    blocks: [],
+    gems: [
+      [3, 3, 'diamond'], [3, 4, 'diamond'],
+      [4, 1, 'pentagon'], [4, 2, 'spike'], [4, 3, 'diamond'],
+      [4, 4, 'diamond'], [4, 5, 'spike'], [4, 6, 'pentagon'],
+    ],
+    solvableAssist: false,
+  },
+  {
+    level: 8,
+    title: '底线三晶',
+    goalType: 'collect',
+    target: 33,
+    collectTargets: { diamond: 11, pentagon: 11, ruby: 11 },
+    evidenceStatus: 'observed_exact',
+    evidenceRef: 'NOVA_2026_P1 xVpOH2LS8yM @ 05:33 (6 gems rows 2 & 7, collect D11/N11/U11)',
+    unknownCells: [],
+    blocks: [],
+    gems: [
+      [2, 2, 'pentagon'], [2, 5, 'pentagon'],
+      [7, 1, 'ruby'], [7, 2, 'diamond'], [7, 5, 'diamond'], [7, 6, 'ruby'],
+    ],
+    solvableAssist: false,
+  },
+  {
+    level: 9,
+    title: '赤甲城垣',
+    goalType: 'score',
+    target: 380,
+    evidenceStatus: 'observed_exact',
+    evidenceRef: 'NOVA_2026_P1 xVpOH2LS8yM @ 06:51 (24 red blocks, score 380)',
+    unknownCells: [],
+    blocks: [
+      [0, 0, 0], [0, 2, 0], [0, 5, 0], [0, 7, 0],
+      [1, 0, 0], [1, 7, 0],
+      [3, 2, 0], [3, 3, 0], [3, 4, 0], [3, 5, 0],
+      [5, 1, 0], [5, 2, 0], [5, 3, 0], [5, 4, 0], [5, 5, 0], [5, 6, 0],
+      [6, 0, 0], [6, 3, 0], [6, 4, 0], [6, 7, 0],
+      [7, 2, 0], [7, 3, 0], [7, 4, 0], [7, 5, 0],
+    ],
+    gems: [],
+    solvableAssist: false,
+  },
+  {
+    level: 10,
+    title: '烈焰面具',
+    goalType: 'score',
+    target: 500,
+    evidenceStatus: 'observed_exact',
+    evidenceRef: 'NOVA_2026_P1 xVpOH2LS8yM @ 08:30 (18 red blocks, score 500)',
+    unknownCells: [],
+    blocks: [
+      [0, 1, 0], [0, 6, 0],
+      [1, 1, 0], [1, 3, 0], [1, 4, 0], [1, 6, 0],
+      [2, 1, 0], [2, 6, 0],
+      [3, 1, 0], [3, 3, 0], [3, 4, 0], [3, 6, 0],
+      [4, 0, 0], [4, 7, 0],
+      [5, 2, 0], [5, 5, 0],
+      [6, 3, 0], [6, 4, 0],
+    ],
+    gems: [],
     solvableAssist: false,
   },
   {
     level: 11,
-    title: '双垒齐消',
-    goalType: 'collect',
-    target: 36,
-    collectTargets: { diamond: 12, pentagon: 12, spike: 12 },
+    title: '蔚蓝城堡',
+    goalType: 'score',
+    target: 600,
     evidenceStatus: 'observed_exact',
-    evidenceRef: 'FILGA_2024_P1 fXc_7xwqIt4 @ 07:46 (6 gems, 0 ordinary blocks; v3 read mid-play frame 07:48)',
+    evidenceRef: 'NOVA_2026_P2 _f5K-c-iaB8 @ 00:06 (24 blue blocks, score 600)',
     unknownCells: [],
-    blocks: [],
-    gems: [
-      [5, 1, 'spike'], [5, 6, 'spike'],
-      [6, 0, 'pentagon'], [6, 7, 'pentagon'],
-      [7, 1, 'diamond'], [7, 6, 'diamond'],
+    blocks: [
+      [0, 2, 5], [0, 5, 5],
+      [1, 2, 5], [1, 3, 5], [1, 4, 5], [1, 5, 5],
+      [2, 0, 5], [2, 2, 5], [2, 5, 5], [2, 7, 5],
+      [4, 1, 5], [4, 6, 5],
+      [5, 3, 5], [5, 4, 5],
+      [6, 1, 5], [6, 2, 5], [6, 5, 5], [6, 6, 5],
+      [7, 1, 5], [7, 2, 5], [7, 3, 5], [7, 4, 5], [7, 5, 5], [7, 6, 5],
     ],
+    gems: [],
     solvableAssist: false,
   },
   {
     level: 12,
-    title: '方阵核心',
-    goalType: 'collect',
-    target: 36,
-    collectTargets: { diamond: 12, pentagon: 12, ruby: 12 },
+    title: '苍穹双翼',
+    goalType: 'score',
+    target: 700,
     evidenceStatus: 'observed_exact',
-    evidenceRef: 'FILGA_2024_P2 5GBg429vOqM @ 00:06 (8 gems; 2x2 diamonds at rows 4-5, v3 shifted to rows 3-4)',
+    evidenceRef: 'NOVA_2026_P2 _f5K-c-iaB8 @ 01:43 (22 blue blocks, score 700)',
     unknownCells: [],
-    blocks: [],
-    gems: [
-      [0, 2, 'ruby'], [0, 5, 'ruby'],
-      [4, 3, 'diamond'], [4, 4, 'diamond'], [5, 3, 'diamond'], [5, 4, 'diamond'],
-      [7, 0, 'pentagon'], [7, 7, 'pentagon'],
+    blocks: [
+      [0, 0, 5], [0, 1, 5], [0, 6, 5], [0, 7, 5],
+      [1, 3, 5], [1, 4, 5],
+      [2, 1, 5], [2, 2, 5], [2, 5, 5], [2, 6, 5],
+      [3, 3, 5], [3, 4, 5],
+      [5, 3, 5], [5, 4, 5],
+      [6, 0, 5], [6, 1, 5], [6, 2, 5], [6, 5, 5], [6, 6, 5], [6, 7, 5],
+      [7, 3, 5], [7, 4, 5],
     ],
+    gems: [],
     solvableAssist: false,
   },
   {
     level: 13,
-    title: '海蓝弧阵',
-    goalType: 'score',
-    target: 340,
+    title: '星芒紫棘',
+    goalType: 'collect',
+    target: 14,
+    collectTargets: { star: 7, spike: 7 },
     evidenceStatus: 'observed_exact',
-    evidenceRef: 'FILGA_2024_P2 5GBg429vOqM @ 02:21 (18 blocks: 10 blue, 8 cyan)',
+    evidenceRef: 'NOVA_2026_P2 _f5K-c-iaB8 @ 02:40 (8 gems, collect S7/K7)',
     unknownCells: [],
-    blocks: [
-      [2, 0, 4], [2, 7, 4],
-      [3, 1, 5], [3, 2, 5], [3, 3, 5], [3, 4, 5], [3, 5, 5], [3, 6, 5],
-      [4, 2, 5], [4, 3, 5], [4, 4, 5], [4, 5, 5],
-      [5, 1, 4], [5, 6, 4],
-      [6, 2, 4], [6, 5, 4],
-      [7, 3, 4], [7, 4, 4],
+    blocks: [],
+    gems: [
+      [3, 2, 'spike'], [3, 5, 'spike'],
+      [6, 0, 'star'], [6, 1, 'star'], [6, 6, 'star'], [6, 7, 'star'],
+      [7, 0, 'spike'], [7, 7, 'spike'],
     ],
-    gems: [],
     solvableAssist: false,
   },
   {
     level: 14,
-    title: '对称棋局',
-    goalType: 'score',
-    target: 400,
+    title: '金星橙塔',
+    goalType: 'collect',
+    target: 18,
+    collectTargets: { star: 9, pentagon: 9 },
     evidenceStatus: 'observed_exact',
-    evidenceRef: 'FILGA_2024_P2 5GBg429vOqM @ 04:14 (20 blocks: 10 green, 10 orange; v3 missed 6 bottom orange blocks)',
+    evidenceRef: 'NOVA_2026_P2 _f5K-c-iaB8 @ 03:58 (8 gems, collect S9/N9)',
     unknownCells: [],
-    blocks: [
-      [0, 0, 3], [0, 2, 3], [0, 5, 3], [0, 7, 3],
-      [1, 3, 1], [1, 4, 1],
-      [3, 3, 1], [3, 4, 1],
-      [4, 1, 3], [4, 6, 3],
-      [5, 0, 3], [5, 7, 3],
-      [6, 3, 1], [6, 4, 1],
-      [7, 0, 3], [7, 2, 1], [7, 3, 1], [7, 4, 1], [7, 5, 1], [7, 7, 3],
+    blocks: [],
+    gems: [
+      [0, 0, 'star'], [0, 1, 'star'], [0, 6, 'star'], [0, 7, 'star'],
+      [2, 2, 'pentagon'], [2, 5, 'pentagon'],
+      [4, 2, 'pentagon'], [4, 5, 'pentagon'],
     ],
-    gems: [],
     solvableAssist: false,
   },
   {
     level: 15,
-    title: '翠钻舒缓',
+    title: '星红宝座',
     goalType: 'collect',
-    target: 8,
-    collectTargets: { emerald: 8 },
+    target: 25,
+    collectTargets: { star: 12, ruby: 13 },
     evidenceStatus: 'observed_exact',
-    evidenceRef: 'FILGA_2024_P2 5GBg429vOqM @ 08:18 (true L15 following Score 400 @ 08:16; 1 emerald at [3,4], 0 ordinary blocks; v3 swapped with L16 and added mid-play blocks)',
+    evidenceRef: 'NOVA_2026_P2 _f5K-c-iaB8 @ 04:55 (10 gems, collect S12/U13)',
     unknownCells: [],
     blocks: [],
-    gems: [[3, 4, 'emerald']],
-    solvableAssist: true,
+    gems: [
+      [1, 2, 'ruby'], [1, 5, 'ruby'],
+      [4, 0, 'star'], [4, 7, 'star'],
+      [6, 3, 'star'], [6, 4, 'star'],
+      [7, 1, 'ruby'], [7, 3, 'star'], [7, 4, 'star'], [7, 6, 'ruby'],
+    ],
+    solvableAssist: false,
   },
   {
     level: 16,
-    title: '红蓝壁垒',
-    goalType: 'score',
-    target: 470,
+    title: '红宝狂欢',
+    goalType: 'collect',
+    target: 84,
+    collectTargets: { ruby: 84 },
+    gemFeastType: 'ruby',
     evidenceStatus: 'observed_exact',
-    evidenceRef: 'FILGA_2024_P2 5GBg429vOqM @ 06:17 (menu @ 06:15 explicitly displays Level 16; 22 blocks: 14 blue, 8 red; v3 swapped with L15 and invented a 26-block ship)',
+    evidenceRef: 'NOVA_2026_P2 _f5K-c-iaB8 @ 06:37 (10 rubies + all-ruby feast trays, collect 84)',
     unknownCells: [],
-    blocks: [
-      [0, 0, 5], [0, 2, 5], [0, 3, 0], [0, 4, 0], [0, 5, 5], [0, 7, 5],
-      [1, 0, 5], [1, 3, 0], [1, 4, 0], [1, 7, 5],
-      [3, 0, 5], [3, 7, 5],
-      [4, 2, 5], [4, 5, 5],
-      [5, 3, 0], [5, 4, 0],
-      [6, 3, 0], [6, 4, 0],
-      [7, 0, 5], [7, 2, 5], [7, 5, 5], [7, 7, 5],
+    blocks: [],
+    gems: [
+      [0, 2, 'ruby'], [0, 5, 'ruby'],
+      [4, 0, 'ruby'], [4, 7, 'ruby'],
+      [6, 2, 'ruby'], [6, 3, 'ruby'], [6, 4, 'ruby'], [6, 5, 'ruby'],
+      [7, 3, 'ruby'], [7, 4, 'ruby'],
     ],
-    gems: [],
     solvableAssist: false,
   },
   {
     level: 17,
-    title: '双翼高压',
-    goalType: 'score',
-    target: 530,
+    title: '紫橙双阵',
+    goalType: 'collect',
+    target: 32,
+    collectTargets: { spike: 16, pentagon: 16 },
     evidenceStatus: 'observed_exact',
-    evidenceRef: 'FILGA_2024_P2 5GBg429vOqM @ 08:57 (18 blocks: 16 blue, 2 orange)',
+    evidenceRef: 'NOVA_2026_P2 _f5K-c-iaB8 @ 07:42 (10 gems, collect K16/N16)',
     unknownCells: [],
-    blocks: [
-      [0, 2, 1], [0, 5, 1],
-      [2, 1, 5], [2, 6, 5],
-      [3, 0, 5], [3, 2, 5], [3, 5, 5], [3, 7, 5],
-      [4, 0, 5], [4, 7, 5],
-      [5, 1, 5], [5, 2, 5], [5, 5, 5], [5, 6, 5],
-      [6, 0, 5], [6, 1, 5], [6, 6, 5], [6, 7, 5],
+    blocks: [],
+    gems: [
+      [2, 0, 'pentagon'], [2, 2, 'pentagon'], [2, 5, 'pentagon'], [2, 7, 'pentagon'],
+      [3, 3, 'spike'], [3, 4, 'spike'],
+      [5, 3, 'spike'], [5, 4, 'spike'],
+      [7, 2, 'pentagon'], [7, 5, 'pentagon'],
     ],
-    gems: [],
     solvableAssist: false,
   },
   {
     level: 18,
-    title: '深蓝要塞',
-    goalType: 'score',
-    target: 580,
+    title: '红橙四隅',
+    goalType: 'collect',
+    target: 36,
+    collectTargets: { ruby: 18, pentagon: 18 },
     evidenceStatus: 'observed_exact',
-    evidenceRef: 'FILGA_2024_P2 5GBg429vOqM @ 12:08 (24 blocks: 14 blue, 10 cyan; v3 included mid-play cyan S + [7,1]; deadlock + Revive modal observed @ 14:04-14:06 at 412/580)',
+    evidenceRef: 'NOVA_2026_P2 _f5K-c-iaB8 @ 09:32 (8 gems, collect U18/N18)',
     unknownCells: [],
-    blocks: [
-      [0, 1, 5], [0, 2, 5], [0, 5, 5], [0, 6, 5],
-      [1, 3, 4], [1, 4, 4],
-      [2, 1, 4], [2, 6, 4],
-      [3, 1, 4], [3, 6, 4],
-      [4, 0, 5], [4, 2, 4], [4, 3, 4], [4, 4, 4], [4, 5, 4], [4, 7, 5],
-      [6, 1, 5], [6, 3, 5], [6, 4, 5], [6, 6, 5],
-      [7, 0, 5], [7, 3, 5], [7, 4, 5], [7, 7, 5],
+    blocks: [],
+    gems: [
+      [0, 0, 'ruby'], [0, 7, 'ruby'],
+      [4, 0, 'ruby'], [4, 2, 'pentagon'], [4, 5, 'pentagon'], [4, 7, 'ruby'],
+      [7, 2, 'pentagon'], [7, 5, 'pentagon'],
     ],
-    gems: [],
+    solvableAssist: false,
+  },
+  {
+    level: 19,
+    title: '星钻穹顶',
+    goalType: 'collect',
+    target: 34,
+    collectTargets: { diamond: 17, star: 17 },
+    evidenceStatus: 'observed_exact',
+    evidenceRef: 'NOVA_2026_P2 _f5K-c-iaB8 @ 12:05 (8 gems, collect D17/S17)',
+    unknownCells: [],
+    blocks: [],
+    gems: [
+      [0, 1, 'star'], [0, 6, 'star'],
+      [1, 0, 'diamond'], [1, 3, 'diamond'], [1, 4, 'diamond'], [1, 7, 'diamond'],
+      [5, 1, 'star'], [5, 6, 'star'],
+    ],
+    solvableAssist: false,
+  },
+  {
+    level: 20,
+    title: '钻棘横梁',
+    goalType: 'collect',
+    target: 40,
+    collectTargets: { diamond: 20, spike: 20 },
+    evidenceStatus: 'observed_exact',
+    evidenceRef: 'NOVA_2026_P2 _f5K-c-iaB8 @ 13:15 (8 gems, collect D20/K20)',
+    unknownCells: [],
+    blocks: [],
+    gems: [
+      [0, 2, 'spike'], [0, 5, 'spike'],
+      [5, 1, 'diamond'], [5, 2, 'spike'], [5, 3, 'diamond'],
+      [5, 4, 'diamond'], [5, 5, 'spike'], [5, 6, 'diamond'],
+    ],
     solvableAssist: false,
   },
 ]);
@@ -489,7 +535,7 @@ export function getLevelConfig(level) {
   if (safeLevel <= ADVENTURE_LEVELS.length) {
     return ADVENTURE_LEVELS[safeLevel - 1];
   }
-  // Explicitly marked unverified_provisional beyond observed FILGA L1-18 (NEVER labeled original replica)
+  // Explicitly marked unverified_provisional beyond observed 2026 Bird-Silhouette L1-L20 (NEVER labeled original replica)
   const extra = safeLevel - ADVENTURE_LEVELS.length;
   const isScore = extra % 3 === 0;
   if (isScore) {
@@ -497,9 +543,9 @@ export function getLevelConfig(level) {
       level: safeLevel,
       title: '无尽高分',
       goalType: 'score',
-      target: 580 + extra * 50,
+      target: 700 + extra * 50,
       evidenceStatus: 'unverified_provisional',
-      evidenceRef: 'Unverified provisional continuation beyond pinned FILGA Jan 2024 L1-L18 (NOT an original replica)',
+      evidenceRef: 'Unverified provisional continuation beyond pinned Nova\'s Puzzle Den Mar 2026 L1-L20 (NOT an original replica)',
       unknownCells: ['all_64_cells_unverified'],
       blocks: [],
       gems: [],
@@ -514,7 +560,7 @@ export function getLevelConfig(level) {
     target: perGem * 3,
     collectTargets: { diamond: perGem, star: perGem, ruby: perGem },
     evidenceStatus: 'unverified_provisional',
-    evidenceRef: 'Unverified provisional continuation beyond pinned FILGA Jan 2024 L1-L18 (NOT an original replica)',
+    evidenceRef: 'Unverified provisional continuation beyond pinned Nova\'s Puzzle Den Mar 2026 L1-L20 (NOT an original replica)',
     unknownCells: ['all_64_cells_unverified'],
     blocks: [],
     gems: [
@@ -739,9 +785,18 @@ export function getCollectProgress(state) {
 }
 
 function attachGemsToTray(tray, state, rng) {
+  const cfg = getLevelConfig(state.level);
+  if (cfg.gemFeastType && state.goalType === 'collect') {
+    const feastGem = cfg.gemFeastType;
+    for (const piece of tray) {
+      if (!piece) continue;
+      piece.cellGems = piece.cells.map(() => feastGem);
+    }
+    return tray;
+  }
   const needed = pickNeededGems(state);
   if (needed.length === 0) return tray;
-  // Observed in FILGA L2-L12 & L16: 1 to 2 pieces per wave carry a needed gem
+  // Observed in 2026 Bird-Silhouette Adventure collect levels: 1 to 2 pieces per wave carry a needed gem
   const count = needed.length >= 2 && randFloat(rng) < 0.72 ? 2 : 1;
   const slots = shuffleArray([0, 1, 2], rng).slice(0, count);
   for (const slotIdx of slots) {
@@ -777,12 +832,12 @@ export function dealNextTray(state) {
   const idCursor = state.nextPieceId;
   const cfg = getLevelConfig(state.level);
 
-  // Level 1 Wave 1: welcoming varied opening (observed FILGA L1 style: 3-cell/4-cell/5-cell mix, zero 1x1 spam)
+  // Level 1 Wave 1: observed 2026 Nova's Puzzle Den L1 @ 00:09 opening tray (3x2, 1x4, 1x5 red; zero 1x1 spam)
   if (state.level === 1 && wavesDealt === 1) {
     const w1 = [
-      makePiece(SHAPES[25], 2, idCursor), // 4-cell T yellow
-      makePiece(SHAPES[23], 6, idCursor + 1), // 4-cell L purple
-      makePiece(SHAPES[9], 0, idCursor + 2), // 2x2 red
+      makePiece(SHAPES[11], 0, idCursor), // 3x2 red (observed @ 00:09)
+      makePiece(SHAPES[5], 0, idCursor + 1), // 1x4 red (observed @ 00:09)
+      makePiece(SHAPES[7], 0, idCursor + 2), // 1x5 red (observed @ 00:09)
     ];
     w1.forEach((p, idx) => { p.spawnT = -idx * 0.08; });
     return { tray: w1, wavesDealt, nextPieceId: idCursor + 3, seed: rng.seed };

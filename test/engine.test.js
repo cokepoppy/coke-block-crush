@@ -20,104 +20,124 @@ import {
   scanBoardDeadlock,
 } from '../src/engine.js';
 
-test('Pinned Jan 2024 FILGA Adventure table verifies 17 exact boards, flags L9 partial_occluded, and marks L19+ unverified_provisional', () => {
-  assert.equal(ADVENTURE_LEVELS.length, 18);
-  assert.equal(PINNED_TARGET_BUILD.verifiedExactLevels.length, 17);
-  assert.deepEqual(PINNED_TARGET_BUILD.partialOccludedLevels, [9]);
+test('Pinned Mar 2026 Bird-Silhouette Adventure table verifies 20 exact boards (L1-L20), 0 occluded, and marks L21+ unverified_provisional', () => {
+  assert.equal(ADVENTURE_LEVELS.length, 20);
+  assert.equal(PINNED_TARGET_BUILD.seasonId, '2026-03-bird-silhouette');
+  assert.equal(PINNED_TARGET_BUILD.verifiedExactLevels.length, 20);
+  assert.deepEqual(PINNED_TARGET_BUILD.partialOccludedLevels, []);
 
-  // L1: 8 green blocks (v3 missed [2,7])
+  for (let lvl = 1; lvl <= 20; lvl += 1) {
+    const cfg = getLevelConfig(lvl);
+    assert.equal(cfg.level, lvl);
+    assert.equal(cfg.evidenceStatus, 'observed_exact', `L${lvl} must be observed_exact`);
+    assert.deepEqual(cfg.unknownCells, [], `L${lvl} must have 0 unknown cells`);
+  }
+
+  // L1: Red smiley face (8 red blocks, score 128)
   const l1 = getLevelConfig(1);
   assert.equal(l1.goalType, 'score');
   assert.equal(l1.target, 128);
-  assert.equal(l1.evidenceStatus, 'observed_exact');
   assert.equal(l1.blocks.length, 8);
-  assert.equal(boardMatrixToStrings(l1)[2], 'G . . . . . . G');
+  const l1Rows = boardMatrixToStrings(l1);
+  assert.equal(l1Rows[2], '. . R . . R . .');
+  assert.equal(l1Rows[4], '. R . . . . R .');
+  assert.equal(l1Rows[6], '. . R R R R . .');
 
-  // L2: 4 blue diamonds
+  // L2: 4 blue diamonds at rows 4 & 7, collect 6
   const l2 = getLevelConfig(2);
   assert.equal(l2.goalType, 'collect');
   assert.deepEqual(l2.collectTargets, { diamond: 6 });
   assert.equal(l2.gems.length, 4);
+  const l2Rows = boardMatrixToStrings(l2);
+  assert.equal(l2Rows[4], '. GD . . . . GD .');
+  assert.equal(l2Rows[7], '. . . GD GD . . .');
 
-  // L3: 6 gems (v3 hallucinated [2,4])
+  // L3: 2 diamonds + 2 pentagons, collect D4/N4
   const l3 = getLevelConfig(3);
   assert.deepEqual(l3.collectTargets, { diamond: 4, pentagon: 4 });
-  assert.equal(l3.gems.length, 6);
+  assert.equal(l3.gems.length, 4);
 
-  // L4: 8 gems (v3 hallucinated [7,2] and [7,5])
+  // L4: 4 stars + 2 diamonds, collect D5/N5/S6
   const l4 = getLevelConfig(4);
-  assert.deepEqual(l4.collectTargets, { diamond: 4, pentagon: 4, star: 4 });
-  assert.equal(l4.gems.length, 8);
+  assert.deepEqual(l4.collectTargets, { diamond: 5, pentagon: 5, star: 6 });
+  assert.equal(l4.gems.length, 6);
 
-  // L7: 8 gems at rows 4/6/7, 0 purple blocks (v3 read mid-play frame)
+  // L5: 8 gems ring, collect D6/U6/S6
+  const l5 = getLevelConfig(5);
+  assert.deepEqual(l5.collectTargets, { diamond: 6, ruby: 6, star: 6 });
+  assert.equal(l5.gems.length, 8);
+
+  // L6: 2026 All-Ruby Feast bonus level (8 rubies on board, collect 72)
+  const l6 = getLevelConfig(6);
+  assert.deepEqual(l6.collectTargets, { ruby: 72 });
+  assert.equal(l6.gemFeastType, 'ruby');
+  assert.equal(l6.gems.length, 8);
+
+  // L7: 8 gems crown (rows 3-4), collect D8/N9/K9
   const l7 = getLevelConfig(7);
-  assert.equal(l7.blocks.length, 0);
+  assert.deepEqual(l7.collectTargets, { diamond: 8, pentagon: 9, spike: 9 });
   assert.equal(l7.gems.length, 8);
-  assert.equal(boardMatrixToStrings(l7)[6], 'GD . . . . . . GD');
-  assert.equal(boardMatrixToStrings(l7)[7], '. GR . GS GS . GR .');
+  assert.equal(boardMatrixToStrings(l7)[4], '. GP GK GD GD GK GP .');
 
-  // L8: 8 gems, 0 orange blocks (v3 read mid-play frame)
+  // L8: 6 gems, collect D11/N11/U11
   const l8 = getLevelConfig(8);
-  assert.equal(l8.blocks.length, 0);
-  assert.equal(l8.gems.length, 8);
+  assert.deepEqual(l8.collectTargets, { diamond: 11, pentagon: 11, ruby: 11 });
+  assert.equal(l8.gems.length, 6);
 
-  // L9: goal=ruby x6 (v3 missed 23s jump cut and wrote 3), explicitly partial_occluded
-  const l9 = getLevelConfig(9);
-  assert.equal(l9.goalType, 'collect');
-  assert.deepEqual(l9.collectTargets, { ruby: 6 });
-  assert.equal(l9.evidenceStatus, 'partial_occluded');
-  assert.equal(l9.unknownCells.length, 4);
+  // L9-L12: Score levels (380, 500 red; 600, 700 blue)
+  assert.equal(getLevelConfig(9).target, 380);
+  assert.equal(getLevelConfig(9).blocks.length, 24);
+  assert.equal(getLevelConfig(10).target, 500);
+  assert.equal(getLevelConfig(10).blocks.length, 18);
+  assert.equal(getLevelConfig(11).target, 600);
+  assert.equal(getLevelConfig(11).blocks.length, 24);
+  assert.equal(getLevelConfig(12).target, 700);
+  assert.equal(getLevelConfig(12).blocks.length, 22);
 
-  // L10: 6 gems (v3 hallucinated [1,4])
-  assert.equal(getLevelConfig(10).gems.length, 6);
+  // L13-L15: Collect levels
+  assert.deepEqual(getLevelConfig(13).collectTargets, { star: 7, spike: 7 });
+  assert.equal(getLevelConfig(13).gems.length, 8);
+  assert.deepEqual(getLevelConfig(14).collectTargets, { star: 9, pentagon: 9 });
+  assert.equal(getLevelConfig(14).gems.length, 8);
+  assert.deepEqual(getLevelConfig(15).collectTargets, { star: 12, ruby: 13 });
+  assert.equal(getLevelConfig(15).gems.length, 10);
 
-  // L11: 6 gems, 0 ordinary blocks (v3 read mid-play frame)
-  assert.equal(getLevelConfig(11).blocks.length, 0);
-  assert.equal(getLevelConfig(11).gems.length, 6);
-
-  // L12: 2x2 blue diamonds at rows 4-5 (v3 shifted to rows 3-4)
-  const l12Rows = boardMatrixToStrings(getLevelConfig(12));
-  assert.equal(l12Rows[3], '. . . . . . . .');
-  assert.equal(l12Rows[4], '. . . GD GD . . .');
-  assert.equal(l12Rows[5], '. . . GD GD . . .');
-
-  // L13: 340 score, 18 blocks
-  assert.equal(getLevelConfig(13).target, 340);
-  assert.equal(getLevelConfig(13).blocks.length, 18);
-
-  // L14: 400 score, 20 blocks (v3 missed 6 bottom orange blocks)
-  assert.equal(getLevelConfig(14).target, 400);
-  assert.equal(getLevelConfig(14).blocks.length, 20);
-
-  // L15: true L15 is emerald x8 with 1 emerald at (3,4) and 0 blocks (v3 swapped with L16)
-  const l15 = getLevelConfig(15);
-  assert.equal(l15.goalType, 'collect');
-  assert.deepEqual(l15.collectTargets, { emerald: 8 });
-  assert.equal(l15.blocks.length, 0);
-  assert.deepEqual(l15.gems, [[3, 4, 'emerald']]);
-
-  // L16: true L16 is score 470 with 22 blue/red blocks (menu @ 06:15 explicitly says Level 16)
+  // L16: 2026 All-Ruby Feast bonus level (10 rubies on board, collect 84)
   const l16 = getLevelConfig(16);
-  assert.equal(l16.goalType, 'score');
-  assert.equal(l16.target, 470);
-  assert.equal(l16.blocks.length, 22);
+  assert.deepEqual(l16.collectTargets, { ruby: 84 });
+  assert.equal(l16.gemFeastType, 'ruby');
+  assert.equal(l16.gems.length, 10);
 
-  // L17: 530 score, 18 blocks
-  assert.equal(getLevelConfig(17).target, 530);
-  assert.equal(getLevelConfig(17).blocks.length, 18);
+  // L17-L20: Collect levels
+  assert.deepEqual(getLevelConfig(17).collectTargets, { spike: 16, pentagon: 16 });
+  assert.equal(getLevelConfig(17).gems.length, 10);
+  assert.deepEqual(getLevelConfig(18).collectTargets, { ruby: 18, pentagon: 18 });
+  assert.equal(getLevelConfig(18).gems.length, 8);
+  assert.deepEqual(getLevelConfig(19).collectTargets, { diamond: 17, star: 17 });
+  assert.equal(getLevelConfig(19).gems.length, 8);
+  assert.deepEqual(getLevelConfig(20).collectTargets, { diamond: 20, spike: 20 });
+  assert.equal(getLevelConfig(20).gems.length, 8);
+  assert.equal(boardMatrixToStrings(getLevelConfig(20))[5], '. GD GK GD GD GK GD .');
 
-  // L18: 580 score, 24 blocks (v3 included mid-play cyan S + [7,1])
-  const l18 = getLevelConfig(18);
-  assert.equal(l18.target, 580);
-  assert.equal(l18.blocks.length, 24);
-  assert.equal(l18.evidenceStatus, 'observed_exact');
-
-  // L19+: explicitly unverified_provisional
-  const l19 = getLevelConfig(19);
-  assert.equal(l19.evidenceStatus, 'unverified_provisional');
+  // L21+: explicitly unverified_provisional
+  const l21 = getLevelConfig(21);
+  assert.equal(l21.evidenceStatus, 'unverified_provisional');
 });
 
-test('Level 1 opens with observed 128-point score goal, 8 green blocks, varied pieces, and completes cleanly', () => {
+test('2026 Gem Feast levels (L6 & L16) deal all-ruby trays so high ruby targets are playable', () => {
+  for (const lvl of [6, 16]) {
+    const s = createInitialState(lvl);
+    assert.equal(s.goalType, 'collect');
+    assert.equal(s.tray.length, 3);
+    for (const p of s.tray) {
+      assert.ok(p && p.cells.length > 0);
+      assert.equal(p.cellGems.length, p.cells.length);
+      assert.ok(p.cellGems.every((g) => g === 'ruby'), `L${lvl} feast piece must carry ruby on every cell`);
+    }
+  }
+});
+
+test('Level 1 opens with observed 128-point score goal, 8 red smiley blocks, observed opening tray, and completes cleanly', () => {
   let s = createInitialState(1);
   assert.equal(s.level, 1);
   assert.equal(s.board.length, GRID_SIZE);
@@ -129,10 +149,13 @@ test('Level 1 opens with observed 128-point score goal, 8 green blocks, varied p
   let filled = 0;
   for (let r = 0; r < GRID_SIZE; r += 1) {
     for (let c = 0; c < GRID_SIZE; c += 1) {
-      if (s.board[r][c] >= 0) filled += 1;
+      if (s.board[r][c] >= 0) {
+        assert.equal(s.board[r][c], 0, 'L1 initial blocks must be red (color 0)');
+        filled += 1;
+      }
     }
   }
-  assert.equal(filled, 8, 'Level 1 initial board must have exactly 8 green blocks');
+  assert.equal(filled, 8, 'Level 1 initial board must have exactly 8 red blocks');
 
   let guard = 0;
   while (s.status === 'playing' && guard < 45) {

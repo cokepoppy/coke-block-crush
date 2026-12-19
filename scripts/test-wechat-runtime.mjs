@@ -289,6 +289,18 @@ async function runDeviceSuite(device, captureMedia) {
   assert.equal(initial.goalType, 'score');
   assert.equal(initial.levelTarget, 128);
   assert.equal(initial.evidenceStatus, 'observed_exact');
+  // Verify pinned 2026 L1 red smiley face (8 red blocks at rows 2/4/6)
+  const expectedL1Red = [[2,2],[2,5],[4,1],[4,6],[6,2],[6,3],[6,4],[6,5]];
+  let l1Filled = 0;
+  for (let r = 0; r < 8; r += 1) {
+    for (let c = 0; c < 8; c += 1) {
+      if (initial.board[r][c] >= 0) l1Filled += 1;
+    }
+  }
+  assert.equal(l1Filled, 8, `${device.name}: 2026 L1 must have 8 red smiley blocks`);
+  for (const [r, c] of expectedL1Red) {
+    assert.equal(initial.board[r][c], 0, `${device.name}: 2026 L1 (${r},${c}) must be red block (0)`);
+  }
   assert.equal(initial.status, 'playing');
   assert.equal(initial.modal, null);
   assert.equal(initial.adConfigured, false);
@@ -360,6 +372,10 @@ async function runDeviceSuite(device, captureMedia) {
   assert.equal(snap.goalType, 'collect');
   assert.equal(snap.collectProgress.totalTarget, 6);
   assert.equal(snap.evidenceStatus, 'observed_exact');
+  // Verify pinned 2026 L2 (4 blue diamonds at rows 4 & 7)
+  for (const [r, c] of [[4,1],[4,6],[7,3],[7,4]]) {
+    assert.equal(snap.board[r][c], 2, `${device.name}: 2026 L2 (${r},${c}) must be gem host block`);
+  }
   if (captureMedia) {
     await page.screenshot({ path: path.join(evidenceDir, '04-l2-collect-gems.png') });
   }
