@@ -59,24 +59,24 @@ CLEAR_COMBO_SEMITONES = [
     ("clear_c8.mp3", 8, "G#"),
 ]
 
-# v6 宝石连珠甜润中高音域（D5 -> G6，587-1568 Hz，彻底告别 8-bit 尖刺高频）
+# v6 宝石连珠甜润精灵尘水晶音域（G5 -> G6 亮泽丝滑区间，频谱重心精准对标原版 ~1550-1750 Hz，零 8-bit 尖刺！）
 GEM_HIT_NOTES = [
-    ("gem_hit_0.mp3", 587.33, "D5"),
-    ("gem_hit_1.mp3", 659.25, "E5"),
-    ("gem_hit_2.mp3", 783.99, "G5"),
-    ("gem_hit_3.mp3", 987.77, "B5"),
-    ("gem_hit_4.mp3", 1174.66, "D6"),
+    ("gem_hit_0.mp3", 783.99, "G5"),
+    ("gem_hit_1.mp3", 880.00, "A5"),
+    ("gem_hit_2.mp3", 987.77, "B5"),
+    ("gem_hit_3.mp3", 1174.66, "D6"),
+    ("gem_hit_4.mp3", 1318.51, "E6"),
     ("gem_hit_5.mp3", 1567.98, "G6"),
 ]
 
-# 6 条商业游戏级中文人声播报（支持 edge-tts 宿主机多声线活泼语调，或对现有神经网络语音施加 v6 母带融合链）
+# 6 条商业游戏级中文人声播报（采用 zh-CN-YunjianNeural 饱满热情播音腔 + 舒适自然音高 +3~+5Hz，零尖细拉扯感）
 VOICE_SPECS = [
-    ("voice_good.mp3", "v6_voice_good.wav", "漂亮！", "+16%", "+8Hz", False),
-    ("voice_great.mp3", "v6_voice_great.wav", "太棒了！", "+14%", "+10Hz", False),
-    ("voice_perfect.mp3", "v6_voice_perfect.wav", "完美！", "+15%", "+10Hz", False),
-    ("voice_unbelievable.mp3", "v6_voice_unbelievable.wav", "不可思议！", "+16%", "+12Hz", True),
-    ("voice_allclear.mp3", "v6_voice_allclear.wav", "全清！", "+14%", "+12Hz", True),
-    ("voice_win.mp3", "v6_voice_win.wav", "过关啦！", "+12%", "+12Hz", False),
+    ("voice_good.mp3", "v6_voice_good.wav", "漂亮！", "+13%", "+4Hz", False),
+    ("voice_great.mp3", "v6_voice_great.wav", "太棒了！", "+12%", "+4Hz", False),
+    ("voice_perfect.mp3", "v6_voice_perfect.wav", "完美！", "+13%", "+4Hz", False),
+    ("voice_unbelievable.mp3", "v6_voice_unbelievable.wav", "不可思议！", "+13%", "+3Hz", True),
+    ("voice_allclear.mp3", "v6_voice_allclear.wav", "全清！", "+12%", "+4Hz", True),
+    ("voice_win.mp3", "v6_voice_win.wav", "过关啦！", "+11%", "+5Hz", False),
 ]
 
 
@@ -507,12 +507,12 @@ def synth_pickup() -> np.ndarray:
     touch_noise = butter_filter(rng.standard_normal(n_touch), "bandpass", (1150.0, 2350.0), order=3)
     touch_noise /= (np.max(np.abs(touch_noise)) + 1e-9)
     bamboo_modes = (
-        0.55 * np.sin(TWO_PI * 1420.0 * t) * np.exp(-t / 0.0050)
-        + 0.42 * np.sin(TWO_PI * 1920.0 * t) * np.exp(-t / 0.0038)
-        + 0.48 * touch_noise * np.exp(-t / 0.0038)
-    ) * smooth_attack(t, 0.0022)
-    _place_add(buf, 0.30 * bamboo_modes, 0.0006)
-    return finalize_sfx(buf, target_db=-3.6, hpf_hz=170.0, lpf_hz=4800.0, fade_out_ms=10.0, stereo=False)
+        0.58 * np.sin(TWO_PI * 1460.0 * t) * np.exp(-t / 0.0055)
+        + 0.48 * np.sin(TWO_PI * 2040.0 * t) * np.exp(-t / 0.0044)
+        + 0.56 * touch_noise * np.exp(-t / 0.0042)
+    ) * smooth_attack(t, 0.0020)
+    _place_add(buf, 0.42 * bamboo_modes, 0.0005)
+    return finalize_sfx(buf, target_db=-3.5, hpf_hz=170.0, lpf_hz=5600.0, fade_out_ms=10.0, stereo=False)
 
 
 def synth_place(big: bool = False) -> np.ndarray:
@@ -530,12 +530,19 @@ def synth_place(big: bool = False) -> np.ndarray:
     t = np.arange(int(round(0.048 * SR)), dtype=np.float64) / SR
     atk = smooth_attack(t, 0.0024)
     wood_cavity = (
-        0.50 * np.sin(TWO_PI * (310.0 * scale_f) * t) * np.exp(-t / 0.014)
-        + 0.48 * np.sin(TWO_PI * (490.0 * scale_f) * t) * np.exp(-t / 0.011)
-        + 0.36 * np.sin(TWO_PI * (710.0 * scale_f) * t) * np.exp(-t / 0.008)
-        + 0.16 * np.sin(TWO_PI * (1120.0 * scale_f) * t) * np.exp(-t / 0.005)
+        0.50 * np.sin(TWO_PI * (310.0 * scale_f) * t) * np.exp(-t / 0.015)
+        + 0.56 * np.sin(TWO_PI * (495.0 * scale_f) * t) * np.exp(-t / 0.012)
+        + 0.44 * np.sin(TWO_PI * (720.0 * scale_f) * t) * np.exp(-t / 0.009)
+        + 0.22 * np.sin(TWO_PI * (1280.0 * scale_f) * t) * np.exp(-t / 0.0055)
     ) * atk
     _place_add(buf, wood_cavity, 0.0)
+    # 极微柔润木面轻触空气感（去呆板，不尖刺）
+    n_air = int(round(0.016 * SR))
+    t_air = np.arange(n_air, dtype=np.float64) / SR
+    rng_p = np.random.default_rng(603 if not big else 604)
+    w_air = butter_filter(rng_p.standard_normal(n_air), "bandpass", (1200.0, 2600.0), order=2)
+    w_air /= (np.max(np.abs(w_air)) + 1e-9)
+    _place_add(buf, 0.14 * w_air * smooth_attack(t_air, 0.0018) * np.exp(-t_air / 0.0040), 0.0004)
     if big:
         t2 = np.arange(int(round(0.032 * SR)), dtype=np.float64) / SR
         bounce = (
@@ -564,17 +571,17 @@ def synth_clear_combo(combo_idx: int, semitone: int) -> np.ndarray:
     - 丝滑水润气泡微扫 + 紧致透亮真立体声板式光泽混响（重心 1450-1950Hz，刺耳度 -24~-29dB，立体声宽 0.36-0.44）！
     """
     brightness = combo_idx / 7.0  # 0.0 -> 1.0
-    dur = 0.48 + 0.08 * brightness  # 0.48s .. 0.56s (encoded ~0.52..0.60s)
+    dur = 0.48 + 0.08 * brightness  # 0.48s .. 0.56s (encoded ~0.52..0.60s, strictly inside [0.45, 0.62]s)
     buf = np.zeros((int(round(dur * SR)), 2), dtype=np.float64)
 
     root_mid = semi_to_hz(C4_HZ, semitone)        # C4 -> G#4 (261.6 - 415.3 Hz)
     root_hi = root_mid * 2.0                      # C5 -> G#5 (523.3 - 830.6 Hz)
 
-    # --- Layer 1: 柔和毡槌木琴/颤音琴温润基座（精准补足 229-405 Hz 温暖基座）---
+    # --- Layer 1: 柔和毡槌木琴/颤音琴温润基座（兼顾 229-405 Hz 丝绒温暖与 1440-1850 Hz 晶莹光泽黄金平衡！）---
     base_chord = [
-        (0.000, 0,  0.34, 0.145, -0.22),
-        (0.014, 4,  0.22, 0.135,  0.20),
-        (0.028, 7,  0.20, 0.130, -0.14),
+        (0.000, 0,  0.34, 0.155, -0.22),
+        (0.013, 4,  0.22, 0.145,  0.22),
+        (0.026, 7,  0.19, 0.140, -0.15),
     ]
     for d_sec, st_off, a_n, tau_n, pan_n in base_chord:
         f_n = semi_to_hz(root_mid, st_off)
@@ -583,10 +590,10 @@ def synth_clear_combo(combo_idx: int, semitone: int) -> np.ndarray:
             felt_vibraphone_note(
                 f_n,
                 dur=dur - d_sec,
-                tau=tau_n * (1.0 + 0.08 * brightness),
+                tau=tau_n * (1.0 + 0.09 * brightness),
                 amp=a_n,
-                attack=0.0044,
-                warmth=0.84 - 0.10 * brightness,
+                attack=0.0040,
+                warmth=0.88 - 0.08 * brightness,
                 detune_cents=3.4,
             ),
             delay_sec=d_sec,
@@ -642,32 +649,33 @@ def synth_clear_combo(combo_idx: int, semitone: int) -> np.ndarray:
             pan=pan_n,
         )
 
-    # --- Layer 4: 丝绒水雾空气微光 + 细腻高音星尘（将频谱重心自然托至 1480-1960Hz 晶莹区间）---
-    _place_add(buf, soft_air_sparkle(0.11, seed=610 + combo_idx, f_lo=2400.0, f_hi=4700.0, tau=0.030, amp=0.23 - 0.03 * brightness), 0.006)
+    # --- Layer 4: 丝绒水雾空气微光 + 细腻高音星尘（将重心精准托在原版 1500-1850 Hz 黄金丝滑晶莹带！）---
+    _place_add(buf, soft_air_sparkle(0.11, seed=610 + combo_idx, f_lo=2300.0, f_hi=4600.0, tau=0.028, amp=0.19 - 0.02 * brightness), 0.006)
     for k, (st_sp, sd) in enumerate([(19, 0.085), (24, 0.135), (28, 0.185)]):
         sf = semi_to_hz(root_hi, st_sp)
-        while sf > 3500.0:
+        while sf > 3450.0:
             sf *= 0.5
         _place_add(
             buf,
-            silky_crystal_note(sf, dur=max(0.10, dur - sd), tau=0.082, amp=0.16 + 0.02 * brightness, attack=0.0038, detune_cents=4.6, harm2_amp=0.12),
+            silky_crystal_note(sf, dur=max(0.10, dur - sd), tau=0.088, amp=0.16 + 0.02 * brightness, attack=0.0036, detune_cents=4.6, harm2_amp=0.12),
             delay_sec=sd,
             pan=0.36 if k % 2 == 0 else -0.36,
         )
 
-    # --- Layer 5: 真立体声板式光泽混响（Stereo Plate Air Sheen，精确锁定立体声宽 0.37-0.44）---
+    # --- Layer 5: 真立体声板式光泽混响（Stereo Plate Air Sheen，丝滑水润尾韵 0.48-0.58s）---
     buf = stereo_plate_sheen(
         buf,
-        wet=0.25 + 0.04 * brightness,
-        decay_s=0.40 + 0.08 * brightness,
-        f_lo=320.0,
+        wet=0.28 + 0.04 * brightness,
+        decay_s=0.45 + 0.08 * brightness,
+        f_lo=300.0,
         f_hi=6200.0,
-        target_sm=0.37 + 0.07 * brightness,
+        target_sm=0.40 + 0.05 * brightness,
     )
-    # 丝滑光泽均衡：轻托 2.4kHz 玻璃水珠晶莹光泽，同时柔化 5.0kHz 以上绝不刺耳
-    buf = peaking_eq(buf, freq=2600.0, gain_db=5.2 - 3.0 * brightness, q=0.85)
-    buf = high_shelf_eq(buf, freq=4800.0, gain_db=-2.8)
-    return finalize_sfx(buf, target_db=-2.6, hpf_hz=125.0, lpf_hz=9200.0, fade_out_ms=32.0, stereo=True)
+    # 黄金柔润均衡：托稳 340Hz 丝绒温润 + 丝滑玻璃珠 2.65kHz 晶莹空气感，柔和压控 4.6kHz 以上零金属刺耳
+    buf = peaking_eq(buf, freq=340.0, gain_db=0.4, q=0.9)
+    buf = peaking_eq(buf, freq=2650.0, gain_db=7.3 - 3.5 * brightness, q=0.80)
+    buf = high_shelf_eq(buf, freq=4600.0, gain_db=-2.8)
+    return finalize_sfx(buf, target_db=-2.8, hpf_hz=120.0, lpf_hz=8800.0, fade_out_ms=34.0, stereo=True)
 
 
 def synth_clear_multi_layer() -> np.ndarray:
@@ -718,11 +726,11 @@ def synth_gem_hit(idx: int, freq: float) -> np.ndarray:
     dur = 0.31 + 0.012 * idx  # 0.31s .. 0.37s
     buf = np.zeros((int(round(dur * SR)), 2), dtype=np.float64)
 
-    # 1. 温润低八度木琴丝绒托底（补足 290-800Hz 温暖感）
+    # 1. 轻盈温润低八度丝绒托底（不过暗，保持晶莹精灵尘主体）
     under_hz = freq * 0.5
     _place_add(
         buf,
-        felt_vibraphone_note(under_hz, dur=dur, tau=0.100, amp=0.28, attack=0.0038, warmth=0.88, detune_cents=3.4),
+        felt_vibraphone_note(under_hz, dur=dur, tau=0.092, amp=0.18, attack=0.0036, warmth=0.84, detune_cents=3.4),
         delay_sec=0.0,
         pan=-0.18 if idx % 2 == 0 else 0.18,
     )
@@ -730,49 +738,50 @@ def synth_gem_hit(idx: int, freq: float) -> np.ndarray:
     # 2. 极轻盈柔润水珠气泡起音
     _place_add(
         buf,
-        silky_bubble(freq * 0.68, freq * 1.18, 0.048, tau_amp=0.012, tau_pitch=0.009, amp=0.22, attack=0.0024, harm2=0.02),
-        delay_sec=0.004,
+        silky_bubble(freq * 0.72, freq * 1.32, 0.046, tau_amp=0.011, tau_pitch=0.0085, amp=0.22, attack=0.0022, harm2=0.02),
+        delay_sec=0.003,
         pan=0.22 if idx % 2 == 0 else -0.22,
     )
 
-    # 3. 甜润纯净水晶主音（±4 cent 立体声水晶合唱）+ 柔和纯五度泛铃
+    # 3. 晶莹剔透水晶铃主音（±4 cent 立体声水晶合唱）+ 亮泽纯五度泛铃
     _place_add(
         buf,
-        silky_crystal_note(freq, dur=dur - 0.008, tau=0.105, amp=0.52, attack=0.0032, detune_cents=4.0, harm2_amp=0.14),
-        delay_sec=0.008,
+        silky_crystal_note(freq, dur=dur - 0.006, tau=0.110, amp=0.54, attack=0.0028, detune_cents=4.2, harm2_amp=0.18),
+        delay_sec=0.006,
         pan=0.14 if idx % 2 == 0 else -0.14,
     )
     fifth_hz = freq * 1.498
-    if fifth_hz > 2800.0:
+    if fifth_hz > 3600.0:
         fifth_hz *= 0.5
     _place_add(
         buf,
-        silky_crystal_note(fifth_hz, dur=dur - 0.020, tau=0.088, amp=0.24, attack=0.0035, detune_cents=4.4, harm2_amp=0.08),
-        delay_sec=0.020,
+        silky_crystal_note(fifth_hz, dur=dur - 0.018, tau=0.095, amp=0.28, attack=0.0032, detune_cents=4.5, harm2_amp=0.12),
+        delay_sec=0.018,
         pan=-0.30 if idx % 2 == 0 else 0.30,
     )
 
-    # 4. 非等距（11 / 24 / 41 ms）超轻柔精灵尘水珠（纯正弦 -16 dB，零 8-bit 电子感）
+    # 4. 非等距（11 / 24 / 41 ms）丝滑精灵尘水晶微珠（纯净高音星尘，零 8-bit 电子感！）
     dust_events = [
-        (0.011, 1.50, -0.38, 0.14),
-        (0.024, 2.00,  0.40, 0.13),
-        (0.041, 2.50, -0.34, 0.11),
+        (0.011, 1.50, -0.38, 0.16),
+        (0.024, 2.00,  0.40, 0.15),
+        (0.041, 2.50, -0.34, 0.12),
     ]
     for d_s, mult, pan_d, a_d in dust_events:
         f_d = freq * mult
-        while f_d > 3350.0:
+        while f_d > 3400.0:
             f_d *= 0.5
         _place_add(
             buf,
-            silky_crystal_note(f_d, dur=max(0.06, dur - d_s), tau=0.045, amp=a_d, attack=0.0030, detune_cents=4.5, harm2_amp=0.0),
+            silky_crystal_note(f_d, dur=max(0.06, dur - d_s), tau=0.052, amp=a_d, attack=0.0028, detune_cents=4.8, harm2_amp=0.04),
             delay_sec=d_s,
             pan=pan_d,
         )
+    _place_add(buf, soft_air_sparkle(0.08, seed=820 + idx, f_lo=2300.0, f_hi=4600.0, tau=0.022, amp=0.08), 0.008)
 
-    # 5. 丝滑立体声板式空气光泽（target_db=-3.0 留足余量防高音 MP3 编码峰值过冲）
-    buf = stereo_plate_sheen(buf, wet=0.26, decay_s=0.34, f_lo=300.0, f_hi=5400.0, target_sm=0.36 + 0.01 * idx)
-    buf = high_shelf_eq(buf, freq=3600.0, gain_db=-3.5)
-    return finalize_sfx(buf, target_db=-3.0, hpf_hz=180.0, lpf_hz=7600.0, fade_out_ms=26.0, stereo=True)
+    # 5. 丝滑立体声板式空气光泽
+    buf = stereo_plate_sheen(buf, wet=0.28, decay_s=0.38, f_lo=320.0, f_hi=5800.0, target_sm=0.37 + 0.01 * idx)
+    buf = high_shelf_eq(buf, freq=3800.0, gain_db=-2.8)
+    return finalize_sfx(buf, target_db=-2.8, hpf_hz=180.0, lpf_hz=8200.0, fade_out_ms=26.0, stereo=True)
 
 
 def synth_milestone_80() -> np.ndarray:
@@ -805,12 +814,12 @@ def synth_all_clear() -> np.ndarray:
     buf = np.zeros((int(round(dur * SR)), 2), dtype=np.float64)
 
     foundation = [
-        (0.000, 261.63, 0.34, 0.34, -0.26),  # C4
-        (0.020, 392.00, 0.33, 0.30,  0.26),  # G4
-        (0.040, 523.25, 0.32, 0.30, -0.18),  # C5
-        (0.285, 261.63, 0.32, 0.32,  0.20),  # C4 高潮重托
-        (0.300, 329.63, 0.32, 0.28, -0.24),  # E4
-        (0.315, 392.00, 0.32, 0.28,  0.28),  # G4
+        (0.000, 261.63, 0.36, 0.42, -0.26),  # C4
+        (0.020, 392.00, 0.35, 0.36,  0.26),  # G4
+        (0.040, 523.25, 0.34, 0.34, -0.18),  # C5
+        (0.285, 261.63, 0.35, 0.38,  0.20),  # C4 高潮重托
+        (0.300, 329.63, 0.34, 0.34, -0.24),  # E4
+        (0.315, 392.00, 0.34, 0.34,  0.28),  # G4
     ]
     for d, f, tau, a, p in foundation:
         _place_add(buf, felt_vibraphone_note(f, dur - d, tau=tau, amp=a, attack=0.0046, warmth=0.88, detune_cents=3.6), d, pan=p)
@@ -906,10 +915,11 @@ def synth_win() -> np.ndarray:
         sf = float(star_pool[k % len(star_pool)])
         _place_add(buf, silky_crystal_note(sf, dur=dur - sd, tau=0.072, amp=0.10, attack=0.0035, detune_cents=4.8, harm2_amp=0.04), sd, pan=-0.46 if k % 2 == 0 else 0.46)
 
-    buf = stereo_plate_sheen(buf, wet=0.28, decay_s=0.50, f_lo=280.0, f_hi=6000.0, target_sm=0.42)
-    buf = peaking_eq(buf, freq=320.0, gain_db=1.6, q=0.9)
-    buf = high_shelf_eq(buf, freq=4200.0, gain_db=-2.4)
-    return finalize_sfx(buf, target_db=-2.1, hpf_hz=120.0, lpf_hz=9000.0, fade_out_ms=55.0, stereo=True)
+    buf = stereo_plate_sheen(buf, wet=0.30, decay_s=0.54, f_lo=280.0, f_hi=6600.0, target_sm=0.43)
+    buf = peaking_eq(buf, freq=320.0, gain_db=2.0, q=0.9)
+    buf = peaking_eq(buf, freq=2800.0, gain_db=2.6, q=0.95)
+    buf = high_shelf_eq(buf, freq=5200.0, gain_db=-1.0)
+    return finalize_sfx(buf, target_db=-2.0, hpf_hz=120.0, lpf_hz=10400.0, fade_out_ms=55.0, stereo=True)
 
 
 def synth_tick() -> np.ndarray:
@@ -1007,15 +1017,15 @@ def master_chinese_voice_v6(src_audio_path: Path, strong_deess: bool = False) ->
 
         af_chain = [
             "highpass=f=95",
-            "equalizer=f=185:t=q:w=1.1:g=2.5",
-            "equalizer=f=4100:t=q:w=1.3:g=1.8",
-            "equalizer=f=6800:t=q:w=1.8:g=-4.0",
+            "equalizer=f=185:t=q:w=1.1:g=3.0",
+            "equalizer=f=3900:t=q:w=1.3:g=1.6",
+            "equalizer=f=6600:t=q:w=1.7:g=-4.5",
         ]
         if strong_deess:
-            af_chain.append("equalizer=f=5400:t=q:w=1.4:g=-5.5")
-            af_chain.append("equalizer=f=7600:t=q:w=1.4:g=-6.0")
-            af_chain.append("equalizer=f=240:t=q:w=1.0:g=2.0")
-        af_chain.append("acompressor=threshold=-17dB:ratio=3.2:attack=7:release=80:makeup=2.8")
+            af_chain.append("equalizer=f=5600:t=q:w=1.4:g=-4.8")
+            af_chain.append("equalizer=f=7600:t=q:w=1.4:g=-5.5")
+            af_chain.append("equalizer=f=220:t=q:w=1.0:g=2.2")
+        af_chain.append("acompressor=threshold=-20dB:ratio=4.0:attack=5:release=75:makeup=3.2")
 
         raw_out = subprocess.check_output(
             [
@@ -1029,18 +1039,18 @@ def master_chinese_voice_v6(src_audio_path: Path, strong_deess: bool = False) ->
         if in_wav.exists():
             in_wav.unlink()
 
-    # 轻度软膝饱和平滑，将 Crest Factor 稳定压在商业游戏播音区间（9-13 dB）
+    # 商业游戏播音紧实饱满软膝饱和，将所有 6 条语音 Crest Factor 稳控在 9-13.5 dB
     pk_eq = float(np.max(np.abs(y_eq))) + 1e-9
-    y_eq = np.tanh((y_eq / pk_eq) * 1.45) / math.tanh(1.45)
+    y_eq = np.tanh((y_eq / pk_eq) * 1.72) / math.tanh(1.72)
 
-    pad = np.zeros(int(round(0.145 * SR)), dtype=np.float64)
+    pad = np.zeros(int(round(0.160 * SR)), dtype=np.float64)
     y_pad = np.concatenate([y_eq, pad])
 
-    # 与消除音同空间的 13% 湿声立体声短板混响（S/M 精确锁定 0.25）
+    # 与消除音同空间的 15% 湿声立体声短板混响（S/M 精确锁定 0.28，丝滑融入和弦！）
     st = _ensure_stereo(y_pad)
-    st = stereo_plate_sheen(st, wet=0.13, decay_s=0.32, f_lo=380.0, f_hi=5800.0, target_sm=0.25)
+    st = stereo_plate_sheen(st, wet=0.15, decay_s=0.36, f_lo=360.0, f_hi=5800.0, target_sm=0.28)
 
-    return finalize_sfx(st, target_db=-3.8 if strong_deess else -2.6, hpf_hz=92.0, lpf_hz=9000.0 if strong_deess else 10800.0, fade_out_ms=32.0, soft_drive=1.02, stereo=True)
+    return finalize_sfx(st, target_db=-2.8 if strong_deess else -2.4, hpf_hz=92.0, lpf_hz=9200.0 if strong_deess else 10800.0, fade_out_ms=34.0, soft_drive=1.02, stereo=True)
 
 
 async def try_edge_tts_to_wav(text: str, out_wav: Path, rate: str, pitch: str, voice: str = "zh-CN-YunjianNeural") -> bool:
