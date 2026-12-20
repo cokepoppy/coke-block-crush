@@ -2,7 +2,7 @@
 
 - **实验分支**：`wx/exp/v1.4-silky-swoosh-audio`（严格基于正式版 `wx/release/v1.4-r7-flagship-official` / Tag `wx-official-v1.4.0` `6cf9d1c` 派生；**彻底弃用**原版直切分支 `wx/exp/audio-direct-slice-exp`）
 - **测试 AppID**：`wx91b93b31d0145e09`（严格与正式号 `wxc7fd8fd8b4292315`、`wx-official-v1.4.0`、`main` 及历史分支隔离）
-- **0 字节硬锁定核验**：`git diff --stat wx-official-v1.4.0 -- wechat-minigame/` 仅改动 `assets/sfx/` 下 27 条器乐 MP3、`src/audio/soundEngine.js` 及 `project.config.json`（切回测试号 AppID）；全部视觉渲染、莫奈大画幅↔96 块轮廓拼图、波浪/星芒/紫小怪动效、三块连招发牌、单手微物理/震动、微信分享、游戏圈、真实双流量主广告位代码及全部 6 条中文播报人声（`voice_*.mp3`）均为 **0 字节未动**，设置面板「语音播报」保持默认关闭（`voiceEnabled: false`）。
+- **0 字节硬锁定核验**：`git diff --stat wx-official-v1.4.0 -- wechat-minigame/` 仅改动 `assets/sfx/` 下 27 条器乐 MP3、`src/audio/soundEngine.js`、`src/engine/gameState.js`（仅 9 行老存档 `bgmDefaultOffMigrated` 一次性迁移）及 `project.config.json`（切回测试号 AppID）；全部视觉渲染、莫奈大画幅↔96 块轮廓拼图、波浪/星芒/紫小怪动效、三块连招发牌、单手微物理/震动、微信分享、游戏圈、真实双流量主广告位代码及全部 6 条中文播报人声（`voice_*.mp3`）均为 **0 字节未动**，设置面板「语音播报」与「背景音乐」均保持默认关闭（`voiceEnabled: false` / `bgmEnabled: false`）。
 
 ---
 
@@ -10,11 +10,17 @@
 
 针对老板反馈「仍带金属味、偏 `duang duang duang` 和 `叮叮叮`，想要更温润柔和的**刷刷刷**解压手感」以及「对比视频与微信真机听感不一致」的真机线索，完成了声学资产与 `soundEngine.js` 运行时链路的彻底排障：
 
-### 1.1 `soundEngine.js` 微信真机播放链路 4 项根因与加固
-1. **消除旧电子合成器静默回退**：原 `_playAssetEvent` 在微信端未命中预解码或 `InnerAudioContext` 异常时会静默落入第 4 分支 `renderSfxBuffer()`（旧 `_addSimpleChirp` + `_addSimpleCelesta` 电子 `duang` + `1046–2637 Hz` 高频 `叮叮叮`）。现已在微信环境严格阻断该回退（只播真实 MP3），并对 `wx.getFileSystemManager().readFile()` 返回的 `ArrayBuffer` 做 `.slice(0)` 防 detach + 路径重试，确保 `WebAudioContext.decodeAudioData` 100% 稳定预解码。
-2. **根治 iOS `InnerAudioContext` 复用卡死与 `playbackRate` 金属变调**：原 `wx.createInnerAudioContext()` 未开启 `{ useWebAudioImplement: true }`，且对短音效直接写入非 `1.0` `playbackRate`，在 iOS 上会触发 `AVPlayer` 时间拉伸算法导致明显金属电音；且 `<150ms` 短音效偶发漏回调 `onEnded` 会卡死复用池。现已统一启用 `{ useWebAudioImplement: true }` + `obeyMuteSwitch: false` + `wx.setInnerAudioOption({ obeyMuteSwitch: false, mixWithOther: true })`、强制 `InnerAudioContext.playbackRate = 1.0`、加入 `1200ms` 安全释放兜底，且 `pickup`/`clearMultiLayer`/`gemCollect` 全部原速 `1.0` 播放。
-3. **彻底消灭离散「叮咚」程序化 BGM**：原 `renderBgmStepBuffer` 每 `556ms` 弹奏一次离散 `_addSimpleCelesta` 高中频音符（`523/659/784 Hz`），在真机上造成持续 `叮-叮-咚` 背景杂音。现彻底重构为 **丝绒呼吸氛围垫**（`BGM_STEP_MS = 1400ms`、`1.90s` 交叉淡化、起音 `260ms >= 120ms`、2-pole Butterworth 低通 `960 Hz < 1100 Hz`、峰值 `-27.5 dB`），0 离散弹拨、0 抢戏。
-4. **并发控益与 `>= 40ms` 宝石错峰节流 + 软压限**：`playGemHit` 新增 `>= 44ms` 节流错峰与连发温和增益衰减（`0.76→0.52`），`playGemCollect` 改为 `42ms` 错峰 + `0.56→0.38` 轻柔增益，`clearMultiLayer` 控益至 `0.56–0.72`；Master Bus 串接柔和 `DynamicsCompressorNode`（`-7 dB / 3.5:1`），连消叠多宝石如一串流畅温柔的「刷刷刷」流水，绝不轰鸣破音。
+### 1.1 `soundEngine.js` + `gameState.js` 微信真机播放链路 6 大加固（已全量对齐 Item #53 实锤根因）
+1. **默认关闭程序化 BGM + 老手机存档一次性迁移（`bgmDefaultOffMigrated`）**：`soundEngine.js` 默认 `bgmEnabled = false`（`unlock()` 绝不自启），`gameState.js` 新增一次性迁移标记 `bgmDefaultOffMigrated` 将已扫码写入 `bgmEnabled: true` 的老手机存档自动迁移为关闭（保留设置面板手动开启与持久化）；即便玩家手动开启，也仅播放超柔**丝绒呼吸氛围垫**（`BGM_STEP_MS = 1400ms`、起音 `260ms >= 120ms`、2-pole 低通 `960 Hz < 1100 Hz`、峰值 `-27.5 dB`），彻底消灭离散 `叮咚`。
+2. **微信端按资源文件隔离的 `InnerAudioContext({ useWebAudioImplement: true })` 专槽池 + 优雅降级 + 0 合成回退**：
+   - 每个音频文件独立专槽（`.src` 仅在创建时赋值一次，终生绝不跨文件覆写 `.src`），首次解锁仅温和预热 8 条核心高频音效（彻底取消 33 路并发 `decodeAudioData` 风暴）；
+   - `onEnded` + `onStop` + `onError` + `2200ms` 超时防卡死，不兼容时自动优雅降级为标准专槽池（LRU `destroy()` `<= 10`）；
+   - 补齐 `wx.setInnerAudioOption({ obeyMuteSwitch: false, mixWithOther: true })` 及 `wx.onAudioInterruptionEnd` / `wx.onShow` 恢复监听；
+   - 微信端与浏览器 HTTP/HTTPS 端**彻底切断静默回退到旧电子合成器 `renderSfxBuffer()` 的路径（`synthFallbackPlays === 0`）**。
+3. **纯 44.1 kHz 无头 CBR MP3 裸帧**：全部 27 条器乐 MP3 均以 `-write_xing 0 -id3v2_version 0` 封装，首字节均为 `0xFF 0xFB`（0 字节 ID3v2 / 0 个 Xing VBR 帧），消除 iOS 解码兼容隐患。
+4. **锁死 `playbackRate = 1.0x` + 移除 WebAudio 低通染色**：`pickup`/`place`/`clear_c1..c8`/`clearMultiLayer`/`gemBreak`/`gemHit_0..5`/`allClear`/`milestone`/`win` 全锁 `1.0x`，严禁对 `useWebAudioImplement` 或 `1.0x` `InnerAudioContext` 写入 `playbackRate`（杜绝 iOS AVPlayer 时间拉伸金属音）；WebAudio 总线移除 `BiquadFilter` 二次染色，改挂透明 `DynamicsCompressorNode`（`-3 dB` / `8:1`）。
+5. **消除多路并发余量与错峰防削波成 `duang`**：微信端施加 `WX_HEADROOM_GAIN = 0.78` 安全余量；`clearMultiLayer` 控益 `0.42–0.52`；单次消除 `gem_break` 限流 `<= 2` 声（`+48ms/+108ms`、`gain: 0.48`）；`gem_hit` 强制 `>= 55ms` 错峰（`gain: 0.72`）；`milestone` `+180ms`、`win` `+120ms` 错峰避开消除第 `0ms` 主瞬态。
+6. **微信运行时全链路仿真门禁（Test #33）**：在 `tests/unit.test.js` 完整仿真老存档迁移、8 槽预热、`0` 跨文件 `.src` 覆写、`0` `playbackRate` 篡改、`<= 0.78` 硬件余量、`0` 合成回退、`gem_break <= 2` 与 `gem_hit >= 55ms` 错峰。
 
 ### 1.2 全 27 条器乐 MP3 纯净 CBR 重建（`scripts/generate-r8-silky-audio.py`）
 - **编码加固**：全部 27 条器乐 MP3 均以 `-c:a libmp3lame -write_xing 0 -id3v2_version 0 -joint_stereo 0` 输出**纯无头 CBR MP3（帧头 `0xFF 0xFB`，0 ID3v2 / 0 Xing VBR 帧）**，确保微信 iOS/Android `WebAudioContext.decodeAudioData` 与 `InnerAudioContext` 一次解码零兼容风险。
@@ -51,4 +57,4 @@
 | 三视口 Playwright E2E（`390×844` / `375×667` / `360×800`） | **3/3 PASS** | 0 Console/Page/HTTP Error、33/33 MP3 HTTP 200 且 `decodeAudioData` 33/33 解码成功、41 条 Canvas 文本 0 英文、胶囊净空 `10.0px`、`voiceEnabled: false` |
 | 旧正式版 v1.4.0 (R7) vs 新温润刷刷刷版 (R8) A/B 视频 | **PASS（2 轮双设备亲耳验收）** | `docs/v14-silky-audio-evidence/v140-vs-silky-audio-ab-compare.mp4` 及 `/Users/shangguan/Downloads/wx-exp-v14-silky-audio-ab.mp4`（`35.96s`、`2.32 MB`、SHA-256 `f4b6a03ecfeb5b492236e5fef17dfe8798f0fc5b55d296b653107b7dafb53dc7`，含 8 组单音 + 12s 连续实战混音） |
 | 3 分钟真 MP3 立体声有声 E2E 视频（`390×844`） | **PASS（抽 30s MP3 亲耳复听 + 帧图核验）** | `docs/v14-silky-audio-evidence/e2e-silky-audio-390x844-3min.mp4` 及 `/Users/shangguan/Downloads/wx-exp-v14-silky-audio-e2e-3min.mp4`（`183.92s`、`14.54 MB`、H.264 + AAC 44.1kHz Stereo、`mean=-20.8 dB / max=-3.3 dB`、SHA-256 `5631c97a2e3b6f70975aad3dc30f8a88ec5f51832eb0908d33c6563259e5b0a3`，混音 `600` 条真 MP3 事件，通关 L1–L3 最高 19 连击 + 10 次全清、L4 死局三路径救盘清 11 格、经典 68 步 3,468 分、52 轮 156 块 `1×1=0.00%`，0 报错 0 英文） |
-| 微信 CLI 测试号预览出码（`wx91b93b31d0145e09`，Port `29361` 常开） | **PASS（`read_file` 肉眼确认清晰）** | 整包 **`364.2 KB`（`372,890 B`）**；二维码 `/Users/shangguan/Downloads/wx-exp-v14-silky-audio-preview-qr.jpg`（`47,164 B`、SHA-256 `08733a3fab10455b28f6ccde333994dc55fc7b4fdf9b483431e852df33e2d4fd`） |
+| 微信 CLI 测试号预览出码（`wx91b93b31d0145e09`，Port `29361` 常开） | **PASS（`read_file` 肉眼确认清晰）** | 整包 **`368.5 KB`（`377,349 B`）**；二维码 `/Users/shangguan/Downloads/wx-exp-v14-silky-audio-preview-qr.jpg`（`47,737 B`、SHA-256 `9bc6bebc222739a8a4c5546472a67b42e2ac4adbeb6e96847f4892268c3ecb5f`） |

@@ -55,10 +55,16 @@ class GameState {
     this.unlockedLevel = Math.max(1, saved.unlockedLevel || 1);
     this.winStreak = saved.winStreak || 0;
     this.bestClassicScore = saved.bestClassicScore || 0;
-    this.bgmEnabled = saved.bgmEnabled !== undefined ? !!saved.bgmEnabled : true;
+    // 一次性老存档迁移：老手机已保存 bgmEnabled: true，升级后默认关闭防背景音干扰（保留设置面板手动开启）
+    const bgmMigrated = saved.bgmDefaultOffMigrated === true;
+    this.bgmDefaultOffMigrated = true;
+    this.bgmEnabled = bgmMigrated ? (saved.bgmEnabled === true) : false;
     this.sfxEnabled = saved.sfxEnabled !== undefined ? !!saved.sfxEnabled : true;
     this.voiceEnabled = saved.voiceEnabled === true; // 默认关闭；老版本存档缺省也默认关闭
     this.vibrateEnabled = saved.vibrateEnabled !== undefined ? !!saved.vibrateEnabled : true;
+    if (!bgmMigrated && saved.bgmEnabled === true) {
+      this.saveProgress();
+    }
 
     if (this.sound) {
       this.sound.setBgmEnabled(this.bgmEnabled);
@@ -136,6 +142,7 @@ class GameState {
       winStreak: this.winStreak,
       bestClassicScore: this.bestClassicScore,
       bgmEnabled: this.bgmEnabled,
+      bgmDefaultOffMigrated: true,
       sfxEnabled: this.sfxEnabled,
       voiceEnabled: this.voiceEnabled,
       vibrateEnabled: this.vibrateEnabled,
