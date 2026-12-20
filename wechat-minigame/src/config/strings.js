@@ -4,25 +4,29 @@
  * 全游戏唯一中文文案表（硬底线：严禁出现任何英文字母 A-Z / a-z）
  */
 const STRINGS = {
-  // 主标题与副标题
+  // 主标题与副标题（与微信正式小程序名称「方块爆破大师」完全对齐）
   GAME_TITLE: '方块爆破',
-  GAME_SUBTITLE: '益智消除',
+  GAME_SUBTITLE: '大师',
+  GAME_FULL_TITLE: '方块爆破大师',
   EVENT_COUNTDOWN: '6天19时',
 
   // 模式入口
   BTN_ADVENTURE: '冒险模式',
   BTN_CLASSIC: '经典模式',
 
-  // 冒险地图
+  // 冒险地图（莫奈花园主题 + 96 块光影拼图）
   ADVENTURE_TITLE: '冒险模式',
-  ADVENTURE_GREETING: '一块一块，帮我找回色彩吧！',
+  ADVENTURE_GREETING: '一块块拼出我的光影色彩吧！',
   ADVENTURE_CHAPTER_PREFIX: '第',
   ADVENTURE_CHAPTER_SUFFIX: '章',
   CHAPTER_NAMES: [
-    '星夜画室 · 色彩复原',
-    '翡翠花园 · 晶石寻踪',
-    '黄金海湾 · 巅峰连消',
+    '莫奈花园 · 睡莲光影',
+    '吉维尼畔 · 翠影浮光',
+    '印象日出 · 鎏金画境',
   ],
+  MONET_PUZZLE_TITLE: '莫奈光影拼图',
+  MONET_PUZZLE_HINT: '闯关解锁印象派光影拼块',
+  monetPuzzleProgress: (cur, total) => `已拼 ${cur} / ${total} 块`,
   levelLabel: (n) => `第 ${n} 关`,
   progressLabel: (cur, total) => `关卡进度 ${cur} / ${total}`,
 
@@ -52,7 +56,8 @@ const STRINGS = {
   DEADLOCK_HINT: '观看视频清除中央区域并立即续命',
   BTN_REVIVE_AD: '看视频复活',
   BTN_SKIP: '跳过',
-  AD_CANCELLED_TOAST: '未完整观看视频，盘面保持不变',
+  AD_CANCELLED_TOAST: '看完完整视频即可复活清盘',
+  AD_LOAD_FAILED_TOAST: '广告加载中，请稍后重试',
   REVIVE_SUCCESS_TOAST: '复活成功！已清理中央区域',
 
   // 失败结算
@@ -70,12 +75,16 @@ const STRINGS = {
   SETTINGS_TITLE: '游戏设置',
   SETTINGS_BGM: '背景音乐',
   SETTINGS_SFX: '游戏音效',
+  SETTINGS_VOICE: '语音播报',
   SETTINGS_VIBRATE: '震动反馈',
   SETTINGS_ON: '开启',
   SETTINGS_OFF: '关闭',
   BTN_RESTART_LEVEL: '重开本关',
   BTN_BACK_HOME: '返回大厅',
   BTN_CLOSE: '继续游戏',
+
+  // 官方游戏圈标签
+  GAME_CLUB_LABEL: '游戏圈',
 };
 
 module.exports = STRINGS;

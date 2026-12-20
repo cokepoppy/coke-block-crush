@@ -277,7 +277,10 @@ class SoundEngine {
     this.masterLpfHz = MASTER_LPF_HZ;
     this.bgmEnabled = true;
     this.sfxEnabled = true;
+    this.voiceEnabled = o.voiceEnabled === true; // 默认关闭，需在设置面板手动开启
     this.vibrateEnabled = true;
+    this._adSuspended = false;
+    this._bgmWasRunningBeforeAd = false;
     this._bgmTimer = null;
     this._bgmStep = 0;
     this._bgmBufCache = new Map();
@@ -570,7 +573,7 @@ class SoundEngine {
    * @param {object} [opts] { gain, playbackRate, delayMs, category, params }
    */
   _playAssetEvent(eventName, assetFile, opts) {
-    if (!this.sfxEnabled) return false;
+    if (!this.sfxEnabled || this._adSuspended) return false;
     const o = Object.assign(
       { gain: 1.0, playbackRate: 1.0, delayMs: 0, category: 'sfx', params: {} },
       opts || {}
@@ -627,10 +630,10 @@ class SoundEngine {
   }
 
   /**
-   * 中文人声播报智能防重叠调度（受 sfxEnabled 控制，独立 >=900ms 冷却，高优先级事件优先）
+   * 中文人声播报智能防重叠调度（严格受 sfxEnabled && voiceEnabled === true 双重控制，独立 >=900ms 冷却，高优先级事件优先）
    */
   _tryPlayVoice(voiceKey, opts) {
-    if (!this.sfxEnabled) return false;
+    if (!this.sfxEnabled || this.voiceEnabled !== true || this._adSuspended) return false;
     const spec = VOICE_MANIFEST[voiceKey];
     if (!spec) return false;
 
@@ -676,8 +679,43 @@ class SoundEngine {
     this.sfxEnabled = !!enabled;
   }
 
+  setVoiceEnabled(enabled) {
+    this.voiceEnabled = enabled === true;
+  }
+
   setVibrateEnabled(enabled) {
     this.vibrateEnabled = !!enabled;
+  }
+
+  pauseForAd() {
+    this._adSuspended = true;
+    this._bgmWasRunningBeforeAd = !!this._bgmTimer;
+    this.stopBgm();
+    if (this.ctx && typeof this.ctx.suspend === 'function') {
+      try {
+        const p = this.ctx.suspend();
+        if (p && typeof p.catch === 'function') p.catch(() => {});
+      } catch (_) {}
+    }
+    for (const slot of this._innerAudioPool) {
+      if (slot && slot.inner && typeof slot.inner.pause === 'function') {
+        try { slot.inner.pause(); } catch (_) {}
+      }
+    }
+  }
+
+  resumeAfterAd() {
+    this._adSuspended = false;
+    if (this.ctx && typeof this.ctx.resume === 'function') {
+      try {
+        const p = this.ctx.resume();
+        if (p && typeof p.catch === 'function') p.catch(() => {});
+      } catch (_) {}
+    }
+    if (this.bgmEnabled && this._bgmWasRunningBeforeAd) {
+      this.startBgm();
+    }
+    this._bgmWasRunningBeforeAd = false;
   }
 
   startBgm() {

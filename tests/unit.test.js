@@ -10,9 +10,11 @@ const { SHAPE_BY_ID, REGULAR_SHAPES } = require('../wechat-minigame/src/config/s
 const { Board } = require('../wechat-minigame/src/engine/board');
 const { dealRack, hasFullRackSolution, createRng } = require('../wechat-minigame/src/engine/dealer');
 const { GameState, SCREENS } = require('../wechat-minigame/src/engine/gameState');
-const { AdAdapter, DEFAULT_AD_IDS } = require('../wechat-minigame/src/platform/ads');
+const { AdAdapter, DEFAULT_AD_IDS, INTERSTITIAL_COOLDOWN_MS } = require('../wechat-minigame/src/platform/ads');
+const { GameClubController } = require('../wechat-minigame/src/platform/gameClub');
 const { getSystemMetrics } = require('../wechat-minigame/src/platform/env');
-const { computeLayout, checkCapsuleSafe } = require('../wechat-minigame/src/render/layout');
+const { computeLayout, checkCapsuleSafe, rectsOverlap } = require('../wechat-minigame/src/render/layout');
+const { MONET_PUZZLE_96, MONET_PUZZLE_TOTAL } = require('../wechat-minigame/src/render/monetPortrait');
 const { FxSystem, MAX_PARTICLES } = require('../wechat-minigame/src/render/fx');
 const { SoundEngine, SFX_MANIFEST, VOICE_MANIFEST, COMBO_CHORD_SEMITONES, COMBO_SCALE_HZ, GEM_SCALE_HZ, MASTER_LPF_HZ, renderSfxBuffer, renderBgmStepBuffer } = require('../wechat-minigame/src/audio/soundEngine');
 
@@ -36,15 +38,23 @@ function runTest(name, fn) {
 }
 
 async function main() {
-  // 1. 微信小游戏测试 AppID 与空置广告 ID 硬底线校验
-  await runTest('WeChat project.config.json preserves exact AppID wx91b93b31d0145e09', () => {
+  // 1. 正式商业化 AppID wxc7fd8fd8b4292315、官方名称「方块爆破大师」与真实微信流量主广告位 ID 校验
+  await runTest('WeChat project.config.json official AppID wxc7fd8fd8b4292315, name 方块爆破大师 & real adUnitIds', () => {
     const cfgPath = path.join(__dirname, '..', 'wechat-minigame', 'project.config.json');
     const cfg = JSON.parse(fs.readFileSync(cfgPath, 'utf8'));
-    assert.strictEqual(cfg.appid, 'wx91b93b31d0145e09');
+    assert.strictEqual(cfg.appid, 'wxc7fd8fd8b4292315');
+    assert.strictEqual(cfg.projectname, '方块爆破大师');
     assert.strictEqual(cfg.compileType, 'game');
-    assert.strictEqual(DEFAULT_AD_IDS.rewardedVideo, '');
-    assert.strictEqual(DEFAULT_AD_IDS.interstitial, '');
+
+    const gameJsonPath = path.join(__dirname, '..', 'wechat-minigame', 'game.json');
+    const gameJson = JSON.parse(fs.readFileSync(gameJsonPath, 'utf8'));
+    assert.strictEqual(gameJson.deviceOrientation, 'portrait');
+    assert.strictEqual(gameJson.permission, undefined);
+
+    assert.strictEqual(DEFAULT_AD_IDS.rewardedVideo, 'adunit-bc30a4b0ccc799b1');
+    assert.strictEqual(DEFAULT_AD_IDS.interstitial, 'adunit-edd3608db43734cb');
     assert.strictEqual(DEFAULT_AD_IDS.banner, '');
+    assert.ok(INTERSTITIAL_COOLDOWN_MS >= 90 * 1000);
   });
 
   // 2. 全界面 100% 简体中文零英文字母扫描（含「进度 80%！」冲刺飘带）
@@ -534,7 +544,7 @@ async function main() {
   // 14. [v5 Voiceover] 中文人声播报冷却防重叠（>=900ms）、高优先级抢占（全清/过关）与 sfxEnabled 开关控制
   await runTest('v5 Chinese Voiceover: >=900ms cooldown, high-priority preemption & sfxEnabled gate', () => {
     let fakeNow = 5000;
-    const sound = new SoundEngine({ nowFn: () => fakeNow });
+    const sound = new SoundEngine({ nowFn: () => fakeNow, voiceEnabled: true });
     const captured = [];
     sound._playAssetEvent = (eventName, assetFile, opts) => {
       captured.push({ eventName, assetFile, opts });
@@ -750,7 +760,7 @@ async function main() {
   // 18. [v6 Golden Timing & Routing] 消除人声黄金卡点 delayMs <= 60ms (40-48ms)、全清 65ms、通关 240ms、高优先级防撞与双端零 404
   await runTest('v6 Golden Voice Timing (40-48ms clear / 65ms allClear / 240ms win), preemption & dual-platform zero-404', () => {
     let fakeNow = 20000;
-    const sound = new SoundEngine({ nowFn: () => fakeNow });
+    const sound = new SoundEngine({ nowFn: () => fakeNow, voiceEnabled: true });
     const voiceEvents = [];
     sound._playAssetEvent = (eventName, assetFile, opts) => {
       if (opts && opts.category === 'voice') {
@@ -940,6 +950,352 @@ async function main() {
     assert.ok(sq3BigLCount / totalPieces <= 0.02, `Expected <=2% sq3/bigL in L1-L3 honeymoon, got ${sq3BigLCount}/${totalPieces}`);
     assert.ok(avgCells >= 3.4 && avgCells <= 4.3, `Expected healthy avgCells [3.4, 4.3] in L1-L3, got ${avgCells.toFixed(2)}`);
     assert.ok(allClears >= 50, `Expected high All-Clear frequency (>=50 in 270 racks), got ${allClears}`);
+  });
+
+  // 21. [v1.2.0 Voice Toggle] 默认关闭（含旧存档升级）、关闭时拦截全部 6 条男声且放行器乐、开启后放行 6 条男声并持久化
+  await runTest('v1.2.0 Voice Toggle: default false (incl. legacy save), blocks all 6 voices while playing SFX, enables & persists', () => {
+    // A. 默认关闭：拦截全部 6 条 voice_*.mp3，同时正常放行全部器乐 SFX
+    let fakeNow = 1000;
+    const sound = new SoundEngine({ nowFn: () => fakeNow });
+    assert.strictEqual(sound.voiceEnabled, false, 'SoundEngine must default voiceEnabled to false');
+
+    const playedWhenOff = [];
+    sound._playAssetEvent = (eventName, assetFile, opts) => {
+      playedWhenOff.push({ eventName, assetFile, category: opts.category });
+      return true;
+    };
+
+    sound.playTap();
+    sound.playPickup(4);
+    sound.playPlace(4);
+    sound.playClear(2, 2, false, false);
+    fakeNow += 1500;
+    sound.playClear(3, 4, false, false);
+    fakeNow += 1500;
+    sound.playClear(4, 6, true, false);
+    fakeNow += 1500;
+    sound.playClear(2, 8, false, false);
+    fakeNow += 1500;
+    sound.playAllClear();
+    fakeNow += 1500;
+    sound.playWin();
+
+    const voicesOff = playedWhenOff.filter((e) => e.category === 'voice');
+    assert.strictEqual(voicesOff.length, 0, `Expected 0 voices when voiceEnabled=false, got ${voicesOff.length}`);
+    assert.ok(playedWhenOff.some((e) => e.assetFile === 'clear_c2.mp3'), 'Instrumental clear SFX must still play');
+    assert.ok(playedWhenOff.some((e) => e.assetFile === 'all_clear.mp3'), 'Instrumental all_clear SFX must still play');
+    assert.ok(playedWhenOff.some((e) => e.assetFile === 'win.mp3'), 'Instrumental win SFX must still play');
+
+    // B. 模拟老版本存档（缺少 voiceEnabled 字段）加载后仍默认 false；手动 toggleVoice() 后持久化并放行全部 6 条男声
+    const store = {};
+    const prevLS = global.localStorage;
+    global.localStorage = {
+      getItem: (k) => (k in store ? store[k] : null),
+      setItem: (k, v) => { store[k] = String(v); },
+    };
+    try {
+      store['wx_block_blast_v1_save'] = JSON.stringify({
+        unlockedLevel: 3,
+        winStreak: 2,
+        bestClassicScore: 520,
+        bgmEnabled: true,
+        sfxEnabled: true,
+        vibrateEnabled: true,
+      });
+
+      const state1 = new GameState({ sound });
+      assert.strictEqual(state1.voiceEnabled, false, 'Legacy save without voiceEnabled must default to false');
+      assert.strictEqual(sound.voiceEnabled, false);
+
+      state1.toggleVoice();
+      assert.strictEqual(state1.voiceEnabled, true);
+      assert.strictEqual(sound.voiceEnabled, true);
+
+      const savedObj = JSON.parse(store['wx_block_blast_v1_save']);
+      assert.strictEqual(savedObj.voiceEnabled, true, 'voiceEnabled=true must persist to storage');
+
+      const sound2 = new SoundEngine({ nowFn: () => (fakeNow += 1500) });
+      const state2 = new GameState({ sound: sound2 });
+      assert.strictEqual(state2.voiceEnabled, true, 'Reloaded GameState must restore voiceEnabled=true');
+      assert.strictEqual(sound2.voiceEnabled, true);
+
+      const voicesOn = [];
+      sound2._playAssetEvent = (eventName, assetFile, opts) => {
+        if (opts && opts.category === 'voice') voicesOn.push(assetFile);
+        return true;
+      };
+      sound2.playClear(2, 2, false, false);
+      sound2.playClear(3, 4, false, false);
+      sound2.playClear(4, 6, true, false);
+      sound2.playClear(2, 8, false, false);
+      sound2.playAllClear();
+      sound2.playWin();
+      assert.deepStrictEqual(voicesOn, [
+        'voice_good.mp3',
+        'voice_great.mp3',
+        'voice_perfect.mp3',
+        'voice_unbelievable.mp3',
+        'voice_allclear.mp3',
+        'voice_win.mp3',
+      ]);
+
+      // sfxEnabled=false 时即使 voiceEnabled=true 也不应播报男声
+      sound2.setSfxEnabled(false);
+      assert.strictEqual(sound2._tryPlayVoice('good'), false);
+    } finally {
+      if (prevLS === undefined) delete global.localStorage;
+      else global.localStorage = prevLS;
+    }
+  });
+
+  // 22. [v1.2.0 Real WeChat Ads] 激励视频单例复用/音频暂停恢复/三路径（完整/取消/报错禁白嫖）与插屏 >=90s 冷却/报错静默
+  await runTest('v1.2.0 WeChat Ads: rewarded singleton, audio pause/resume, 3 paths (no free revive on error) & >=90s interstitial cooldown', async () => {
+    const prevWx = global.wx;
+    let createRewardedCalls = 0;
+    let onCloseRegCount = 0;
+    let onErrorRegCount = 0;
+    let rewardCloseCb = null;
+    let rewardErrorCb = null;
+    let nextRewardAction = 'complete';
+
+    let createInterstitialCalls = 0;
+    let interstitialShowCalls = 0;
+    let nextInterstitialReject = null;
+
+    global.wx = {
+      createCanvas: () => ({}),
+      createRewardedVideoAd: ({ adUnitId }) => {
+        assert.strictEqual(adUnitId, 'adunit-bc30a4b0ccc799b1');
+        createRewardedCalls++;
+        return {
+          onClose(fn) { onCloseRegCount++; rewardCloseCb = fn; },
+          onError(fn) { onErrorRegCount++; rewardErrorCb = fn; },
+          load: () => Promise.resolve(),
+          show: () => {
+            if (nextRewardAction === 'complete') {
+              setImmediate(() => rewardCloseCb({ isEnded: true }));
+              return Promise.resolve();
+            }
+            if (nextRewardAction === 'cancel') {
+              setImmediate(() => rewardCloseCb({ isEnded: false }));
+              return Promise.resolve();
+            }
+            if (nextRewardAction === 'error') {
+              setImmediate(() => rewardErrorCb({ errCode: 1004 }));
+              return Promise.reject({ errCode: 1004 });
+            }
+            return Promise.resolve();
+          },
+        };
+      },
+      createInterstitialAd: ({ adUnitId }) => {
+        assert.strictEqual(adUnitId, 'adunit-edd3608db43734cb');
+        createInterstitialCalls++;
+        return {
+          onError() {},
+          show: () => {
+            interstitialShowCalls++;
+            if (nextInterstitialReject) {
+              const err = nextInterstitialReject;
+              nextInterstitialReject = null;
+              return Promise.reject(err);
+            }
+            return Promise.resolve();
+          },
+        };
+      },
+    };
+
+    try {
+      let fakeNow = 100000;
+      let pauseCount = 0;
+      let resumeCount = 0;
+      const ads = new AdAdapter(null, {
+        nowFn: () => fakeNow,
+        onPauseAudio: () => { pauseCount++; },
+        onResumeAudio: () => { resumeCount++; },
+      });
+
+      // 路径 1: 完整观看 -> 放行复活 + 音频暂停与恢复配对
+      nextRewardAction = 'complete';
+      const r1 = await ads.showRewardedVideo();
+      assert.strictEqual(r1.rewarded, true);
+      assert.strictEqual(r1.simulated, false);
+      assert.strictEqual(r1.reason, 'completed');
+
+      // 路径 2: 提前关闭 -> 不放行复活
+      nextRewardAction = 'cancel';
+      const r2 = await ads.showRewardedVideo();
+      assert.strictEqual(r2.rewarded, false);
+      assert.strictEqual(r2.reason, 'cancelled');
+
+      // 路径 3: 真实报错/无填充 -> 严禁白嫖救盘
+      nextRewardAction = 'error';
+      const r3 = await ads.showRewardedVideo();
+      assert.strictEqual(r3.rewarded, false);
+      assert.strictEqual(r3.reason, 'error');
+
+      assert.strictEqual(createRewardedCalls, 1, 'RewardedVideoAd must reuse singleton');
+      assert.strictEqual(onCloseRegCount, 1, 'onClose must only be registered once on singleton');
+      assert.strictEqual(onErrorRegCount, 1, 'onError must only be registered once on singleton');
+      assert.strictEqual(pauseCount, 3);
+      assert.strictEqual(resumeCount, 3);
+
+      // 在 GameState 中验证错误路径不救盘并弹清晰纯中文提示
+      const state = new GameState({ ads, rng: createRng(11) });
+      state.startClassicMode(true);
+      for (let r = 0; r < 8; r++) {
+        for (let c = 0; c < 8; c++) state.board.grid[r][c] = { color: 'blue', gem: null };
+      }
+      state.tray = [{ id: 'big', shape: SHAPE_BY_ID.sq3, color: 'red', cellGems: {} }, null, null];
+      state._triggerDeadlock();
+      const beforeSnap = state.board.serialize();
+      nextRewardAction = 'error';
+      const revErr = await state.requestRevive(null);
+      assert.strictEqual(revErr.revived, false);
+      assert.strictEqual(state.board.serialize(), beforeSnap, 'Ad error must NEVER grant free board clear');
+      assert.strictEqual(state.toastText, STRINGS.AD_LOAD_FAILED_TOAST);
+
+      // 插屏：拖拽中被阻止、正常展示、90s 冷却拦截、90s 后放行、频控码 2002 静默吞错
+      const blockedDrag = await ads.showInterstitial({ isDragging: true });
+      assert.strictEqual(blockedDrag.shown, false);
+      assert.strictEqual(blockedDrag.reason, 'blocked_in_action');
+
+      const i1 = await ads.showInterstitial({ isDragging: false });
+      assert.strictEqual(i1.shown, true);
+      assert.strictEqual(createInterstitialCalls, 1);
+
+      fakeNow += 45000;
+      const iCool = await ads.showInterstitial({ isDragging: false });
+      assert.strictEqual(iCool.shown, false);
+      assert.strictEqual(iCool.reason, 'cooldown');
+
+      fakeNow += 46000; // total 91s >= 90s
+      nextInterstitialReject = { errCode: 2002 };
+      const iErr = await ads.showInterstitial({ isDragging: false });
+      assert.strictEqual(iErr.shown, false);
+      assert.strictEqual(iErr.reason, 'error');
+      assert.strictEqual(interstitialShowCalls, 2);
+    } finally {
+      if (prevWx === undefined) delete global.wx;
+      else global.wx = prevWx;
+    }
+  });
+
+  // 23. [v1.2.0 Monet, GameClub & Layout Compliance] 莫奈抠图资产、96 块莫奈色块、游戏圈生命周期、三视口 0 重叠与零敏感信息扫描
+  await runTest('v1.2.0 Monet Portrait, 96-piece Mosaic, GameClub Lifecycle, 3-Viewport Layout & Zero-Secret Compliance', () => {
+    // A. 莫奈透明 PNG 资产校验（25~55 KB，有效 PNG 头）
+    const monetPng = path.join(__dirname, '..', 'wechat-minigame', 'assets', 'monet-bust.png');
+    assert.ok(fs.existsSync(monetPng), 'Missing wechat-minigame/assets/monet-bust.png');
+    const pngBuf = fs.readFileSync(monetPng);
+    assert.deepStrictEqual(Array.from(pngBuf.slice(0, 8)), [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+    assert.ok(pngBuf.length >= 25 * 1024 && pngBuf.length <= 55 * 1024, `monet-bust.png size ${pngBuf.length} must be in 25~55 KB`);
+
+    // B. 96 块莫奈色块矩阵完整且无任何梵高橙硬编码残留
+    assert.strictEqual(MONET_PUZZLE_TOTAL, 96);
+    assert.strictEqual(MONET_PUZZLE_96.length, 12);
+    let cellCount = 0;
+    for (const row of MONET_PUZZLE_96) {
+      assert.strictEqual(row.length, 8);
+      for (const hex of row) {
+        assert.ok(/^#[0-9A-F]{6}$/i.test(hex), `Invalid hex in MONET_PUZZLE_96: ${hex}`);
+        assert.notStrictEqual(hex.toUpperCase(), '#DF5A18', 'Van Gogh orange hair residual forbidden');
+        cellCount++;
+      }
+    }
+    assert.strictEqual(cellCount, 96);
+    assert.strictEqual(STRINGS.GAME_FULL_TITLE, '方块爆破大师');
+    assert.ok(!JSON.stringify(STRINGS).includes('星夜'), 'Van Gogh Starry Night copy must be replaced with Monet theme');
+
+    // C. 三视口（390x844, 375x667, 360x800）设置弹窗 4 行无溢出、游戏圈与胶囊无重叠、冒险地图莫奈区域无重叠
+    for (const [w, h] of [[390, 844], [375, 667], [360, 800]]) {
+      const layout = computeLayout(getSystemMetrics(w, h));
+      assert.strictEqual(rectsOverlap(layout.btnGameClub, layout.capsuleRect), false, `${w}x${h} gameClub overlaps capsule`);
+      assert.strictEqual(rectsOverlap(layout.btnGameClub, layout.btnSettings), false, `${w}x${h} gameClub overlaps settings`);
+      assert.strictEqual(layout.btnGameClub.w, 32);
+      assert.strictEqual(layout.btnGameClub.h, 32);
+
+      // 设置面板 4 开关与按钮全部严格在 settingsPanel 内且两两不重叠
+      const sp = layout.settingsPanel;
+      const items = [
+        layout.settingsToggles.bgm,
+        layout.settingsToggles.sfx,
+        layout.settingsToggles.voice,
+        layout.settingsToggles.vibrate,
+        layout.settingsActions.restart,
+        layout.settingsActions.home,
+        layout.settingsActions.close,
+      ];
+      for (const it of items) {
+        assert.ok(it.x >= sp.x && it.x + it.w <= sp.x + sp.w, `${w}x${h} settings item overflow X`);
+        assert.ok(it.y >= sp.y && it.y + it.h <= sp.y + sp.h, `${w}x${h} settings item overflow Y`);
+      }
+      for (let i = 0; i < items.length; i++) {
+        for (let j = i + 1; j < items.length; j++) {
+          assert.strictEqual(rectsOverlap(items[i], items[j]), false, `${w}x${h} settings items ${i} and ${j} overlap`);
+        }
+      }
+
+      // 冒险地图莫奈肖像、台词气泡、96 块拼图卡、关卡进度行互不重叠
+      const portraitBottom = layout.mapPortraitCenterY + layout.mapPortraitRadius;
+      assert.ok(portraitBottom < layout.mapBubbleRect.y, `${w}x${h} portrait overlaps bubble`);
+      assert.ok(layout.mapBubbleRect.y + layout.mapBubbleRect.h < layout.mapPuzzleCard.y, `${w}x${h} bubble overlaps puzzle card`);
+      assert.ok(layout.mapPuzzleCard.y + layout.mapPuzzleCard.h < layout.levelPills[0].y - 16, `${w}x${h} puzzle card overlaps level progress`);
+    }
+
+    // D. 游戏圈生命周期（首页显示 / 进局与开弹窗与 onHide 隐藏 / onShow 恢复 / 非微信静默降级）
+    let clubShown = 0;
+    let clubHidden = 0;
+    let onHideCb = null;
+    let onShowCb = null;
+    const mockWx = {
+      createGameClubButton: (cfg) => {
+        assert.strictEqual(cfg.icon, 'white');
+        assert.strictEqual(cfg.style.width, 32);
+        assert.strictEqual(cfg.style.height, 32);
+        return {
+          style: Object.assign({}, cfg.style),
+          show() { clubShown++; },
+          hide() { clubHidden++; },
+          destroy() {},
+        };
+      },
+      onHide(fn) { onHideCb = fn; },
+      onShow(fn) { onShowCb = fn; },
+    };
+    const club = new GameClubController({ wxApi: mockWx, rect: { x: 16, y: 48, w: 32, h: 32 } });
+    assert.strictEqual(club.syncVisibility({ isHome: true, modalOpen: false }), true);
+    assert.strictEqual(club.isVisible(), true);
+    assert.strictEqual(club.syncVisibility({ isHome: true, modalOpen: true }), false);
+    assert.strictEqual(club.isVisible(), false);
+    assert.strictEqual(club.syncVisibility({ isHome: true, modalOpen: false }), true);
+    assert.strictEqual(club.isVisible(), true);
+    onHideCb();
+    assert.strictEqual(club.isVisible(), false);
+    onShowCb();
+    assert.strictEqual(club.isVisible(), true);
+    assert.strictEqual(club.syncVisibility({ isHome: false, modalOpen: false }), false);
+    assert.strictEqual(club.isVisible(), false);
+    assert.ok(clubShown >= 3 && clubHidden >= 3);
+
+    const silentClub = new GameClubController({ wxApi: null });
+    assert.strictEqual(silentClub.isSupported(), false);
+    assert.strictEqual(silentClub.syncVisibility({ isHome: true, modalOpen: false }), false);
+
+    // E. 零 AppSecret / 密码 / Token 静态合规扫描
+    const wxRoot = path.join(__dirname, '..', 'wechat-minigame');
+    const secretRe = /(appsecret|client_secret|bearer\s+[a-z0-9._-]{16,}|ghp_[a-zA-Z0-9]{20,})/i;
+    function scanClean(dir) {
+      for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+        const full = path.join(dir, e.name);
+        if (e.isDirectory()) scanClean(full);
+        else if (e.name.endsWith('.js') || e.name.endsWith('.json')) {
+          const txt = fs.readFileSync(full, 'utf8');
+          assert.ok(!secretRe.test(txt), `Potential secret found in ${full}`);
+        }
+      }
+    }
+    scanClean(wxRoot);
   });
 
   // 打印结果摘要

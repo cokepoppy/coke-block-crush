@@ -39,11 +39,15 @@ class GameState {
     this.bestClassicScore = saved.bestClassicScore || 0;
     this.bgmEnabled = saved.bgmEnabled !== undefined ? !!saved.bgmEnabled : true;
     this.sfxEnabled = saved.sfxEnabled !== undefined ? !!saved.sfxEnabled : true;
+    this.voiceEnabled = saved.voiceEnabled === true; // 默认关闭；老版本存档缺省也默认关闭
     this.vibrateEnabled = saved.vibrateEnabled !== undefined ? !!saved.vibrateEnabled : true;
 
     if (this.sound) {
       this.sound.setBgmEnabled(this.bgmEnabled);
       this.sound.setSfxEnabled(this.sfxEnabled);
+      if (typeof this.sound.setVoiceEnabled === 'function') {
+        this.sound.setVoiceEnabled(this.voiceEnabled);
+      }
       this.sound.setVibrateEnabled(this.vibrateEnabled);
     }
 
@@ -105,6 +109,7 @@ class GameState {
       bestClassicScore: this.bestClassicScore,
       bgmEnabled: this.bgmEnabled,
       sfxEnabled: this.sfxEnabled,
+      voiceEnabled: this.voiceEnabled,
       vibrateEnabled: this.vibrateEnabled,
     });
   }
@@ -386,6 +391,11 @@ class GameState {
     }
     this.screen = SCREENS.WIN;
     this.screenAnim = 0;
+
+    // 仅在自然通关节点触发插屏（从第 2 关起每过 2 关结算时，内置 >=90s 冷却且静默吞错）
+    if (this.ads && typeof this.ads.showInterstitial === 'function' && this.currentLevelNum >= 2 && this.currentLevelNum % 2 === 0) {
+      Promise.resolve(this.ads.showInterstitial({ isDragging: this.drag.active })).catch(() => {});
+    }
   }
 
   _triggerDeadlock() {
@@ -400,6 +410,9 @@ class GameState {
       this.saveProgress();
       this.screen = SCREENS.FAIL;
       this.screenAnim = 0;
+      if (this.playMode === 'classic' && this.ads && typeof this.ads.showInterstitial === 'function') {
+        Promise.resolve(this.ads.showInterstitial({ isDragging: false })).catch(() => {});
+      }
     }
   }
 
@@ -409,6 +422,9 @@ class GameState {
     this.saveProgress();
     this.screen = SCREENS.FAIL;
     this.screenAnim = 0;
+    if (this.playMode === 'classic' && this.ads && typeof this.ads.showInterstitial === 'function') {
+      Promise.resolve(this.ads.showInterstitial({ isDragging: false })).catch(() => {});
+    }
   }
 
   async requestRevive(layout) {
@@ -422,8 +438,10 @@ class GameState {
     this.adPending = false;
 
     if (!res || !res.rewarded) {
-      this.showToast(STRINGS.AD_CANCELLED_TOAST);
-      return { revived: false, reason: (res && res.reason) || 'cancelled' };
+      const reason = (res && res.reason) || 'cancelled';
+      const isLoadError = reason === 'error' || reason === 'exception' || reason === 'mock_error';
+      this.showToast(isLoadError ? STRINGS.AD_LOAD_FAILED_TOAST : STRINGS.AD_CANCELLED_TOAST);
+      return { revived: false, reason };
     }
 
     this.revivedThisRun = true;
@@ -447,6 +465,14 @@ class GameState {
   toggleSfx() {
     this.sfxEnabled = !this.sfxEnabled;
     if (this.sound) this.sound.setSfxEnabled(this.sfxEnabled);
+    this.saveProgress();
+  }
+
+  toggleVoice() {
+    this.voiceEnabled = !this.voiceEnabled;
+    if (this.sound && typeof this.sound.setVoiceEnabled === 'function') {
+      this.sound.setVoiceEnabled(this.voiceEnabled);
+    }
     this.saveProgress();
   }
 

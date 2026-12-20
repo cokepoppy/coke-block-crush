@@ -5,6 +5,7 @@ const STRINGS = require('../config/strings');
 const { LEVELS } = require('../config/levels');
 const { BOARD_SIZE } = require('../engine/board');
 const { SCREENS } = require('../engine/gameState');
+const { isWeChat } = require('../platform/env');
 const {
   FONT_FAMILY,
   drawRoundedRect,
@@ -14,8 +15,11 @@ const {
   draw3DButton,
   drawChineseLogo,
   drawMascot,
-  drawChapterArtwork,
 } = require('./drawTiles');
+const {
+  drawMonetChapterArtwork,
+  drawMonetPuzzleCard,
+} = require('./monetPortrait');
 
 function lerpHex(hexA, hexB, t) {
   const clamp = Math.max(0, Math.min(1, t));
@@ -167,6 +171,33 @@ class Renderer {
     ctx.restore();
   }
 
+  _drawGameClubPreviewIcon(ctx, rect) {
+    if (!rect || isWeChat()) return;
+    ctx.save();
+    const cx = rect.x + rect.w / 2;
+    const cy = rect.y + rect.h / 2;
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.16)';
+    ctx.beginPath();
+    ctx.arc(cx, cy, rect.w / 2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.55)';
+    ctx.lineWidth = 1.4;
+    ctx.stroke();
+
+    // 简洁白色游戏手柄剪影图标（仅在非微信浏览器/E2E预览下展示官方游戏圈对称安全区占位）
+    ctx.fillStyle = '#FFFFFF';
+    drawRoundedRect(ctx, cx - 9, cy - 5, 18, 10, 5);
+    ctx.fill();
+    ctx.fillStyle = '#294AA8';
+    ctx.fillRect(cx - 5.5, cy - 1, 4, 2);
+    ctx.fillRect(cx - 4.5, cy - 2, 2, 4);
+    ctx.beginPath();
+    ctx.arc(cx + 3.5, cy - 1.2, 1.3, 0, Math.PI * 2);
+    ctx.arc(cx + 5.8, cy + 1.2, 1.3, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
   _renderHome(ctx, state, layout) {
     const W = layout.width;
     const H = layout.height;
@@ -179,6 +210,11 @@ class Renderer {
     ctx.fillRect(0, 0, W, H);
 
     this._drawBackgroundHearts(ctx, W, H);
+
+    // 首页左上角官方游戏圈入口（微信下由 wx.createGameClubButton 渲染；非微信下渲染对称安全区图标占位）
+    if (!state.settingsOpen) {
+      this._drawGameClubPreviewIcon(ctx, layout.btnGameClub);
+    }
 
     // 顶部设置按钮（严格位于胶囊底部下方）
     this._drawSettingsIcon(ctx, layout.btnSettings);
@@ -250,7 +286,7 @@ class Renderer {
     ctx.fillText(STRINGS.CHAPTER_NAMES[chapterIdx], W / 2, layout.hudCenterY + 28);
 
     const artBob = Math.sin(this.time * 1.8) * 3;
-    drawChapterArtwork(
+    drawMonetChapterArtwork(
       ctx,
       W / 2,
       layout.mapPortraitCenterY + artBob,
@@ -258,16 +294,21 @@ class Renderer {
       state.unlockedLevel / LEVELS.length
     );
 
-    const bubbleW = Math.min(310, W - 44);
-    const bubbleH = 54;
-    const bubbleX = (W - bubbleW) / 2;
-    const bubbleY = layout.mapPortraitCenterY + layout.mapPortraitRadius + 20;
+    const bubble = layout.mapBubbleRect || {
+      x: (W - Math.min(310, W - 44)) / 2,
+      y: layout.mapPortraitCenterY + layout.mapPortraitRadius + 18,
+      w: Math.min(310, W - 44),
+      h: 50,
+    };
     ctx.fillStyle = '#E9F0FF';
-    drawRoundedRect(ctx, bubbleX, bubbleY, bubbleW, bubbleH, 14);
+    drawRoundedRect(ctx, bubble.x, bubble.y, bubble.w, bubble.h, 14);
     ctx.fill();
     ctx.font = `700 15px ${FONT_FAMILY}`;
     ctx.fillStyle = '#25356B';
-    ctx.fillText(STRINGS.ADVENTURE_GREETING, W / 2, bubbleY + bubbleH / 2);
+    ctx.fillText(STRINGS.ADVENTURE_GREETING, W / 2, bubble.y + bubble.h / 2);
+
+    // 96 块莫奈光影拼图解锁进度卡片
+    drawMonetPuzzleCard(ctx, layout.mapPuzzleCard, state.unlockedLevel, LEVELS.length);
 
     ctx.font = `700 13px ${FONT_FAMILY}`;
     ctx.fillStyle = '#BFD4FF';
@@ -1429,6 +1470,7 @@ class Renderer {
     const rows = [
       { label: STRINGS.SETTINGS_BGM, rect: layout.settingsToggles.bgm, on: state.bgmEnabled },
       { label: STRINGS.SETTINGS_SFX, rect: layout.settingsToggles.sfx, on: state.sfxEnabled },
+      { label: STRINGS.SETTINGS_VOICE, rect: layout.settingsToggles.voice, on: state.voiceEnabled },
       { label: STRINGS.SETTINGS_VIBRATE, rect: layout.settingsToggles.vibrate, on: state.vibrateEnabled },
     ];
 

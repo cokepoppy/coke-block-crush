@@ -2,11 +2,13 @@
 
 const { getSystemMetrics, createMainCanvas, bindPointerEvents } = require('./platform/env');
 const { AdAdapter } = require('./platform/ads');
+const { GameClubController } = require('./platform/gameClub');
 const { SoundEngine } = require('./audio/soundEngine');
 const { GameState, SCREENS } = require('./engine/gameState');
 const { computeLayout, hitTest } = require('./render/layout');
 const { FxSystem } = require('./render/fx');
 const { Renderer } = require('./render/renderer');
+const { ensureMonetImage } = require('./render/monetPortrait');
 
 function startGame(options) {
   const opts = options || {};
@@ -14,7 +16,10 @@ function startGame(options) {
   const ctx = canvas ? canvas.getContext('2d') : null;
 
   const sound = new SoundEngine();
-  const ads = new AdAdapter(opts.adUnitIds);
+  const ads = new AdAdapter(opts.adUnitIds, {
+    onPauseAudio: () => sound.pauseForAd(),
+    onResumeAudio: () => sound.resumeAfterAd(),
+  });
   const fx = new FxSystem({
     onGemHit: (_gem, orderIdx) => {
       sound.playGemHit(orderIdx);
@@ -23,8 +28,23 @@ function startGame(options) {
   const state = new GameState({ sound, ads, fx });
   const renderer = new Renderer();
 
+  // 预加载莫奈 2D 矢量半身像纹理，避免进入冒险地图时闪烁
+  ensureMonetImage();
+
   let metrics = getSystemMetrics(opts.width, opts.height);
   let layout = computeLayout(metrics);
+  const gameClub = new GameClubController({
+    icon: 'white',
+    rect: layout.btnGameClub,
+  });
+
+  function syncGameClub() {
+    gameClub.updatePosition(layout.btnGameClub);
+    gameClub.syncVisibility({
+      isHome: state.screen === SCREENS.HOME,
+      modalOpen: !!state.settingsOpen || !!state.adPending,
+    });
+  }
 
   function resize(customW, customH) {
     metrics = getSystemMetrics(customW, customH);
@@ -40,6 +60,7 @@ function startGame(options) {
         ctx.setTransform(metrics.dpr, 0, 0, metrics.dpr, 0, 0);
       }
     }
+    syncGameClub();
   }
 
   resize(opts.width, opts.height);
@@ -104,6 +125,9 @@ function startGame(options) {
       } else if (hitTest(layout.settingsToggles.sfx, x, y)) {
         state.toggleSfx();
         sound.playTap();
+      } else if (hitTest(layout.settingsToggles.voice, x, y)) {
+        sound.playTap();
+        state.toggleVoice();
       } else if (hitTest(layout.settingsToggles.vibrate, x, y)) {
         sound.playTap();
         state.toggleVibrate();
@@ -291,11 +315,20 @@ function startGame(options) {
     ? requestAnimationFrame
     : (cb) => setTimeout(() => cb(Date.now()), 16);
 
+  let lastClubScreen = null;
+  let lastClubModal = null;
+
   function loop() {
     const now = Date.now();
     const dt = Math.min(0.05, Math.max(0.001, (now - lastTs) / 1000));
     lastTs = now;
     state.update(dt, layout);
+    const modalOpen = !!state.settingsOpen || !!state.adPending;
+    if (state.screen !== lastClubScreen || modalOpen !== lastClubModal) {
+      lastClubScreen = state.screen;
+      lastClubModal = modalOpen;
+      syncGameClub();
+    }
     if (ctx) {
       renderer.render(ctx, state, layout, dt);
     }
@@ -311,12 +344,15 @@ function startGame(options) {
     resize,
     sound,
     ads,
+    gameClub,
     fx,
     clickAt: (x, y) => {
       handleDown(x, y);
       handleUp(x, y);
+      syncGameClub();
     },
     renderOnce: () => {
+      syncGameClub();
       if (ctx) renderer.render(ctx, state, layout, 0.016);
     },
   };

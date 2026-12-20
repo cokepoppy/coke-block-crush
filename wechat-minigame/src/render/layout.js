@@ -33,6 +33,14 @@ function computeLayout(metrics) {
   const btnBack = { x: 16, y: topBarY, w: topBtnSize, h: topBtnSize };
   const btnSettings = { x: W - 16 - topBtnSize, y: topBarY, w: topBtnSize, h: topBtnSize };
 
+  // 微信官方游戏圈按钮位置（首页左上角，与右上角微信胶囊对称的 32×32 安全区位置）
+  const btnGameClub = {
+    x: 16,
+    y: Math.round(menu.top + Math.max(0, (menu.height - 32) / 2)),
+    w: 32,
+    h: 32,
+  };
+
   // HUD 区域位于顶部导航栏正中或下方
   const hudCenterY = topBarY + topBtnSize / 2;
   const hudBottomY = topBarY + topBtnSize + (H <= 680 ? 22 : 34);
@@ -96,9 +104,6 @@ function computeLayout(metrics) {
     w: mapStartW,
     h: mapStartH,
   };
-  const mapPortraitCenterY = Math.floor(topBarY + topBtnSize + (btnStartLevel.y - (topBarY + topBtnSize)) * 0.38);
-  const mapPortraitRadius = Math.min(92, Math.floor(W * 0.25), Math.floor((btnStartLevel.y - topBarY) * 0.23));
-
   // 关卡快捷选择胶囊（1..6）
   const pillW = 46;
   const pillH = 30;
@@ -116,6 +121,33 @@ function computeLayout(metrics) {
       h: pillH,
     });
   }
+
+  // 莫奈肖像徽章 + 气泡台词 + 96 块莫奈光影拼图卡（三视口垂直自适应 0 重叠）
+  const mapZoneTop = hudCenterY + 46;
+  const mapZoneBottom = pillsY - 34;
+  const mapZoneH = Math.max(260, mapZoneBottom - mapZoneTop);
+  const mapPortraitRadius = Math.min(92, Math.floor(W * 0.24), Math.floor(mapZoneH * 0.24));
+  const mapCardW = Math.min(310, W - 44);
+  const mapCardX = Math.floor((W - mapCardW) / 2);
+  const mapBubbleH = H <= 680 ? 44 : 50;
+  const mapPuzzleH = H <= 680 ? 94 : 104;
+  const mapGap1 = H <= 680 ? 14 : 18;
+  const mapGap2 = H <= 680 ? 10 : 14;
+  const mapGroupH = mapPortraitRadius * 2 + mapGap1 + mapBubbleH + mapGap2 + mapPuzzleH;
+  const mapGroupStartY = Math.floor(mapZoneTop + Math.max(0, (mapZoneH - mapGroupH) / 2));
+  const mapPortraitCenterY = mapGroupStartY + mapPortraitRadius;
+  const mapBubbleRect = {
+    x: mapCardX,
+    y: mapPortraitCenterY + mapPortraitRadius + mapGap1,
+    w: mapCardW,
+    h: mapBubbleH,
+  };
+  const mapPuzzleCard = {
+    x: mapCardX,
+    y: mapBubbleRect.y + mapBubbleRect.h + mapGap2,
+    w: mapCardW,
+    h: mapPuzzleH,
+  };
 
   // 死局倒计时复活按钮
   const reviveW = Math.min(240, W - 80);
@@ -147,24 +179,25 @@ function computeLayout(metrics) {
     h: 44,
   };
 
-  // 设置弹窗布局
+  // 设置弹窗布局（4 开关行：背景音乐 / 游戏音效 / 语音播报 / 震动反馈 + 操作按钮，0 溢出 0 重叠）
   const setW = Math.min(316, W - 40);
-  const setH = 340;
+  const setH = 386;
   const setX = Math.floor((W - setW) / 2);
   const setY = Math.floor((H - setH) / 2);
   const settingsPanel = { x: setX, y: setY, w: setW, h: setH };
   const toggleW = 86;
   const toggleH = 34;
   const settingsToggles = {
-    bgm: { x: setX + setW - toggleW - 22, y: setY + 68, w: toggleW, h: toggleH },
-    sfx: { x: setX + setW - toggleW - 22, y: setY + 118, w: toggleW, h: toggleH },
-    vibrate: { x: setX + setW - toggleW - 22, y: setY + 168, w: toggleW, h: toggleH },
+    bgm: { x: setX + setW - toggleW - 22, y: setY + 62, w: toggleW, h: toggleH },
+    sfx: { x: setX + setW - toggleW - 22, y: setY + 108, w: toggleW, h: toggleH },
+    voice: { x: setX + setW - toggleW - 22, y: setY + 154, w: toggleW, h: toggleH },
+    vibrate: { x: setX + setW - toggleW - 22, y: setY + 200, w: toggleW, h: toggleH },
   };
   const settingsBtnW = Math.floor((setW - 56) / 2);
   const settingsActions = {
-    restart: { x: setX + 20, y: setY + 224, w: settingsBtnW, h: 44 },
-    home: { x: setX + setW - 20 - settingsBtnW, y: setY + 224, w: settingsBtnW, h: 44 },
-    close: { x: setX + 20, y: setY + 280, w: setW - 40, h: 44 },
+    restart: { x: setX + 20, y: setY + 258, w: settingsBtnW, h: 44 },
+    home: { x: setX + setW - 20 - settingsBtnW, y: setY + 258, w: settingsBtnW, h: 44 },
+    close: { x: setX + 20, y: setY + 314, w: setW - 40, h: 44 },
   };
 
   return {
@@ -177,6 +210,7 @@ function computeLayout(metrics) {
     hudBottomY,
     btnBack,
     btnSettings,
+    btnGameClub,
     boardRect,
     cellSize,
     trayY,
@@ -188,6 +222,8 @@ function computeLayout(metrics) {
     btnStartLevel,
     mapPortraitCenterY,
     mapPortraitRadius,
+    mapBubbleRect,
+    mapPuzzleCard,
     levelPills,
     btnRevive,
     btnSkip,

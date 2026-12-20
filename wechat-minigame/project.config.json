@@ -1,8 +1,8 @@
 {
-  "description": "From-Scratch Video-to-WeChat-Mini-Game Experiment",
+  "description": "方块爆破大师 · 正式商业化微信小游戏 v1.2.0",
   "compileType": "game",
-  "appid": "wx91b93b31d0145e09",
-  "projectname": "wx-video-from-scratch-v1",
+  "appid": "wxc7fd8fd8b4292315",
+  "projectname": "方块爆破大师",
   "setting": {
     "es6": true,
     "enhance": true,

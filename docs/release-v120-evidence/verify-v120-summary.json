@@ -1,0 +1,70 @@
+{
+  "verifiedAt": "2026-12-20T00:16:24.739Z",
+  "compareBoardPath": "/Users/shangguan/orca/workspaces/coke-block-crush/v1.2-monet-real-ads-official/docs/release-v120-evidence/v9-vs-v120-monet-settings-compare.png",
+  "compareBoardBytes": 448145,
+  "viewports": [
+    {
+      "viewport": "390x844",
+      "consoleErrors": [],
+      "pageErrors": [],
+      "httpErrors": [],
+      "overlaps": [],
+      "minClearanceY": 10,
+      "voiceDefault": false,
+      "voiceToggleCheck": {
+        "before": false,
+        "afterOn": true,
+        "afterOff": false
+      },
+      "adIds": {
+        "rewardedVideo": "adunit-bc30a4b0ccc799b1",
+        "interstitial": "adunit-edd3608db43734cb",
+        "banner": ""
+      },
+      "paintedTextCount": 53,
+      "englishViolations": []
+    },
+    {
+      "viewport": "375x667",
+      "consoleErrors": [],
+      "pageErrors": [],
+      "httpErrors": [],
+      "overlaps": [],
+      "minClearanceY": 10,
+      "voiceDefault": false,
+      "voiceToggleCheck": {
+        "before": false,
+        "afterOn": true,
+        "afterOff": false
+      },
+      "adIds": {
+        "rewardedVideo": "adunit-bc30a4b0ccc799b1",
+        "interstitial": "adunit-edd3608db43734cb",
+        "banner": ""
+      },
+      "paintedTextCount": 53,
+      "englishViolations": []
+    },
+    {
+      "viewport": "360x800",
+      "consoleErrors": [],
+      "pageErrors": [],
+      "httpErrors": [],
+      "overlaps": [],
+      "minClearanceY": 10,
+      "voiceDefault": false,
+      "voiceToggleCheck": {
+        "before": false,
+        "afterOn": true,
+        "afterOff": false
+      },
+      "adIds": {
+        "rewardedVideo": "adunit-bc30a4b0ccc799b1",
+        "interstitial": "adunit-edd3608db43734cb",
+        "banner": ""
+      },
+      "paintedTextCount": 53,
+      "englishViolations": []
+    }
+  ]
+}
