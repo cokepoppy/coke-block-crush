@@ -1,7 +1,7 @@
 {
-  "description": "方块爆破大师 · 实验分支 auto-critic-v2-round4-to-6 (测试号)",
+  "description": "方块爆破大师 · 正式商业化旗舰版 v1.5.0 (真实原声乐器+v5方案A抓取落块+微信真机6项音频根治)",
   "compileType": "game",
-  "appid": "wx91b93b31d0145e09",
+  "appid": "wxc7fd8fd8b4292315",
   "projectname": "方块爆破大师",
   "setting": {
     "es6": true,

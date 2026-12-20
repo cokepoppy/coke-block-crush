@@ -1,0 +1,77 @@
+{
+  "auditedAt": "2026-12-20T08:45:56.088Z",
+  "results": [
+    {
+      "viewport": "390x844",
+      "pass": true,
+      "consoleErrors": [],
+      "pageErrors": [],
+      "httpErrors": [],
+      "mp3OkCount": 33,
+      "decodedCount": 33,
+      "bgmDefault": false,
+      "voiceDefault": false,
+      "minClearanceY": 10,
+      "overlaps": [],
+      "textsCount": 53,
+      "english": [],
+      "runtimeStats": {
+        "wxInnerPlays": 0,
+        "wxInnerWebAudioImplPlays": 0,
+        "wxInnerLegacyPlays": 0,
+        "wxWebAudioPlays": 0,
+        "browserWebAudioPlays": 2,
+        "synthFallbackPlays": 0,
+        "bgmStepsPlayed": 0
+      }
+    },
+    {
+      "viewport": "375x667",
+      "pass": true,
+      "consoleErrors": [],
+      "pageErrors": [],
+      "httpErrors": [],
+      "mp3OkCount": 33,
+      "decodedCount": 33,
+      "bgmDefault": false,
+      "voiceDefault": false,
+      "minClearanceY": 10,
+      "overlaps": [],
+      "textsCount": 53,
+      "english": [],
+      "runtimeStats": {
+        "wxInnerPlays": 0,
+        "wxInnerWebAudioImplPlays": 0,
+        "wxInnerLegacyPlays": 0,
+        "wxWebAudioPlays": 0,
+        "browserWebAudioPlays": 2,
+        "synthFallbackPlays": 0,
+        "bgmStepsPlayed": 0
+      }
+    },
+    {
+      "viewport": "360x800",
+      "pass": true,
+      "consoleErrors": [],
+      "pageErrors": [],
+      "httpErrors": [],
+      "mp3OkCount": 33,
+      "decodedCount": 33,
+      "bgmDefault": false,
+      "voiceDefault": false,
+      "minClearanceY": 10,
+      "overlaps": [],
+      "textsCount": 53,
+      "english": [],
+      "runtimeStats": {
+        "wxInnerPlays": 0,
+        "wxInnerWebAudioImplPlays": 0,
+        "wxInnerLegacyPlays": 0,
+        "wxWebAudioPlays": 0,
+        "browserWebAudioPlays": 2,
+        "synthFallbackPlays": 0,
+        "bgmStepsPlayed": 0
+      }
+    }
+  ]
+}
