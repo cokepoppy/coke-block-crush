@@ -1620,6 +1620,100 @@ async function main() {
     }
   });
 
+  // 32. R7 反金属化 / 去“打铁声”声学门禁（27 条器乐 MP3 2.8–6.5kHz 占比 < 2%、零非整数金属泛音、150–2400Hz 温润占比 >= 85%）
+  await runTest('R7 Anti-Metallic Organic Audio Gate: all 27 instrumental MP3s zero metallic spikes & <= 180 KB pack', () => {
+    const { execFileSync } = require('child_process');
+    const sfxDir = path.join(__dirname, '..', 'wechat-minigame', 'assets', 'sfx');
+    const synthSrc = fs.readFileSync(path.join(__dirname, '..', 'scripts', 'generate-r7-organic-audio.py'), 'utf8');
+    // 静态扫描：严禁引入非整数金属泛音比或金属钟琴函数
+    assert.ok(!/def\s+crystal_bell_note\b/.test(synthSrc), 'R7 synth must abolish crystal_bell_note');
+    assert.ok(!/\b2\.756\b|\b3\.98\b|\b5\.4\b/.test(synthSrc.replace(/"""[\s\S]*?"""/g, '')), 'R7 synth code must not use inharmonic metallic partial ratios');
+
+    const instrumentalFiles = Object.values(SFX_MANIFEST);
+    assert.strictEqual(instrumentalFiles.length, 27);
+
+    let totalBytes = 0;
+    for (const f of fs.readdirSync(sfxDir).filter((x) => x.endsWith('.mp3'))) {
+      totalBytes += fs.statSync(path.join(sfxDir, f)).size;
+    }
+    assert.ok(totalBytes <= 180 * 1024, `Total 33 MP3 size ${totalBytes} B exceeds 180 KB`);
+
+    // 简易 radix-2 FFT 检测全部 27 条器乐 MP3 的频谱分布（2.8-6.5kHz 金属刺耳带 < 2%，且无高 Q 尖刺）
+    function fft(re, im) {
+      const n = re.length;
+      for (let i = 1, j = 0; i < n; i++) {
+        let bit = n >> 1;
+        for (; j & bit; bit >>= 1) j ^= bit;
+        j ^= bit;
+        if (i < j) {
+          let t = re[i]; re[i] = re[j]; re[j] = t;
+          t = im[i]; im[i] = im[j]; im[j] = t;
+        }
+      }
+      for (let len = 2; len <= n; len <<= 1) {
+        const half = len >> 1;
+        const ang = (-2 * Math.PI) / len;
+        const wRe = Math.cos(ang), wIm = Math.sin(ang);
+        for (let i = 0; i < n; i += len) {
+          let cRe = 1, cIm = 0;
+          for (let j = 0; j < half; j++) {
+            const uRe = re[i + j], uIm = im[i + j];
+            const vRe = re[i + j + half] * cRe - im[i + j + half] * cIm;
+            const vIm = re[i + j + half] * cIm + im[i + j + half] * cRe;
+            re[i + j] = uRe + vRe; im[i + j] = uIm + vIm;
+            re[i + j + half] = uRe - vRe; im[i + j + half] = uIm - vIm;
+            const nRe = cRe * wRe - cIm * wIm;
+            cIm = cRe * wIm + cIm * wRe;
+            cRe = nRe;
+          }
+        }
+      }
+    }
+
+    const sr = 44100;
+    for (const file of instrumentalFiles) {
+      const full = path.join(sfxDir, file);
+      const raw = execFileSync('ffmpeg', ['-v', 'error', '-i', full, '-f', 'f32le', '-ac', '1', '-ar', String(sr), 'pipe:1'], {
+        maxBuffer: 10 * 1024 * 1024,
+      });
+      const count = raw.byteLength / 4;
+      let n = 1;
+      while (n < count) n <<= 1;
+      n = Math.min(n, 65536);
+      const re = new Float64Array(n);
+      const im = new Float64Array(n);
+      const useLen = Math.min(count, n);
+      for (let i = 0; i < useLen; i++) {
+        const win = 0.5 * (1 - Math.cos((2 * Math.PI * i) / Math.max(1, useLen - 1)));
+        re[i] = raw.readFloatLE(i * 4) * win;
+      }
+      fft(re, im);
+
+      let totalPow = 1e-18;
+      let warmPow = 0;
+      let metalPow = 0;
+      let maxMetalBinPow = 0;
+      const half = n >> 1;
+      for (let k = 1; k < half; k++) {
+        const fHz = (k * sr) / n;
+        const p = re[k] * re[k] + im[k] * im[k];
+        totalPow += p;
+        if (fHz >= 120 && fHz <= 2400) warmPow += p;
+        if (fHz >= 2800 && fHz <= 6500) {
+          metalPow += p;
+          if (p > maxMetalBinPow) maxMetalBinPow = p;
+        }
+      }
+      const metalPct = (metalPow / totalPow) * 100;
+      const warmPct = (warmPow / totalPow) * 100;
+      const peakMetalPct = (maxMetalBinPow / totalPow) * 100;
+
+      assert.ok(metalPct < 2.0, `${file} 2.8-6.5kHz metallic band ${metalPct.toFixed(2)}% >= 2.0%`);
+      assert.ok(peakMetalPct < 0.5, `${file} has sharp high-Q spike in 2.8-6.5kHz (${peakMetalPct.toFixed(3)}%)`);
+      assert.ok(warmPct >= 85.0, `${file} warm 120-2400Hz band ${warmPct.toFixed(1)}% < 85.0%`);
+    }
+  });
+
   // 打印结果摘要
   let failed = 0;
   for (const r of results) {

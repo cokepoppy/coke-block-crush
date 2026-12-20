@@ -163,10 +163,12 @@ function _addSimpleCelesta(buf, sr, freq, delay, dur, tau, amp) {
   const invSr = 1 / sr;
   for (let i = 0; i < count; i++) {
     const t = i * invSr;
-    const atk = Math.min(1, t / 0.0012);
+    // R7: 5.5ms soft felt-mallet cosine attack & gentle 2x warm integer harmonic (zero metallic ping)
+    const u = Math.min(1, t / 0.0055);
+    const atk = 0.5 * (1 - Math.cos(Math.PI * u));
     const s =
       Math.sin(TWO_PI * freq * t) * Math.exp(-t / tau) +
-      0.28 * Math.sin(TWO_PI * freq * 2 * t) * Math.exp(-t / (tau * 0.45));
+      0.16 * Math.sin(TWO_PI * freq * 2 * t) * Math.exp(-t / (tau * 0.36));
     buf[start + i] += atk * s * amp;
   }
 }
@@ -251,7 +253,7 @@ function renderSfxBuffer(eventName, params, sampleRate) {
 }
 
 /**
- * 极轻柔退居二线的印象派竖琴/钢片琴氛围 BGM 单步缓冲（比 SFX 低 ~21 dB，柔和灵动绝不抢戏）
+ * 极轻柔退居二线的温润花梨木马林巴/尼龙竖琴氛围 BGM 单步缓冲（比 SFX 低 ~21 dB，柔和温润零金属味）
  */
 function renderBgmStepBuffer(stepIndex, sampleRate) {
   const sr = Math.max(8000, Math.round(sampleRate || DEFAULT_SAMPLE_RATE));
@@ -262,10 +264,10 @@ function renderBgmStepBuffer(stepIndex, sampleRate) {
   const freq = chord.notes[noteIdx];
 
   const buf = new Float32Array(Math.ceil(0.38 * sr));
-  _addSimpleCelesta(buf, sr, freq, 0, 0.34, 0.11, 0.044);
-  // 轻柔高八度竖琴泛音点缀（仅强拍与反拍）
+  _addSimpleCelesta(buf, sr, freq, 0, 0.34, 0.115, 0.044);
+  // 轻柔同温中频尼龙竖琴和声托底（仅强拍与反拍，绝不飙高频铁片音）
   if (noteIdx === 0 || noteIdx === 2) {
-    _addSimpleCelesta(buf, sr, freq * 2.0, 0.014, 0.24, 0.065, 0.014);
+    _addSimpleCelesta(buf, sr, freq * 0.5, 0.012, 0.28, 0.10, 0.022);
   }
   if (noteIdx === 0) {
     _addSimpleCelesta(buf, sr, chord.bass * 2.0, 0, 0.36, 0.14, 0.036);
