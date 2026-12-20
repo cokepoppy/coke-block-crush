@@ -560,8 +560,8 @@ function tryPlanSynergyPair(board, activePool, tier3Pool, profile, usedShapeIds,
         if (usedShapeIds.has(candA.shape.id) || candA.shape.id === shB.id) {
           pairScore -= 24;
         }
-        if (candA.shape.isSmall2 && !isAllClearB) pairScore -= 8;
-        if (shB.isSmall2 && !isAllClearB) pairScore -= 8;
+        if (candA.shape.isSmall2 && !isAllClearB) pairScore -= 18;
+        if (shB.isSmall2 && !isAllClearB) pairScore -= 18;
 
         if (!bestPair || pairScore > bestPair.pairScore) {
           bestPair = {
@@ -642,9 +642,9 @@ function dealRack(board, ctx, rngFn) {
         chosenEval = acCandidate;
       }
 
-      // 2. 中高占用盘面（>12格）优先构造「A -> B 十字/多行/两步全清」三块联动套牌！
+      // 2. 中高占用盘面（>13格）优先构造「A -> B 十字/多行/两步全清」三块联动套牌！
       const curOcc = simBoard.countOccupied();
-      if (!chosenEval && slot <= 1 && curOcc > 12 && profile.synergyChance > 0 && rng() < profile.synergyChance) {
+      if (!chosenEval && slot <= 1 && curOcc > 13 && profile.synergyChance > 0 && rng() < profile.synergyChance) {
         const pair = tryPlanSynergyPair(simBoard, activePool, tier3Pool, profile, usedShapeIds, small2CountInRack);
         if (pair && (pair.second.isAllClear || pair.second.isCross || pair.second.lines >= 2 || pair.first.lines >= 1)) {
           chosenEval = pair.first;

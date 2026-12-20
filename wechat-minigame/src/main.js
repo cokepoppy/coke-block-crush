@@ -192,10 +192,16 @@ function startGame(options) {
     const exactR = (topLeftY - boardRect.y) / cellSize;
 
     const prevSnap = drag.preview && drag.preview.valid
-      ? { valid: true, r: drag.snapR, c: drag.snapC }
+      ? { valid: true, r: drag.snapR, c: drag.snapC, willClear: !!drag.preview.willClear }
       : null;
 
     const resolved = resolveMagneticSnap(state.board, shape, exactR, exactC, prevSnap);
+    const enteredClearLock = resolved.preview && resolved.preview.valid && resolved.preview.willClear &&
+      (!prevSnap || !prevSnap.willClear || prevSnap.r !== resolved.r || prevSnap.c !== resolved.c);
+    if (enteredClearLock) {
+      drag.snapLockPulse = 1.0;
+    }
+
     drag.snapR = resolved.r;
     drag.snapC = resolved.c;
     drag.preview = resolved.preview;

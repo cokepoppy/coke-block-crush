@@ -1353,6 +1353,28 @@ async function main() {
     }
   });
 
+  // 26. Auto-Critic R3: 毫秒级音画同步（allClear 38ms 顿帧卡点 + clearMultiLayer 14ms）与通关莫奈拼图纯中文徽章
+  await runTest('R3 Millisecond A/V Sync & Win Monet Mosaic Unlock Contract', () => {
+    const events = [];
+    const se = new SoundEngine({ voiceEnabled: false });
+    se._playAssetEvent = (ev, file, opts) => {
+      events.push({ ev, file, opts });
+      return true;
+    };
+    se.playClear(2, 5, true, true);
+    se.playAllClear();
+    const clearEv = events.find((e) => e.ev === 'clear');
+    const multiEv = events.find((e) => e.ev === 'clearMultiLayer');
+    const acEv = events.find((e) => e.ev === 'allClear');
+    assert.ok(clearEv && clearEv.opts.gain === 1.0, 'Fever combo >= 5 clear should hit full 1.0 gain');
+    assert.ok(multiEv && multiEv.opts.delayMs === 14, 'Multi-line shimmer layer should lock at +14ms');
+    assert.ok(acEv && acEv.opts.delayMs === 38, 'All-clear harp fanfare should sync with 40ms hitstop release (+38ms)');
+
+    const winTxt = STRINGS.winMonetUnlockLabel(24, 96);
+    assert.ok(!/[A-Za-z]/.test(winTxt), `Win Monet label contains English: ${winTxt}`);
+    assert.ok(winTxt.includes('24 / 96'));
+  });
+
   // 打印结果摘要
   let failed = 0;
   for (const r of results) {

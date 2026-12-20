@@ -361,40 +361,40 @@ def synth_clear_combo(semitones: int, combo_idx: int) -> np.ndarray:
         add_mono_to_stereo(st, n_r, dly, min(+0.62, pan + 0.14), 0.72)
 
     # 3. Delicate high fairy-dust sparkle overtone (escalates smoothly with combo!)
-    top_f = min(2489.0 if combo_idx >= 7 else 2960.0, semi_hz(root, 28))
+    top_f = min(2489.0 if combo_idx >= 6 else 2960.0, semi_hz(root, 28))
     glint = crystal_bell_note(top_f, dur - 0.058, tau=0.090, amp=0.58 + combo_idx * 0.010, sub_amp=0.0)
     add_mono_to_stereo(st, glint, 0.058, -0.40, 1.0)
-    top2_f = min(2637.0 if combo_idx >= 7 else 3136.0, semi_hz(root, 31))
+    top2_f = min(2637.0 if combo_idx >= 6 else 3136.0, semi_hz(root, 31))
     glint2 = crystal_bell_note(top2_f, dur - 0.078, tau=0.082, amp=0.40, sub_amp=0.0)
     add_mono_to_stereo(st, glint2, 0.078, +0.42, 1.0)
 
     # 4. Airy stereo shimmer plate carries the graceful tail (dry percussive attack + silky airy halo!)
     st = silky_stereo_plate(st, rt60=0.44, wet=0.38, damp_hz=3800.0)
     hpf_cut = 540.0 if combo_idx <= 2 else 300.0
-    lpf_cut = 2350.0 if combo_idx >= 7 else (3600.0 if combo_idx >= 6 else 4400.0)
-    st = biquad_lowpass(biquad_highpass(st, hpf_cut, 2), lpf_cut, 4 if combo_idx >= 7 else 2)
+    lpf_cut = 2150.0 if combo_idx >= 6 else (2850.0 if combo_idx >= 5 else 4400.0)
+    st = biquad_lowpass(biquad_highpass(st, hpf_cut, 2), lpf_cut, 4 if combo_idx >= 5 else 2)
     return st
 
 
 def synth_clear_multi_layer() -> np.ndarray:
-    """Extra sparkling harp-bell upward arpeggio + clean low punch for >=2 lines / Cross-Clear."""
+    """Extra sparkling harp-bell upward arpeggio + clean low punch for >=2 lines / Cross-Clear (lifted ~1580 Hz shimmer!)."""
     dur = 0.54
     n = int(round(dur * SR))
     st = np.zeros((n, 2), dtype=np.float64)
 
-    thump = chirp_pop(150.0, 76.0, 0.09, 0.026, 0.015, 0.52)
+    thump = chirp_pop(155.0, 82.0, 0.08, 0.022, 0.014, 0.36)
     add_mono_to_stereo(st, thump, 0.0, 0.0, 1.0)
 
-    arp_st = [12, 16, 19, 24, 28, 31]
+    arp_st = [16, 19, 24, 28, 31, 36]
     for idx, iv in enumerate(arp_st):
-        dly = 0.006 + idx * 0.022
-        f = min(3136.0, semi_hz(C4_HZ, iv))
+        dly = 0.005 + idx * 0.020
+        f = min(2960.0, semi_hz(C4_HZ, iv))
         pan = -0.52 + (idx / (len(arp_st) - 1)) * 1.04
-        nt = crystal_bell_note(f, dur - dly, tau=0.095, amp=0.62 - idx * 0.04)
+        nt = crystal_bell_note(f, dur - dly, tau=0.105, amp=0.66 - idx * 0.03, sub_amp=0.04)
         add_mono_to_stereo(st, nt, dly, pan, 1.0)
 
-    st = silky_stereo_plate(st, rt60=0.42, wet=0.40, damp_hz=4500.0)
-    return biquad_lowpass(biquad_highpass(st, 100.0, 2), 4800.0, 2)
+    st = silky_stereo_plate(st, rt60=0.44, wet=0.42, damp_hz=4400.0)
+    return biquad_lowpass(biquad_highpass(st, 150.0, 2), 4500.0, 2)
 
 
 def synth_gem_break() -> np.ndarray:

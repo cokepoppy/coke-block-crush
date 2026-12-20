@@ -513,6 +513,11 @@ class GameState {
       this.drag.visualY += (targetY - this.drag.visualY) * follow;
       const targetScale = this.drag.preview && this.drag.preview.willClear ? 1.05 : 1.03;
       this.drag.scale += (targetScale - this.drag.scale) * (1 - Math.exp(-Math.max(0.001, dt) * 24));
+      if (this.drag.snapLockPulse > 0) {
+        this.drag.snapLockPulse = Math.max(0, this.drag.snapLockPulse - dt / 0.14);
+      }
+    } else if (this.drag.snapLockPulse > 0) {
+      this.drag.snapLockPulse = 0;
     }
 
     // 热潮暴走（Fever）红底平滑过渡

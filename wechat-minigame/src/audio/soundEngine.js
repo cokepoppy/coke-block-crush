@@ -815,19 +815,19 @@ class SoundEngine {
     const playbackRate = Number(Math.pow(2, extraSemitones / 12).toFixed(4));
 
     this._playAssetEvent('clear', assetFile, {
-      gain: lines >= 3 || cross ? 1.0 : 0.94,
+      gain: lines >= 3 || cross || cmb >= 5 ? 1.0 : 0.94,
       playbackRate,
       delayMs: 0,
       category: 'clear',
       params: { linesCleared: lines, combo: cmb, isCross: cross, isAllClear: !!isAllClear },
     });
 
-    // 多行 / 十字同消叠加清脆水花爆散 + 璀璨上行微琶音星芒
+    // 多行 / 十字同消叠加清脆水花爆散 + 璀璨上行微琶音星芒（+14ms 紧贴顿帧释放爆发！）
     if (lines >= 2 || cross) {
       this._playAssetEvent('clearMultiLayer', SFX_MANIFEST.clearMultiLayer, {
-        gain: lines >= 3 || cross ? 0.92 : 0.78,
+        gain: lines >= 3 || cross ? 0.94 : 0.80,
         playbackRate: Number(Math.min(1.26, 1.0 + Math.max(0, cmb - 1) * 0.018).toFixed(4)),
-        delayMs: 12,
+        delayMs: 14,
         category: 'clear',
         params: { linesCleared: lines, combo: cmb, isCross: cross },
       });
@@ -883,10 +883,11 @@ class SoundEngine {
   }
 
   playAllClear() {
+    // 与 40ms 顿帧爆裂瞬间精准毫秒卡点（+38ms 绽放璀璨全清竖琴和弦！）
     this._playAssetEvent('allClear', SFX_MANIFEST.allClear, {
       gain: 1.0,
       playbackRate: 1.0,
-      delayMs: 0,
+      delayMs: 38,
       category: 'event',
       params: {},
     });

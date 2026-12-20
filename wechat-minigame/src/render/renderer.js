@@ -17,6 +17,8 @@ const {
   drawMascot,
 } = require('./drawTiles');
 const {
+  MONET_PUZZLE_TOTAL,
+  drawMonetMosaicGrid,
   drawMonetChapterArtwork,
   drawMonetPuzzleCard,
 } = require('./monetPortrait');
@@ -616,16 +618,22 @@ class Renderer {
     drawRoundedRect(ctx, boardRect.x - 5.2, boardRect.y - 5.2, boardRect.w + 10.4, boardRect.h + 10.4, 12.5);
     ctx.stroke();
 
-    // 高连击热潮（Fever）棋盘边缘流光脉冲（多层半透明实现，零 shadowBlur）
+    // 连击 2 次起微亮流光边框预告；连击 3+ 热潮暴走升级为炽金流光脉冲边框（零 shadowBlur）
     if (fb > 0.08) {
       const fPulse = 0.45 + 0.55 * Math.sin(this.time * 7);
-      ctx.strokeStyle = `rgba(255, 196, 112, ${0.42 * fb * fPulse})`;
-      ctx.lineWidth = 6;
+      ctx.strokeStyle = `rgba(255, 196, 112, ${0.46 * fb * fPulse})`;
+      ctx.lineWidth = 7;
       drawRoundedRect(ctx, boardRect.x - 7, boardRect.y - 7, boardRect.w + 14, boardRect.h + 14, 14);
       ctx.stroke();
-      ctx.strokeStyle = `rgba(255, 240, 180, ${0.65 * fb * fPulse})`;
-      ctx.lineWidth = 2;
+      ctx.strokeStyle = `rgba(255, 244, 190, ${0.72 * fb * fPulse})`;
+      ctx.lineWidth = 2.2;
       drawRoundedRect(ctx, boardRect.x - 6, boardRect.y - 6, boardRect.w + 12, boardRect.h + 12, 13);
+      ctx.stroke();
+    } else if (state.combo >= 2) {
+      const cPulse = 0.50 + 0.50 * Math.sin(this.time * 6.5);
+      ctx.strokeStyle = `rgba(92, 235, 255, ${0.32 * cPulse})`;
+      ctx.lineWidth = 4.5;
+      drawRoundedRect(ctx, boardRect.x - 6.5, boardRect.y - 6.5, boardRect.w + 13, boardRect.h + 13, 13.5);
       ctx.stroke();
     }
 
@@ -842,18 +850,25 @@ class Renderer {
       ctx.fill();
     }
 
-    // 实时落点阴影预览
+    // 实时落点阴影预览（命中可消位时叠加磁吸锁定瞬态亮框，手感干脆确认！）
     if (preview && preview.valid && state.drag.piece) {
       const gemMap = state.drag.piece.cellGems || {};
+      const lockPulse = state.drag.snapLockPulse || 0;
       for (let i = 0; i < preview.cells.length; i++) {
         const pos = preview.cells[i];
+        const px = boardRect.x + pos.c * cellSize;
+        const py = boardRect.y + pos.r * cellSize;
         drawTileCell(
           ctx,
-          boardRect.x + pos.c * cellSize,
-          boardRect.y + pos.r * cellSize,
+          px,
+          py,
           cellSize,
           { color: dragColor, gem: gemMap[i] || null },
-          { alpha: preview.willClear ? 0.68 : 0.45, glow: preview.willClear }
+          {
+            alpha: preview.willClear ? (0.72 + lockPulse * 0.20) : 0.48,
+            glow: preview.willClear,
+            flashAlpha: preview.willClear ? lockPulse * 0.42 : 0,
+          }
         );
       }
     }
@@ -1523,6 +1538,26 @@ class Renderer {
       ctx.fillStyle = '#FFFFFF';
       ctx.fillText(`${STRINGS.CURRENT_SCORE_LABEL} ${state.score}`, W / 2, H * 0.48);
     }
+
+    // 通关莫奈 96 块光影拼图点亮徽章（位于按钮上方安全空隙，纯中文 0 重叠）
+    const monetPieces = Math.min(MONET_PUZZLE_TOTAL, Math.max(8, Math.round((state.unlockedLevel / LEVELS.length) * MONET_PUZZLE_TOTAL)));
+    const badgeW = Math.min(266, W - 56);
+    const badgeH = 38;
+    const badgeX = (W - badgeW) / 2;
+    const badgeY = layout.btnRetry.y - badgeH - 14;
+    ctx.fillStyle = 'rgba(18, 34, 82, 0.72)';
+    drawRoundedRect(ctx, badgeX, badgeY, badgeW, badgeH, 12);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(255, 226, 122, 0.55)';
+    ctx.lineWidth = 1.4;
+    ctx.stroke();
+    drawMonetMosaicGrid(ctx, badgeX + 10, badgeY + 5, 20, 28, monetPieces, { gap: 0.4, showLockedTint: true, time: this.time });
+    ctx.font = `800 12px ${FONT_FAMILY}`;
+    ctx.fillStyle = '#FFE999';
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(STRINGS.winMonetUnlockLabel(monetPieces, MONET_PUZZLE_TOTAL), badgeX + 38, badgeY + badgeH / 2);
+    ctx.textAlign = 'center';
 
     draw3DButton(ctx, layout.btnRetry, STRINGS.BTN_NEXT_LEVEL, {
       topColor: '#FFB32C',

@@ -72,6 +72,7 @@ const STRINGS = {
   WIN_TITLE: '通关成功！',
   BTN_NEXT_LEVEL: '下一关',
   streakLabel: (n) => `连胜 ${n} 关`,
+  winMonetUnlockLabel: (cur, total) => `莫奈光影拼图已点亮 ${cur} / ${total} 块`,
 
   // 设置面板
   SETTINGS_TITLE: '游戏设置',
