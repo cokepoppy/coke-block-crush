@@ -245,7 +245,7 @@ function renderSfxBuffer(eventName, params, sampleRate) {
 }
 
 /**
- * 极轻柔退居二线的马林巴/拨弦 BGM 单步缓冲（比 SFX 低 ~18 dB）
+ * 极轻柔退居二线的印象派竖琴/钢片琴氛围 BGM 单步缓冲（比 SFX 低 ~21 dB，柔和灵动绝不抢戏）
  */
 function renderBgmStepBuffer(stepIndex, sampleRate) {
   const sr = Math.max(8000, Math.round(sampleRate || DEFAULT_SAMPLE_RATE));
@@ -255,12 +255,16 @@ function renderBgmStepBuffer(stepIndex, sampleRate) {
   const chord = BGM_CHORDS[chordIdx];
   const freq = chord.notes[noteIdx];
 
-  const buf = new Float32Array(Math.ceil(0.32 * sr));
-  _addSimpleCelesta(buf, sr, freq, 0, 0.28, 0.085, 0.062);
-  if (noteIdx === 0) {
-    _addSimpleCelesta(buf, sr, chord.bass, 0, 0.30, 0.12, 0.048);
+  const buf = new Float32Array(Math.ceil(0.38 * sr));
+  _addSimpleCelesta(buf, sr, freq, 0, 0.34, 0.11, 0.044);
+  // 轻柔高八度竖琴泛音点缀（仅强拍与反拍）
+  if (noteIdx === 0 || noteIdx === 2) {
+    _addSimpleCelesta(buf, sr, freq * 2.0, 0.014, 0.24, 0.065, 0.014);
   }
-  const fade = Math.min(buf.length, 480);
+  if (noteIdx === 0) {
+    _addSimpleCelesta(buf, sr, chord.bass * 2.0, 0, 0.36, 0.14, 0.036);
+  }
+  const fade = Math.min(buf.length, 640);
   for (let i = 0; i < fade; i++) {
     buf[buf.length - fade + i] *= (1 - i / fade);
   }

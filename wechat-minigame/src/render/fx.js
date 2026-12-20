@@ -414,44 +414,48 @@ class FxSystem {
       this.shockwaves.push({
         x: midX,
         y: midY,
-        maxRadius: boardRect.w * (result.linesCleared >= 3 ? 0.78 : 0.56),
+        maxRadius: boardRect.w * (result.linesCleared >= 3 ? 0.44 : 0.34),
         color: tilePal.glow,
         life: 0,
-        maxLife: 0.42,
+        maxLife: 0.38,
+        burstStyle: 'radiant',
       });
       if (result.linesCleared >= 3 || isCross) {
         this.shockwaves.push({
           x: midX,
           y: midY,
-          maxRadius: boardRect.w * 0.62,
+          maxRadius: boardRect.w * 0.38,
           color: '#FFE359',
-          life: -0.05,
-          maxLife: 0.38,
+          life: -0.04,
+          maxLife: 0.36,
+          burstStyle: 'starburst',
         });
       }
     }
 
     if (result.isAllClear) {
-      this.boardAllClearFlash = 0.42;
+      this.boardAllClearFlash = 0.44;
       this.shockwaves.push({
         x: midX,
         y: midY,
-        maxRadius: Math.max(boardRect.w, boardRect.h) * 0.96,
+        maxRadius: boardRect.w * 0.54,
         color: '#FFE359',
         life: 0,
-        maxLife: 0.58,
+        maxLife: 0.52,
+        burstStyle: 'starburst',
       });
       this.shockwaves.push({
         x: midX,
         y: midY,
-        maxRadius: Math.max(boardRect.w, boardRect.h) * 0.76,
+        maxRadius: boardRect.w * 0.42,
         color: '#5CEBFF',
-        life: -0.06,
-        maxLife: 0.52,
+        life: -0.05,
+        maxLife: 0.46,
+        burstStyle: 'radiant',
       });
       this.spawnPraise(STRINGS.PRAISE_ALL_CLEAR, midX, midY - 30, '#FFE359', 46, { hero: true, tilt: -0.05 });
-      this.spawnConfetti(midX, midY, 52);
-      this._spawnStarFountain(midX, midY, 18);
+      this.spawnConfetti(midX, midY, 54);
+      this._spawnStarFountain(midX, midY, 20);
     } else if (result.linesCleared >= 5 || combo >= 7) {
       this.spawnPraise(STRINGS.PRAISE_GODLIKE || STRINGS.PRAISE_UNSTOPPABLE, midX, midY - 28, '#FFE359', 44, { hero: true, tilt: -0.06 });
     } else if (result.linesCleared >= 4 || combo >= 5) {
@@ -503,6 +507,8 @@ class FxSystem {
         maxLife: 0.44 + Math.random() * 0.24,
         rot: Math.random() * Math.PI * 2,
         vrot: (Math.random() < 0.5 ? -1 : 1) * (8 + Math.random() * 9),
+        tumble: Math.random() * Math.PI * 2,
+        vtumble: (Math.random() < 0.5 ? -1 : 1) * (10 + Math.random() * 10),
         gravity: 560,
         kind: 'cube',
       });
@@ -638,18 +644,20 @@ class FxSystem {
     this.shockwaves.push({
       x: midX,
       y: midY,
-      maxRadius: boardRect.w * 0.78,
+      maxRadius: boardRect.w * 0.50,
       color: '#5CEBFF',
       life: 0,
-      maxLife: 0.48,
+      maxLife: 0.44,
+      burstStyle: 'starburst',
     });
     this.shockwaves.push({
       x: midX,
       y: midY,
-      maxRadius: boardRect.w * 0.56,
+      maxRadius: boardRect.w * 0.38,
       color: '#FFE359',
-      life: -0.05,
-      maxLife: 0.42,
+      life: -0.04,
+      maxLife: 0.38,
+      burstStyle: 'radiant',
     });
     for (const cell of clearedCells) {
       const cx = boardRect.x + (cell.c + 0.5) * cellSize;
@@ -838,6 +846,7 @@ class FxSystem {
       p.y += p.vy * dt;
       p.vy += (p.gravity !== undefined ? p.gravity : 460) * dt;
       p.rot += p.vrot * dt;
+      if (p.vtumble) p.tumble = (p.tumble || 0) + p.vtumble * dt;
       const ratio = p.life / p.maxLife;
       p.alpha = p.kind === 'mist' ? (1 - ratio) * 0.38 : 1 - ratio * ratio;
     }

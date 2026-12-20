@@ -97,12 +97,25 @@ function drawBeveledTile(ctx, x, y, size, colorKey, opts) {
   ctx.closePath();
   ctx.fill();
 
-  // 内面轻量柔和光泽（无 createLinearGradient 开销）
+  // 内面立体玻璃高光与底影（对标原版圆润晶莹糖果方块质感，零渐变分配保 60fps）
   const innerS = s - b * 2;
-  ctx.fillStyle = 'rgba(255,255,255,0.16)';
-  ctx.fillRect(tx + b, ty + b, innerS, innerS * 0.42);
-  ctx.fillStyle = 'rgba(0,0,0,0.07)';
-  ctx.fillRect(tx + b, ty + b + innerS * 0.65, innerS, innerS * 0.35);
+  ctx.fillStyle = 'rgba(255,255,255,0.22)';
+  ctx.fillRect(tx + b, ty + b, innerS, innerS * 0.44);
+  ctx.fillStyle = 'rgba(255,255,255,0.34)';
+  ctx.fillRect(tx + b + 1, ty + b + 1, innerS * 0.46, Math.max(2, innerS * 0.16));
+  ctx.fillStyle = 'rgba(0,0,0,0.09)';
+  ctx.fillRect(tx + b, ty + b + innerS * 0.66, innerS, innerS * 0.34);
+
+  // 左上角斜切高光折线点睛（原版 3D 方块极具辨识度的通透光泽）
+  ctx.fillStyle = 'rgba(255,255,255,0.52)';
+  ctx.beginPath();
+  ctx.arc(tx + b * 0.72, ty + b * 0.72, Math.max(1.2, s * 0.045), 0, Math.PI * 2);
+  ctx.fill();
+
+  // 极细外轮廓微压边增强棋盘堆叠立体层次
+  ctx.strokeStyle = 'rgba(0,0,0,0.18)';
+  ctx.lineWidth = 0.9;
+  ctx.strokeRect(tx + 0.45, ty + 0.45, s - 0.9, s - 0.9);
 
   // 落块瞬间斜向高光扫过
   if (opts && opts.glossProgress !== undefined && opts.glossProgress < 1) {
@@ -129,19 +142,19 @@ function drawBeveledTile(ctx, x, y, size, colorKey, opts) {
     ctx.fillRect(tx, ty, s, s);
   }
 
-  // A05 即将消除行/列的颜色接管高能脉冲外框 + 十字交叉点白金爆亮
+  // A05 即将消除行/列的颜色接管高能内发光 + 十字交叉点白金爆亮（柔和晶莹，摒弃生硬白线框）
   if (opts && opts.crossGlow) {
-    ctx.fillStyle = 'rgba(255,255,240,0.46)';
+    ctx.fillStyle = 'rgba(255,255,235,0.52)';
     ctx.fillRect(tx + 1, ty + 1, s - 2, s - 2);
-    ctx.strokeStyle = '#FFFCE0';
-    ctx.lineWidth = 3;
-    ctx.strokeRect(tx + 1, ty + 1, s - 2, s - 2);
+    ctx.strokeStyle = 'rgba(255,252,214,0.95)';
+    ctx.lineWidth = 2.4;
+    ctx.strokeRect(tx + 1.2, ty + 1.2, s - 2.4, s - 2.4);
   } else if (opts && opts.glow) {
     const gPulse = opts.glowPulse !== undefined ? opts.glowPulse : 0.7;
-    ctx.fillStyle = `rgba(255,255,255,${0.12 + gPulse * 0.14})`;
+    ctx.fillStyle = `rgba(255,255,255,${0.16 + gPulse * 0.16})`;
     ctx.fillRect(tx + 1, ty + 1, s - 2, s - 2);
-    ctx.strokeStyle = `rgba(255,255,255,${0.72 + gPulse * 0.28})`;
-    ctx.lineWidth = 2.2;
+    ctx.strokeStyle = `rgba(255,255,255,${0.55 + gPulse * 0.35})`;
+    ctx.lineWidth = 1.6;
     ctx.strokeRect(tx + 1, ty + 1, s - 2, s - 2);
   }
 
@@ -303,9 +316,17 @@ function drawEmbeddedGemTile(ctx, x, y, size, colorKey, gemType, opts) {
   ctx.closePath();
   ctx.fill();
 
-  ctx.fillStyle = '#4A3110';
+  ctx.fillStyle = '#3C2509';
   ctx.fillRect(tx + b, ty + b, s - b * 2, s - b * 2);
-  drawGemIcon(ctx, tx + s / 2, ty + s / 2, s * 0.34, gemType);
+  ctx.strokeStyle = 'rgba(255,228,150,0.35)';
+  ctx.lineWidth = 1;
+  ctx.strokeRect(tx + b + 0.5, ty + b + 0.5, s - b * 2 - 1, s - b * 2 - 1);
+  drawGemIcon(ctx, tx + s / 2, ty + s / 2, s * 0.37, gemType);
+  // 宝石箱左上角金属铆钉微光
+  ctx.fillStyle = 'rgba(255,246,204,0.62)';
+  ctx.beginPath();
+  ctx.arc(tx + b * 0.55, ty + b * 0.55, Math.max(1.1, s * 0.036), 0, Math.PI * 2);
+  ctx.fill();
 
   if (opts && opts.flashAlpha > 0) {
     ctx.fillStyle = `rgba(255,255,255,${Math.min(1, opts.flashAlpha)})`;
