@@ -1,7 +1,7 @@
 {
-  "description": "方块爆破大师 · 正式商业化开发版 v1.4.0 (wx/release/v1.4-r7-flagship-official)",
+  "description": "方块爆破大师 · R8 温润柔和刷刷刷音效实验版 (wx/exp/v1.4-silky-swoosh-audio)",
   "compileType": "game",
-  "appid": "wxc7fd8fd8b4292315",
+  "appid": "wx91b93b31d0145e09",
   "projectname": "方块爆破大师",
   "setting": {
     "es6": true,

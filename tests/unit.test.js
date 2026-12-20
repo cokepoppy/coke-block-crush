@@ -18,7 +18,7 @@ const { computeLayout, checkCapsuleSafe, rectsOverlap } = require('../wechat-min
 const { MONET_PUZZLE_96, MONET_PUZZLE_TOTAL } = require('../wechat-minigame/src/render/monetPortrait');
 const { FxSystem, MAX_PARTICLES } = require('../wechat-minigame/src/render/fx');
 const { findTraySlotForTouch, computeDragLiftY, resolveMagneticSnap } = require('../wechat-minigame/src/main');
-const { SoundEngine, SFX_MANIFEST, VOICE_MANIFEST, COMBO_CHORD_SEMITONES, COMBO_SCALE_HZ, GEM_SCALE_HZ, MASTER_LPF_HZ, renderSfxBuffer, renderBgmStepBuffer } = require('../wechat-minigame/src/audio/soundEngine');
+const { SoundEngine, SFX_MANIFEST, VOICE_MANIFEST, COMBO_CHORD_SEMITONES, COMBO_SCALE_HZ, GEM_SCALE_HZ, MASTER_LPF_HZ, BGM_STEP_MS, BGM_LPF_HZ, BGM_ATTACK_SEC, GEM_STAGGER_MIN_MS, renderSfxBuffer, renderBgmStepBuffer } = require('../wechat-minigame/src/audio/soundEngine');
 
 const results = [];
 
@@ -40,11 +40,11 @@ function runTest(name, fn) {
 }
 
 async function main() {
-  // 1. 正式已过审 AppID wxc7fd8fd8b4292315、官方名称「方块爆破大师」与真实流量主广告位结构校验
-  await runTest('WeChat project.config.json official AppID wxc7fd8fd8b4292315, name 方块爆破大师 & real adUnitIds', () => {
+  // 1. 实验分支测试号 AppID wx91b93b31d0145e09、官方名称「方块爆破大师」与真实流量主广告位结构校验
+  await runTest('WeChat project.config.json test AppID wx91b93b31d0145e09, name 方块爆破大师 & real adUnitIds', () => {
     const cfgPath = path.join(__dirname, '..', 'wechat-minigame', 'project.config.json');
     const cfg = JSON.parse(fs.readFileSync(cfgPath, 'utf8'));
-    assert.strictEqual(cfg.appid, 'wxc7fd8fd8b4292315');
+    assert.strictEqual(cfg.appid, 'wx91b93b31d0145e09');
     assert.strictEqual(cfg.projectname, '方块爆破大师');
     assert.strictEqual(cfg.compileType, 'game');
 
@@ -1386,10 +1386,10 @@ async function main() {
     assert.strictEqual(jpgBuf[1], 0xd8, 'Share card must be valid JPEG (0xD8)');
     assert.ok(jpgBuf.length > 5000 && jpgBuf.length <= 40 * 1024, `Share card size out of range: ${jpgBuf.length} B`);
 
-    // 校验正式已过审 AppID 与真实双流量主广告位结构零退化
+    // 校验实验分支测试号 AppID 与真实双流量主广告位结构零退化
     const cfgPath = path.join(__dirname, '..', 'wechat-minigame', 'project.config.json');
     const cfg = JSON.parse(fs.readFileSync(cfgPath, 'utf8'));
-    assert.strictEqual(cfg.appid, 'wxc7fd8fd8b4292315');
+    assert.strictEqual(cfg.appid, 'wx91b93b31d0145e09');
     assert.strictEqual(DEFAULT_AD_IDS.rewardedVideo, 'adunit-bc30a4b0ccc799b1');
     assert.strictEqual(DEFAULT_AD_IDS.interstitial, 'adunit-edd3608db43734cb');
     assert.strictEqual(DEFAULT_AD_IDS.banner, '');
@@ -1620,14 +1620,15 @@ async function main() {
     }
   });
 
-  // 32. R7 反金属化 / 去“打铁声”声学门禁（27 条器乐 MP3 2.8–6.5kHz 占比 < 2%、零非整数金属泛音、150–2400Hz 温润占比 >= 85%）
-  await runTest('R7 Anti-Metallic Organic Audio Gate: all 27 instrumental MP3s zero metallic spikes & <= 180 KB pack', () => {
+  // 32. R8 温润柔和「刷刷刷」反金属/反 duang/纯 CBR 声学门禁（27 条器乐 MP3 低频不过载、高频零尖峰、全 33 条 <= 180 KB）
+  await runTest('R8 Silky-Swoosh Anti-Metallic & Anti-Duang Gate: 27 pure-CBR MP3s zero spikes, light bass & <= 180 KB', () => {
     const { execFileSync } = require('child_process');
     const sfxDir = path.join(__dirname, '..', 'wechat-minigame', 'assets', 'sfx');
-    const synthSrc = fs.readFileSync(path.join(__dirname, '..', 'scripts', 'generate-r7-organic-audio.py'), 'utf8');
-    // 静态扫描：严禁引入非整数金属泛音比或金属钟琴函数
-    assert.ok(!/def\s+crystal_bell_note\b/.test(synthSrc), 'R7 synth must abolish crystal_bell_note');
-    assert.ok(!/\b2\.756\b|\b3\.98\b|\b5\.4\b/.test(synthSrc.replace(/"""[\s\S]*?"""/g, '')), 'R7 synth code must not use inharmonic metallic partial ratios');
+    const synthSrc = fs.readFileSync(path.join(__dirname, '..', 'scripts', 'generate-r8-silky-audio.py'), 'utf8');
+    // 静态扫描：严禁引入非整数金属泛音比或金属钟琴函数，且必须输出纯 CBR 无 Xing/ID3 帧
+    assert.ok(!/def\s+crystal_bell_note\b/.test(synthSrc), 'R8 synth must abolish crystal_bell_note');
+    assert.ok(!/\b2\.756\b|\b3\.98\b|\b5\.4\b/.test(synthSrc.replace(/"""[\s\S]*?"""/g, '')), 'R8 synth code must not use inharmonic metallic partial ratios');
+    assert.ok(synthSrc.includes('-write_xing') && synthSrc.includes('-id3v2_version'), 'R8 synth must emit pure headerless CBR MP3s');
 
     const instrumentalFiles = Object.values(SFX_MANIFEST);
     assert.strictEqual(instrumentalFiles.length, 27);
@@ -1638,7 +1639,13 @@ async function main() {
     }
     assert.ok(totalBytes <= 180 * 1024, `Total 33 MP3 size ${totalBytes} B exceeds 180 KB`);
 
-    // 简易 radix-2 FFT 检测全部 27 条器乐 MP3 的频谱分布（2.8-6.5kHz 金属刺耳带 < 2%，且无高 Q 尖刺）
+    // 校验 27 条器乐 MP3 均为纯 CBR 帧头 (0xFF 0xFB / 0xE0 sync，无 ID3v2)
+    for (const file of instrumentalFiles) {
+      const hdr = fs.readFileSync(path.join(sfxDir, file)).subarray(0, 2);
+      assert.ok(hdr[0] === 0xff && (hdr[1] & 0xe0) === 0xe0, `${file} must be headerless pure CBR MP3 (got ${hdr.toString('hex')})`);
+    }
+
+    // 简易 radix-2 FFT 检测全部 27 条器乐 MP3 的频谱分布（低频 <260Hz 不轰鸣、2.8-6.5kHz < 1.5%、零高 Q 尖刺）
     function fft(re, im) {
       const n = re.length;
       for (let i = 1, j = 0; i < n; i++) {
@@ -1690,6 +1697,7 @@ async function main() {
       fft(re, im);
 
       let totalPow = 1e-18;
+      let bassPow = 0;
       let warmPow = 0;
       let metalPow = 0;
       let maxMetalBinPow = 0;
@@ -1698,19 +1706,111 @@ async function main() {
         const fHz = (k * sr) / n;
         const p = re[k] * re[k] + im[k] * im[k];
         totalPow += p;
+        if (fHz >= 120 && fHz < 260) bassPow += p;
         if (fHz >= 120 && fHz <= 2400) warmPow += p;
         if (fHz >= 2800 && fHz <= 6500) {
           metalPow += p;
           if (p > maxMetalBinPow) maxMetalBinPow = p;
         }
       }
+      const bassPct = (bassPow / totalPow) * 100;
       const metalPct = (metalPow / totalPow) * 100;
       const warmPct = (warmPow / totalPow) * 100;
       const peakMetalPct = (maxMetalBinPow / totalPow) * 100;
 
-      assert.ok(metalPct < 2.0, `${file} 2.8-6.5kHz metallic band ${metalPct.toFixed(2)}% >= 2.0%`);
-      assert.ok(peakMetalPct < 0.5, `${file} has sharp high-Q spike in 2.8-6.5kHz (${peakMetalPct.toFixed(3)}%)`);
-      assert.ok(warmPct >= 85.0, `${file} warm 120-2400Hz band ${warmPct.toFixed(1)}% < 85.0%`);
+      assert.ok(bassPct < 10.0, `${file} 120-260Hz bass bloat ${bassPct.toFixed(2)}% >= 10.0%`);
+      assert.ok(metalPct < 1.5, `${file} 2.8-6.5kHz metallic band ${metalPct.toFixed(2)}% >= 1.5%`);
+      assert.ok(peakMetalPct < 0.2, `${file} has sharp high-Q spike in 2.8-6.5kHz (${peakMetalPct.toFixed(3)}%)`);
+      assert.ok(warmPct >= 88.0, `${file} warm 120-2400Hz band ${warmPct.toFixed(1)}% < 88.0%`);
+    }
+  });
+
+  // 33. R8 SoundEngine 微信真机防回退加固、>=40ms 并发错峰节流与丝绒呼吸垫 BGM 门禁
+  await runTest('R8 SoundEngine: WeChat zero-synth-fallback, useWebAudioImplement, >=40ms gem stagger & velvet pad BGM', () => {
+    // 1. 丝绒呼吸氛围垫 BGM 门禁：起音 >= 120ms、低通 < 1100Hz、峰值极轻 <= -26dB
+    assert.ok(BGM_ATTACK_SEC >= 0.12, `BGM attack ${BGM_ATTACK_SEC}s must be >= 0.12s`);
+    assert.ok(BGM_LPF_HZ < 1100, `BGM LPF ${BGM_LPF_HZ}Hz must be < 1100Hz`);
+    assert.ok(BGM_STEP_MS >= 1000, `BGM step ${BGM_STEP_MS}ms should breathe slowly without discrete pluck`);
+    assert.ok(GEM_STAGGER_MIN_MS >= 40, `GEM_STAGGER_MIN_MS must be >= 40ms`);
+
+    const bgm = renderBgmStepBuffer(0, 44100);
+    let pk = 0;
+    for (let i = 0; i < bgm.length; i++) {
+      const a = Math.abs(bgm[i]);
+      if (a > pk) pk = a;
+    }
+    const peakDb = 20 * Math.log10(pk + 1e-12);
+    assert.ok(peakDb <= -26.0, `Velvet BGM peak ${peakDb.toFixed(1)} dB must be <= -26 dB`);
+    // 起音前 15ms 必须极度柔和（峰值 < 全局峰值的 5%，彻底告别弹拨起音）
+    let earlyPk = 0;
+    for (let i = 0; i < Math.floor(0.015 * 44100); i++) {
+      const a = Math.abs(bgm[i]);
+      if (a > earlyPk) earlyPk = a;
+    }
+    assert.ok(earlyPk <= pk * 0.06, `Velvet BGM early 15ms peak ${earlyPk} too sharp vs ${pk}`);
+
+    // 2. 连珠宝石 >= 40ms 错峰节流与温和衰减增益校验
+    let fakeNow = 50000;
+    const se = new SoundEngine({ nowFn: () => fakeNow });
+    const captured = [];
+    se._playAssetEvent = (ev, file, opts) => {
+      captured.push({ ev, file, opts });
+      return true;
+    };
+    for (let i = 0; i < 5; i++) se.playGemHit(i);
+    const hitDelays = captured.filter((c) => c.ev === 'gemHit').map((c) => c.opts.delayMs);
+    for (let i = 1; i < hitDelays.length; i++) {
+      assert.ok(hitDelays[i] - hitDelays[i - 1] >= 40, `gemHit stagger ${hitDelays[i] - hitDelays[i - 1]}ms < 40ms`);
+    }
+    for (let i = 0; i < 4; i++) se.playGemCollect(i);
+    const colDelays = captured.filter((c) => c.ev === 'gemCollect').map((c) => c.opts.delayMs);
+    for (let i = 1; i < colDelays.length; i++) {
+      assert.ok(colDelays[i] - colDelays[i - 1] >= 40, `gemCollect stagger ${colDelays[i] - colDelays[i - 1]}ms < 40ms`);
+    }
+
+    // 3. 微信真机链路加固：开启 useWebAudioImplement、绝不篡改 InnerAudio playbackRate、绝不静默回退旧电子合成
+    const prevWx = global.wx;
+    let createBufferCalled = 0;
+    let innerOptsSeen = null;
+    let innerRateSeen = null;
+    global.wx = {
+      setInnerAudioOption() {},
+      createWebAudioContext: () => ({
+        sampleRate: 44100,
+        currentTime: 0,
+        state: 'running',
+        destination: {},
+        createGain: () => ({ gain: { setValueAtTime() {}, value: 1 }, connect() {} }),
+        createBiquadFilter: () => ({ type: 'lowpass', frequency: { setValueAtTime() {} }, Q: { setValueAtTime() {} }, connect() {} }),
+        createBuffer: () => { createBufferCalled++; return { copyToChannel() {} }; },
+        createBufferSource: () => ({ buffer: null, playbackRate: { setValueAtTime() {}, value: 1 }, connect() {}, start() {} }),
+        decodeAudioData: (_ab, _ok, fail) => { if (fail) fail(new Error('decode fail')); },
+      }),
+      getFileSystemManager: () => ({
+        readFile: ({ fail }) => { if (fail) fail(new Error('read fail')); },
+      }),
+      createInnerAudioContext: (opts) => {
+        innerOptsSeen = opts;
+        return {
+          src: '',
+          volume: 1,
+          playbackRate: 1.25,
+          obeyMuteSwitch: true,
+          onEnded() {},
+          onError() {},
+          play() { innerRateSeen = this.playbackRate; },
+          stop() {},
+        };
+      },
+    };
+    try {
+      const wxSe = new SoundEngine();
+      wxSe.playClear(2, 10, false, false);
+      assert.ok(innerOptsSeen && innerOptsSeen.useWebAudioImplement === true, 'WeChat InnerAudio must request useWebAudioImplement: true');
+      assert.strictEqual(innerRateSeen, 1.0, 'WeChat InnerAudio must force playbackRate=1.0 to avoid iOS metallic time-stretch');
+      assert.strictEqual(createBufferCalled, 0, 'WeChat must NEVER fall back to procedural renderSfxBuffer synthesizer');
+    } finally {
+      if (prevWx === undefined) delete global.wx; else global.wx = prevWx;
     }
   });
 

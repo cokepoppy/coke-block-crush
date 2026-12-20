@@ -128,14 +128,17 @@ const GEM_HIT_FILES = [
   SFX_MANIFEST.gemHit5,
 ];
 
-// 轻快柔和 BGM（108 BPM 马林巴/拨弦点缀，比 SFX 低 ~18 dB，绝不抢戏）
+// R8 极轻柔丝绒呼吸氛围垫 BGM（超慢起音 >= 240ms、低通 < 1100 Hz、-27 dB 退居二线，彻底告别离散叮咚音符）
 const BGM_BPM = 108;
-const BGM_STEP_MS = Math.round(60000 / BGM_BPM); // ~556ms
+const BGM_STEP_MS = 1400; // 1.4s 舒缓呼吸步进，配合 1.90s 缓冲自然交叉淡化
+const BGM_LPF_HZ = 960;
+const BGM_ATTACK_SEC = 0.26;
+const GEM_STAGGER_MIN_MS = 44; // >= 40ms 错峰节流，连吃宝石呈丝滑「刷刷刷」流水感
 const BGM_CHORDS = [
-  { bass: 130.81, notes: [523.25, 659.25, 783.99, 659.25] }, // C
-  { bass: 110.00, notes: [440.00, 523.25, 659.25, 523.25] }, // Am
-  { bass: 87.31,  notes: [349.23, 440.00, 523.25, 440.00] }, // F
-  { bass: 98.00,  notes: [392.00, 493.88, 587.33, 493.88] }, // G
+  { bass: 196.00, notes: [261.63, 329.63, 392.00] }, // C warm pad (G3-C4-E4-G4)
+  { bass: 220.00, notes: [261.63, 329.63, 440.00] }, // Am warm pad
+  { bass: 174.61, notes: [261.63, 349.23, 440.00] }, // F warm pad
+  { bass: 196.00, notes: [246.94, 293.66, 392.00] }, // G warm pad
 ];
 
 /* ========================= 轻量向后兼容 DSP 导出（用于 BGM 与极端降级） ========================= */
@@ -252,31 +255,76 @@ function renderSfxBuffer(eventName, params, sampleRate) {
   return _normalizeCompact(buf, 0.75);
 }
 
+function _applyLowpass2Pole(buf, sr, cutoffHz) {
+  const fc = Math.max(80, Math.min(sr * 0.45, cutoffHz));
+  const w0 = TWO_PI * fc / sr;
+  const cosW0 = Math.cos(w0);
+  const alpha = Math.sin(w0) / Math.SQRT2; // Butterworth Q = 0.7071
+  const b0 = (1 - cosW0) * 0.5;
+  const b1 = 1 - cosW0;
+  const b2 = (1 - cosW0) * 0.5;
+  const a0 = 1 + alpha;
+  const a1 = -2 * cosW0;
+  const a2 = 1 - alpha;
+  const nb0 = b0 / a0, nb1 = b1 / a0, nb2 = b2 / a0;
+  const na1 = a1 / a0, na2 = a2 / a0;
+  let x1 = 0, x2 = 0, y1 = 0, y2 = 0;
+  for (let i = 0; i < buf.length; i++) {
+    const x0 = buf[i];
+    const y0 = nb0 * x0 + nb1 * x1 + nb2 * x2 - na1 * y1 - na2 * y2;
+    x2 = x1; x1 = x0;
+    y2 = y1; y1 = y0;
+    buf[i] = y0;
+  }
+  return buf;
+}
+
 /**
- * 极轻柔退居二线的温润花梨木马林巴/尼龙竖琴氛围 BGM 单步缓冲（比 SFX 低 ~21 dB，柔和温润零金属味）
+ * R8 极轻柔温暖丝绒呼吸氛围垫 BGM（超慢起音 260ms >= 120ms、2-pole 低通 960Hz < 1100Hz、峰值 ~ -27.5 dB）
+ * 彻底消灭离散叮咚弹拨音符，让前景温润「刷刷刷」交互音效成为绝对主角。
  */
 function renderBgmStepBuffer(stepIndex, sampleRate) {
   const sr = Math.max(8000, Math.round(sampleRate || DEFAULT_SAMPLE_RATE));
   const step = ((Math.floor(stepIndex || 0) % 16) + 16) % 16;
   const chordIdx = Math.floor(step / 4) % BGM_CHORDS.length;
-  const noteIdx = step % 4;
+  const subStep = step % 4;
   const chord = BGM_CHORDS[chordIdx];
-  const freq = chord.notes[noteIdx];
 
-  const buf = new Float32Array(Math.ceil(0.38 * sr));
-  _addSimpleCelesta(buf, sr, freq, 0, 0.34, 0.115, 0.044);
-  // 轻柔同温中频尼龙竖琴和声托底（仅强拍与反拍，绝不飙高频铁片音）
-  if (noteIdx === 0 || noteIdx === 2) {
-    _addSimpleCelesta(buf, sr, freq * 0.5, 0.012, 0.28, 0.10, 0.022);
+  const dur = 1.90;
+  const len = Math.ceil(dur * sr);
+  const buf = new Float32Array(len);
+  const invSr = 1 / sr;
+  const atkSec = BGM_ATTACK_SEC; // 260ms ultra-slow cosine breath-in
+  const relSec = 0.62;
+  const relStart = dur - relSec;
+
+  // Gently shift voicing emphasis across 4 sub-steps for seamless breathing motion (zero pluck)
+  const f1 = chord.notes[0];
+  const f2 = chord.notes[1];
+  const f3 = chord.notes[2];
+  const fAir = subStep % 2 === 0 ? f2 * 1.5 : f1 * 2.0; // capped <= 523..660 Hz
+
+  for (let i = 0; i < len; i++) {
+    const t = i * invSr;
+    let env = 1.0;
+    if (t < atkSec) {
+      env = 0.5 * (1 - Math.cos(Math.PI * (t / atkSec)));
+    } else if (t > relStart) {
+      const u = Math.min(1, (t - relStart) / relSec);
+      env = 0.5 * (1 + Math.cos(Math.PI * u));
+    }
+    // Gentle slow breathing modulation
+    const breath = 0.88 + 0.12 * Math.sin(TWO_PI * 0.45 * t);
+    const s =
+      0.34 * Math.sin(TWO_PI * chord.bass * t + 0.2) +
+      0.38 * Math.sin(TWO_PI * f1 * t) +
+      0.32 * Math.sin(TWO_PI * f2 * t + 0.7) +
+      0.24 * Math.sin(TWO_PI * f3 * t + 1.3) +
+      0.12 * Math.sin(TWO_PI * Math.min(660, fAir) * t + 2.1);
+    buf[i] = s * env * breath * 0.032; // ~ -27.5 dB peak, -32 dB RMS
   }
-  if (noteIdx === 0) {
-    _addSimpleCelesta(buf, sr, chord.bass * 2.0, 0, 0.36, 0.14, 0.036);
-  }
-  const fade = Math.min(buf.length, 640);
-  for (let i = 0; i < fade; i++) {
-    buf[buf.length - fade + i] *= (1 - i / fade);
-  }
-  return buf;
+
+  return _applyLowpass2Pole(buf, sr, BGM_LPF_HZ);
 }
 
 /* ========================= SoundEngine v5 运行时播放引擎 ========================= */
@@ -308,6 +356,23 @@ class SoundEngine {
     this._lastVoiceAt = -Infinity;
     this._lastVoicePriority = 0;
     this._nowFn = typeof o.nowFn === 'function' ? o.nowFn : () => Date.now();
+
+    // R8 并发防轰鸣与 >=40ms 错峰节流状态（让连消+多宝石化作丝滑「刷刷刷」流水）
+    this._lastGemHitScheduledAt = -Infinity;
+    this._gemHitBurstCount = 0;
+    this._lastClearAt = -Infinity;
+    this._wxAudioConfigured = false;
+    this._decodeStats = { ok: 0, fail: 0 };
+  }
+
+  _configureWxAudioOption() {
+    if (this._wxAudioConfigured || typeof wx === 'undefined') return;
+    this._wxAudioConfigured = true;
+    if (typeof wx.setInnerAudioOption === 'function') {
+      try {
+        wx.setInnerAudioOption({ obeyMuteSwitch: false, mixWithOther: true });
+      } catch (_) {}
+    }
   }
 
   /**
@@ -370,7 +435,20 @@ class SoundEngine {
         return;
       }
       if (masterGain.gain && typeof masterGain.gain.setValueAtTime === 'function') {
-        masterGain.gain.setValueAtTime(0.94, ctx.currentTime || 0);
+        masterGain.gain.setValueAtTime(0.90, ctx.currentTime || 0);
+      }
+      // R8 温和并发压限保护（防止多行消除 + 连续宝石叠加产生手机破音或 duang 轰鸣）
+      let chainHead = masterGain;
+      if (typeof ctx.createDynamicsCompressor === 'function') {
+        const comp = ctx.createDynamicsCompressor();
+        const t0 = ctx.currentTime || 0;
+        if (comp.threshold && typeof comp.threshold.setValueAtTime === 'function') comp.threshold.setValueAtTime(-7, t0);
+        if (comp.knee && typeof comp.knee.setValueAtTime === 'function') comp.knee.setValueAtTime(14, t0);
+        if (comp.ratio && typeof comp.ratio.setValueAtTime === 'function') comp.ratio.setValueAtTime(3.5, t0);
+        if (comp.attack && typeof comp.attack.setValueAtTime === 'function') comp.attack.setValueAtTime(0.010, t0);
+        if (comp.release && typeof comp.release.setValueAtTime === 'function') comp.release.setValueAtTime(0.14, t0);
+        comp.connect(masterGain);
+        chainHead = comp;
       }
       if (typeof ctx.createBiquadFilter === 'function') {
         const lpf = ctx.createBiquadFilter();
@@ -381,12 +459,12 @@ class SoundEngine {
         if (lpf.Q && typeof lpf.Q.setValueAtTime === 'function') {
           lpf.Q.setValueAtTime(MASTER_LPF_Q, ctx.currentTime || 0);
         }
-        lpf.connect(masterGain);
+        lpf.connect(chainHead);
         masterGain.connect(ctx.destination);
         this._masterInput = lpf;
       } else {
         masterGain.connect(ctx.destination);
-        this._masterInput = masterGain;
+        this._masterInput = chainHead;
       }
     } catch (_) {
       this._masterInput = ctx.destination;
@@ -437,23 +515,40 @@ class SoundEngine {
 
     let promise = null;
 
-    // 1) 微信小游戏：wx.getFileSystemManager().readFile() + WebAudio decodeAudioData()
+    // 1) 微信小游戏：wx.getFileSystemManager().readFile() + WebAudio decodeAudioData()（slice(0) 防 ArrayBuffer detach）
     if (typeof wx !== 'undefined' && typeof wx.getFileSystemManager === 'function') {
       promise = new Promise((resolve) => {
         try {
           const fsm = wx.getFileSystemManager();
-          fsm.readFile({
-            filePath: url,
-            success: (res) => {
-              const ab = res && res.data;
-              this._decodeArrayBuffer(ctx, ab).then((buf) => {
-                if (buf) this._decodedBuffers.set(assetFile, buf);
-                resolve(buf || null);
-              });
-            },
-            fail: () => resolve(null),
-          });
+          const tryRead = (filePath, allowLeadingSlashRetry) => {
+            fsm.readFile({
+              filePath,
+              success: (res) => {
+                const raw = res && res.data;
+                const ab = raw && typeof raw.slice === 'function' ? raw.slice(0) : raw;
+                this._decodeArrayBuffer(ctx, ab).then((buf) => {
+                  if (buf) {
+                    this._decodedBuffers.set(assetFile, buf);
+                    this._decodeStats.ok += 1;
+                  } else {
+                    this._decodeStats.fail += 1;
+                  }
+                  resolve(buf || null);
+                });
+              },
+              fail: () => {
+                if (allowLeadingSlashRetry && !filePath.startsWith('/')) {
+                  tryRead('/' + filePath, false);
+                } else {
+                  this._decodeStats.fail += 1;
+                  resolve(null);
+                }
+              },
+            });
+          };
+          tryRead(url, true);
         } catch (_) {
+          this._decodeStats.fail += 1;
           resolve(null);
         }
       });
@@ -528,40 +623,73 @@ class SoundEngine {
     if (typeof wx === 'undefined' || typeof wx.createInnerAudioContext !== 'function') {
       return false;
     }
+    this._configureWxAudioOption();
     const url = this._resolveAssetUrl(assetFile);
     if (!url) return false;
+
+    const releaseSlot = (slot) => {
+      if (!slot) return;
+      slot.busy = false;
+      if (slot.busyTimer && typeof clearTimeout === 'function') {
+        clearTimeout(slot.busyTimer);
+        slot.busyTimer = null;
+      }
+    };
 
     const trigger = () => {
       try {
         let slot = this._innerAudioPool.find((item) => !item.busy);
         if (!slot && this._innerAudioPool.length < MAX_INNER_AUDIO_POOL) {
-          const inner = wx.createInnerAudioContext();
-          slot = { inner, busy: false };
+          let inner = null;
+          try {
+            inner = wx.createInnerAudioContext({ useWebAudioImplement: true });
+          } catch (_) {
+            inner = wx.createInnerAudioContext();
+          }
+          if (!inner) return false;
+          try {
+            if ('obeyMuteSwitch' in inner) inner.obeyMuteSwitch = false;
+          } catch (_) {}
+          slot = { inner, busy: false, busyTimer: null, lastSrc: '' };
           if (typeof inner.onEnded === 'function') {
-            inner.onEnded(() => { slot.busy = false; });
+            inner.onEnded(() => releaseSlot(slot));
           }
           if (typeof inner.onError === 'function') {
-            inner.onError(() => { slot.busy = false; });
+            inner.onError(() => releaseSlot(slot));
           }
           this._innerAudioPool.push(slot);
         }
         if (!slot) {
           slot = this._innerAudioPool[0];
+          releaseSlot(slot);
           if (slot && slot.inner && typeof slot.inner.stop === 'function') {
-            slot.inner.stop();
+            try { slot.inner.stop(); } catch (_) {}
           }
         }
         if (!slot || !slot.inner) return false;
+        if (slot.lastSrc && slot.lastSrc !== url && typeof slot.inner.stop === 'function') {
+          try { slot.inner.stop(); } catch (_) {}
+        }
         slot.busy = true;
+        slot.lastSrc = url;
         slot.inner.src = url;
         if (opts && opts.gain !== undefined) {
           slot.inner.volume = Math.max(0, Math.min(1, opts.gain));
         }
-        if (opts && opts.playbackRate !== undefined && 'playbackRate' in slot.inner) {
-          slot.inner.playbackRate = opts.playbackRate;
+        // R8 真机反金属加固：InnerAudioContext 严禁对短音效施加非 1.0 变速，避免 iOS AVPlayer 时间拉伸产生金属电音
+        if ('playbackRate' in slot.inner) {
+          slot.inner.playbackRate = 1.0;
         }
         if (typeof slot.inner.play === 'function') {
           slot.inner.play();
+        }
+        // 安全释放兜底：部分 iOS 微信版本对 <150ms 短音效偶发漏回调 onEnded，防止复用池卡死
+        if (slot.busy && typeof setTimeout === 'function') {
+          if (slot.busyTimer && typeof clearTimeout === 'function') clearTimeout(slot.busyTimer);
+          slot.busyTimer = setTimeout(() => releaseSlot(slot), 1200);
+          if (slot.busyTimer && typeof slot.busyTimer.unref === 'function') {
+            slot.busyTimer.unref();
+          }
         }
         return true;
       } catch (_) {
@@ -593,28 +721,24 @@ class SoundEngine {
 
     const ctx = this._ensureContext();
 
-    // 1) 命中已预解码 WebAudio AudioBuffer：零延迟并发播放
+    // 1) 命中已预解码 WebAudio AudioBuffer：零延迟并发播放真实 CBR MP3
     if (ctx && this._decodedBuffers.has(assetFile)) {
       if (this._playDecodedBuffer(ctx, this._decodedBuffers.get(assetFile), o)) {
         return true;
       }
     }
 
-    // 2) 微信端若 WebAudio 未解码完成或不可用：优先触发异步解码，同时用 InnerAudioContext 复用池兜底即时发声
+    // 2) 微信真机环境：严格只播真实 MP3（后台触发 WebAudio 解码 + 即时走 useWebAudioImplement InnerAudio 池），
+    //    绝不静默回退到旧电子合成器 renderSfxBuffer()！
     if (typeof wx !== 'undefined') {
+      this._configureWxAudioOption();
       if (ctx && typeof ctx.decodeAudioData === 'function' && typeof wx.getFileSystemManager === 'function') {
-        this._loadDecodedAsset(assetFile).then((buf) => {
-          if (buf && !this._innerAudioPool.length) {
-            this._playDecodedBuffer(ctx, buf, o);
-          }
-        });
+        this._loadDecodedAsset(assetFile);
       }
-      if (this._playViaWxInnerAudioPool(assetFile, o)) {
-        return true;
-      }
+      return this._playViaWxInnerAudioPool(assetFile, o);
     }
 
-    // 3) 浏览器 HTTP/HTTPS：异步加载解码并播放
+    // 3) 浏览器 HTTP/HTTPS：异步加载解码并播放真实 MP3
     const url = this._resolveAssetUrl(assetFile);
     if (ctx && url && typeof fetch === 'function' && typeof ctx.decodeAudioData === 'function') {
       this._loadDecodedAsset(assetFile).then((buf) => {
@@ -625,7 +749,7 @@ class SoundEngine {
       return true;
     }
 
-    // 4) 离线/内联 HTML/单测环境：若有 WebAudio 且支持 createBuffer/oscillator 则静默优雅降级，绝不抛错
+    // 4) 仅离线/无 URL/单测极端降级环境才允许走轻量本地缓冲，绝不影响微信真机
     if (ctx && typeof ctx.createBuffer === 'function' && typeof ctx.createBufferSource === 'function' && o.category !== 'voice') {
       try {
         const sr = ctx.sampleRate || DEFAULT_SAMPLE_RATE;
@@ -671,6 +795,7 @@ class SoundEngine {
   }
 
   unlock() {
+    this._configureWxAudioOption();
     const ctx = this._ensureContext();
     this.preloadAll();
     if (ctx && this.bgmEnabled && !this._bgmTimer) {
@@ -781,8 +906,8 @@ class SoundEngine {
   playPickup(cellCount) {
     const count = Math.max(1, Number(cellCount) || 4);
     this._playAssetEvent('pickup', SFX_MANIFEST.pickup, {
-      gain: 0.88,
-      playbackRate: count >= 6 ? 0.94 : 1.0,
+      gain: 0.84,
+      playbackRate: 1.0,
       delayMs: 0,
       category: 'ops',
       params: { cellCount: count },
@@ -793,7 +918,7 @@ class SoundEngine {
     const count = Math.max(1, Number(cellCount) || 4);
     const isBig = count >= 6;
     this._playAssetEvent('place', isBig ? SFX_MANIFEST.placeBig : SFX_MANIFEST.place, {
-      gain: isBig ? 0.94 : 0.88,
+      gain: isBig ? 0.86 : 0.82,
       playbackRate: 1.0,
       delayMs: 0,
       category: 'ops',
@@ -803,7 +928,7 @@ class SoundEngine {
 
   playInvalid() {
     this._playAssetEvent('invalid', SFX_MANIFEST.invalid, {
-      gain: 0.82,
+      gain: 0.78,
       playbackRate: 1.0,
       delayMs: 0,
       category: 'ops',
@@ -815,33 +940,34 @@ class SoundEngine {
     const lines = Math.max(1, Math.min(6, Math.round(linesCleared || 1)));
     const cmb = Math.max(1, Math.round(combo || 1));
     const cross = !!isCross;
+    this._lastClearAt = this._nowFn();
 
-    // Combo 1..8 对应 clear_c1..c8.mp3；Combo 9+ 继续沿 clear_c8.mp3 以半音倍率上扬
+    // Combo 1..8 对应 clear_c1..c8.mp3；Combo 9+ 继续沿 clear_c8.mp3 以温柔半音倍率上扬
     const fileIdx = Math.min(CLEAR_COMBO_FILES.length - 1, cmb - 1);
     const assetFile = CLEAR_COMBO_FILES[fileIdx];
-    const extraSemitones = Math.max(0, Math.min(7, cmb - CLEAR_COMBO_FILES.length));
+    const extraSemitones = Math.max(0, Math.min(5, cmb - CLEAR_COMBO_FILES.length));
     const playbackRate = Number(Math.pow(2, extraSemitones / 12).toFixed(4));
 
     this._playAssetEvent('clear', assetFile, {
-      gain: lines >= 3 || cross || cmb >= 5 ? 1.0 : 0.94,
+      gain: lines >= 3 || cross || cmb >= 5 ? 1.0 : 0.92,
       playbackRate,
       delayMs: 0,
       category: 'clear',
       params: { linesCleared: lines, combo: cmb, isCross: cross, isAllClear: !!isAllClear },
     });
 
-    // 多行 / 十字同消叠加清脆水花爆散 + 璀璨上行微琶音星芒（+14ms 紧贴顿帧释放爆发！）
+    // 多行 / 十字同消叠加宽幅立体声丝绸长拂「唰——」（+14ms 卡点，温和控益、原速保真防变调）
     if (lines >= 2 || cross) {
       this._playAssetEvent('clearMultiLayer', SFX_MANIFEST.clearMultiLayer, {
-        gain: lines >= 3 || cross ? 0.94 : 0.80,
-        playbackRate: Number(Math.min(1.26, 1.0 + Math.max(0, cmb - 1) * 0.018).toFixed(4)),
+        gain: isAllClear ? 0.56 : (lines >= 3 || cross ? 0.72 : 0.62),
+        playbackRate: 1.0,
         delayMs: 14,
         category: 'clear',
         params: { linesCleared: lines, combo: cmb, isCross: cross },
       });
     }
 
-    // v8 黄金卡点激昂游戏播音员人声播报（+40~48ms 与消除和弦星芒严丝合缝；全清时让位给高优先级 playAllClear）
+    // v8 黄金卡点激昂游戏播音员人声播报（+40~48ms 与消除丝绸清风严丝合缝；全清时让位给高优先级 playAllClear）
     if (!isAllClear) {
       if (cmb >= 8) {
         this._tryPlayVoice('unbelievable', { delayMs: 48, gain: 1.0 });
@@ -857,10 +983,13 @@ class SoundEngine {
 
   playGemCollect(orderIdx) {
     const idx = Math.max(0, Math.round(orderIdx || 0));
+    // R8: 至少 42ms 节流错峰 + 原速保真 + 温和衰减增益，避免与 clear_c* 叠成轰鸣或叮叮声
+    const delayMs = Math.min(252, idx * 42);
+    const gain = Number(Math.max(0.38, 0.56 - idx * 0.04).toFixed(3));
     this._playAssetEvent('gemCollect', SFX_MANIFEST.gemBreak, {
-      gain: 0.82,
-      playbackRate: Number((1.0 + Math.min(5, idx) * 0.03).toFixed(4)),
-      delayMs: Math.min(120, idx * 18),
+      gain,
+      playbackRate: 1.0,
+      delayMs,
       category: 'gem',
       params: { orderIdx: idx },
     });
@@ -869,12 +998,30 @@ class SoundEngine {
   playGemHit(orderIdx) {
     const idx = Math.max(0, Math.round(orderIdx || 0));
     const fileIdx = Math.min(GEM_HIT_FILES.length - 1, idx);
-    const extraSteps = Math.max(0, Math.min(4, idx - (GEM_HIT_FILES.length - 1)));
+    const extraSteps = Math.max(0, Math.min(3, idx - (GEM_HIT_FILES.length - 1)));
     const playbackRate = Number(Math.pow(2, extraSteps / 12).toFixed(4));
+
+    // R8: >= 44ms 错峰节流，让多颗宝石连入汇成丝滑温柔的「刷刷刷刷刷」流水感
+    const now = this._nowFn();
+    const earliestAt = this._lastGemHitScheduledAt + GEM_STAGGER_MIN_MS;
+    const scheduledAt = Math.max(now, earliestAt);
+    const delayMs = Math.min(260, Math.max(0, Math.round(scheduledAt - now)));
+    if (now - this._lastGemHitScheduledAt > 260) {
+      this._gemHitBurstCount = 0;
+    } else {
+      this._gemHitBurstCount += 1;
+    }
+    this._lastGemHitScheduledAt = now + delayMs;
+
+    // 若刚触发 clear_c*，对重叠宝石轻度让位控益，绝不叠成轰隆隆或刺耳连叮
+    const nearClear = now - this._lastClearAt < 180;
+    const baseGain = nearClear ? 0.68 : 0.76;
+    const gain = Number(Math.max(0.50, baseGain - Math.min(4, this._gemHitBurstCount) * 0.04).toFixed(3));
+
     this._playAssetEvent('gemHit', GEM_HIT_FILES[fileIdx], {
-      gain: 0.90,
+      gain,
       playbackRate,
-      delayMs: 0,
+      delayMs,
       category: 'gem',
       params: { orderIdx: idx },
     });
@@ -955,6 +1102,10 @@ module.exports = {
   GEM_SCALE_HZ,
   MASTER_LPF_HZ,
   MASTER_LPF_Q,
+  BGM_STEP_MS,
+  BGM_LPF_HZ,
+  BGM_ATTACK_SEC,
+  GEM_STAGGER_MIN_MS,
   renderSfxBuffer,
   renderBgmStepBuffer,
 };
