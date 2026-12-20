@@ -66,17 +66,64 @@ const ASSIST_PROFILES = {
   },
   rescue: {
     assistChance: 0.98,
-    synergyChance: 0.85,
+    synergyChance: 0.88,
+    tripleChainChance: 0.78,
     guaranteeSolvable: true,
     allowTier3: false,
-    allClearBonus: 480,
-    multiLineBonus: 210,
-    crossClearBonus: 165,
+    allClearBonus: 490,
+    multiLineBonus: 215,
+    crossClearBonus: 175,
     singleLineBonus: 98,
     finisherWeight: 0.95,
     topK: 2,
   },
+  // R5 经典模式四相心流波浪档位（爽玩开局 → 升温连击 → 高压博弈 → 救盘大爆破）
+  classic_opener: {
+    assistChance: 0.92,
+    synergyChance: 0.78,
+    tripleChainChance: 0.65,
+    guaranteeSolvable: true,
+    allowTier3: false,
+    allClearBonus: 460,
+    multiLineBonus: 205,
+    crossClearBonus: 175,
+    singleLineBonus: 88,
+    finisherWeight: 0.88,
+    topK: 2,
+  },
+  classic_surge: {
+    assistChance: 0.82,
+    synergyChance: 0.68,
+    tripleChainChance: 0.56,
+    guaranteeSolvable: true,
+    allowTier3: true,
+    allClearBonus: 390,
+    multiLineBonus: 185,
+    crossClearBonus: 165,
+    singleLineBonus: 74,
+    finisherWeight: 0.76,
+    topK: 3,
+  },
+  classic_burst: {
+    assistChance: 0.90,
+    synergyChance: 0.76,
+    tripleChainChance: 0.62,
+    guaranteeSolvable: true,
+    allowTier3: true,
+    allClearBonus: 440,
+    multiLineBonus: 210,
+    crossClearBonus: 185,
+    singleLineBonus: 82,
+    finisherWeight: 0.84,
+    topK: 2,
+  },
 };
+
+// 为原有 honeymoon/assisted/balanced 补齐三步链式前瞻概率
+ASSIST_PROFILES.honeymoon.tripleChainChance = 0.82;
+ASSIST_PROFILES.assisted.tripleChainChance = 0.64;
+ASSIST_PROFILES.balanced.tripleChainChance = 0.28;
+ASSIST_PROFILES.strategic.tripleChainChance = 0.0;
 
 function createRng(seed) {
   let s = (seed >>> 0) || 123456789;
@@ -86,11 +133,23 @@ function createRng(seed) {
   };
 }
 
-function getProfileForContext(ctx) {
+function getProfileForContext(ctx, board) {
   if (ctx.isRescue) return ASSIST_PROFILES.rescue;
   if (ctx.mode === 'classic') {
-    if (ctx.score < 480) return ASSIST_PROFILES.assisted;
-    if (ctx.score < 1200) return ASSIST_PROFILES.balanced;
+    const score = ctx.score || 0;
+    const rackIdx = ctx.rackIndex || 0;
+    const occ = board ? board.countOccupied() : 0;
+    // R5 经典模式心流波浪：
+    // 1) 爽玩开局 (score < 320 或前 3 轮)
+    if (score < 320 || rackIdx < 3) return ASSIST_PROFILES.classic_opener;
+    // 2) 升温连击 (320 <= score < 950)
+    if (score < 950) return ASSIST_PROFILES.classic_surge;
+    // 3) 高压博弈与救盘大爆破波浪 (950 <= score < 1650)
+    if (score < 1650) {
+      if (occ >= 34 && rackIdx % 3 === 0) return ASSIST_PROFILES.classic_burst;
+      return ASSIST_PROFILES.balanced;
+    }
+    // 4) 大师高分段保持真实自然死局与救盘价值
     return ASSIST_PROFILES.strategic;
   }
   const baseKey = ctx.assistLevel || 'balanced';
@@ -594,10 +653,238 @@ function tryPlanSynergyPair(board, activePool, tier3Pool, profile, usedShapeIds,
   return null;
 }
 
+/**
+ * R5 三块全序列连招前瞻规划器（A -> B -> C 三步链式爽感引擎）：
+ * 在 A -> B 联动对基础上前瞻第 3 块 C，专门编排：
+ *   - 「A 补角/立消 -> B 十字/多行爆破 -> C 清场全清」梦幻三连；
+ *   - 「A 立消 -> B 多行爆破 -> C 连续再消」三步全消爽感链（rack3Clr）；
+ * 严守 1×1=0%、L1–L3 零废巨砖与同轮最多 1 块 2 格小块铁律。
+ */
+function tryPlanTripleChain(board, activePool, tier3Pool, profile, usedShapeIds, small2CountInRack) {
+  const beforeOcc = board.countOccupied();
+  if (beforeOcc < 7 || beforeOcc > 48) return null;
+
+  const stepACandidates = [];
+  for (let i = 0; i < activePool.length; i++) {
+    const sh = activePool[i];
+    const placements = board.findAllPlacements(sh);
+    if (placements.length === 0) continue;
+
+    let bestClear = null;
+    let bestArm = null;
+    const stride = placements.length > 20 ? 2 : 1;
+
+    for (let j = 0; j < placements.length; j += stride) {
+      const pos = placements[j];
+      const prev = board.previewPlacement(sh, pos.r, pos.c);
+      const rC = prev.clearRows.length;
+      const cC = prev.clearCols.length;
+      const lines = rC + cC;
+      const isCross = rC > 0 && cC > 0;
+      if (lines >= 1) {
+        const sc = lines * 130 + (isCross ? 160 : 0) + sh.cells.length * 4;
+        if (!bestClear || sc > bestClear.aScore) {
+          bestClear = { shape: sh, placement: pos, lines, isCross, aScore: sc };
+        }
+      } else {
+        const sim = board.clone();
+        sim.applyPlacement({ shape: sh, color: 'green', cellGems: {} }, pos.r, pos.c);
+        const q = sim.evaluateBoardQuality();
+        if (q.isolatedHoles > 1) continue;
+        const cp = measureCrossPotential(sim);
+        const armSc = q.nearFullBonus * 1.5 + Math.min(30, cp.crossProduct * 2.5) - q.isolatedHoles * 24 + sh.cells.length * 3;
+        if (!bestArm || armSc > bestArm.aScore) {
+          bestArm = { shape: sh, placement: pos, lines: 0, isCross: false, aScore: armSc };
+        }
+      }
+    }
+    if (bestClear) stepACandidates.push(bestClear);
+    if (bestArm) stepACandidates.push(bestArm);
+  }
+  if (stepACandidates.length === 0) return null;
+
+  const clearAs = stepACandidates.filter((x) => x.lines >= 1).sort((a, b) => b.aScore - a.aScore).slice(0, 5);
+  const armAs = stepACandidates.filter((x) => x.lines === 0).sort((a, b) => b.aScore - a.aScore).slice(0, 2);
+  const topAs = clearAs.concat(armAs);
+  const hasImmediateClearA = clearAs.length > 0;
+
+  const sleekTier3 = profile.allowTier3 ? [] : tier3Pool.filter((s) => s.id === 'h5' || s.id === 'v5');
+  let bestTriple = null;
+
+  for (let ai = 0; ai < topAs.length; ai++) {
+    const candA = topAs[ai];
+    const simA = board.clone();
+    if (!simA.applyPlacement({ shape: candA.shape, color: 'green', cellGems: {} }, candA.placement.r, candA.placement.c)) continue;
+    const occAfterA = simA.countOccupied();
+    if (occAfterA === 0) continue;
+
+    const usedSmallAfterA = small2CountInRack + (candA.shape.isSmall2 ? 1 : 0);
+    const poolB = usedSmallAfterA >= 1 ? activePool.filter((s) => !s.isSmall2) : activePool;
+    const scanB = profile.allowTier3 ? poolB : poolB.concat(sleekTier3);
+
+    const topBs = [];
+    for (let bi = 0; bi < scanB.length; bi++) {
+      const shB = scanB[bi];
+      const isT3Special = !profile.allowTier3 && shB.tier === 3;
+      const placementsB = simA.findAllPlacements(shB);
+      if (placementsB.length === 0) continue;
+
+      let bestBForShape = null;
+      const strideB = placementsB.length > 24 ? 2 : 1;
+      for (let bj = 0; bj < placementsB.length; bj += strideB) {
+        const posB = placementsB[bj];
+        const prevB = simA.previewPlacement(shB, posB.r, posB.c);
+        const rB = prevB.clearRows.length;
+        const cB = prevB.clearCols.length;
+        const linesB = rB + cB;
+        if (linesB === 0) continue;
+
+        const isCrossB = rB > 0 && cB > 0;
+        const clearedEstB = rB * BOARD_SIZE + cB * BOARD_SIZE - rB * cB;
+        const afterOccB = occAfterA + shB.cells.length - clearedEstB;
+        const isAllClearB = afterOccB <= 0;
+        if (isT3Special && !isAllClearB && linesB < 2) continue;
+
+        let bSc = linesB * 145 + (isCrossB ? 220 : 0) + (isAllClearB ? 480 : 0);
+        if (!isAllClearB && afterOccB <= 12) bSc += (14 - afterOccB) * 26;
+        if (candA.shape.id === shB.id) bSc -= 20;
+        if (!bestBForShape || bSc > bestBForShape.bScore) {
+          bestBForShape = { shape: shB, placement: posB, lines: linesB, isCross: isCrossB, isAllClear: isAllClearB, bScore: bSc };
+        }
+      }
+      if (bestBForShape) topBs.push(bestBForShape);
+    }
+
+    topBs.sort((a, b) => b.bScore - a.bScore);
+    const pickedBs = topBs.slice(0, 2);
+
+    for (let pbi = 0; pbi < pickedBs.length; pbi++) {
+      const candB = pickedBs[pbi];
+      const simB = simA.clone();
+      if (!simB.applyPlacement({ shape: candB.shape, color: 'green', cellGems: {} }, candB.placement.r, candB.placement.c)) continue;
+      const occAfterB = simB.countOccupied();
+
+      const usedSmallAfterB = usedSmallAfterA + (candB.shape.isSmall2 ? 1 : 0);
+      const poolC = usedSmallAfterB >= 1 ? activePool.filter((s) => !s.isSmall2) : activePool;
+      const scanC = profile.allowTier3 ? poolC : poolC.concat(sleekTier3);
+
+      let bestC = null;
+      if (occAfterB === 0) {
+        const cleanShape = poolC.find((s) => s.cells.length === 4 && s.id !== candA.shape.id && s.id !== candB.shape.id) || poolC[0];
+        if (cleanShape) {
+          bestC = { shape: cleanShape, placement: { r: 2, c: 2 }, lines: 0, isCross: false, isAllClear: false, cScore: 220 };
+        }
+      } else {
+        const directAcC = tryPlanAllClearStep(simB, profile);
+        if (directAcC && directAcC.isAllClear && !(usedSmallAfterB >= 1 && directAcC.shape.isSmall2)) {
+          bestC = {
+            shape: directAcC.shape,
+            placement: directAcC.placement,
+            lines: directAcC.lines,
+            isCross: directAcC.isCross,
+            isAllClear: true,
+            cScore: 860 + directAcC.lines * 140 + (directAcC.isCross ? 200 : 0),
+          };
+        } else {
+          for (let ci = 0; ci < scanC.length; ci++) {
+            const shC = scanC[ci];
+            const isT3C = !profile.allowTier3 && shC.tier === 3;
+            const placementsC = simB.findAllPlacements(shC);
+            if (placementsC.length === 0) continue;
+            const strideC = placementsC.length > 22 ? 2 : 1;
+            for (let cj = 0; cj < placementsC.length; cj += strideC) {
+              const posC = placementsC[cj];
+              const prevC = simB.previewPlacement(shC, posC.r, posC.c);
+              const rC = prevC.clearRows.length;
+              const cC = prevC.clearCols.length;
+              const linesC = rC + cC;
+              if (linesC === 0) continue;
+              const isCrossC = rC > 0 && cC > 0;
+              const clearedEstC = rC * BOARD_SIZE + cC * BOARD_SIZE - rC * cC;
+              const afterOccC = occAfterB + shC.cells.length - clearedEstC;
+              const isAllClearC = afterOccC <= 0;
+              if (isT3C && !isAllClearC && linesC < 2) continue;
+
+              let cSc = linesC * 155 + (isCrossC ? 240 : 0) + (isAllClearC ? 860 : 0);
+              if (shC.id === candA.shape.id || shC.id === candB.shape.id) cSc -= 22;
+              if (shC.isSmall2 && !isAllClearC) cSc -= 16;
+              if (!bestC || cSc > bestC.cScore) {
+                bestC = { shape: shC, placement: posC, lines: linesC, isCross: isCrossC, isAllClear: isAllClearC, cScore: cSc };
+              }
+            }
+          }
+        }
+      }
+
+      if (!bestC) continue;
+      const totalLines = candA.lines + candB.lines + bestC.lines;
+      const anyAllClear = candB.isAllClear || bestC.isAllClear;
+      const anyCross = candA.isCross || candB.isCross || bestC.isCross;
+      const multiCount = (candA.lines >= 2 ? 1 : 0) + (candB.lines >= 2 ? 1 : 0) + (bestC.lines >= 2 ? 1 : 0);
+      const clearSteps = (candA.lines >= 1 ? 1 : 0) + (candB.lines >= 1 ? 1 : 0) + (bestC.lines >= 1 ? 1 : 0);
+
+      if (!anyAllClear && !anyCross && multiCount === 0 && clearSteps < 3) continue;
+      // 严守「一放就消」优先原则：当盘面存在可立消 A 时，无消铺垫 A 仅限能直达全清！
+      if (candA.lines === 0 && hasImmediateClearA && !anyAllClear) {
+        continue;
+      }
+
+      let chainScore =
+        (candA.lines >= 1 ? candA.lines * 155 + (candA.isCross ? 200 : 0) : 20) +
+        candB.bScore +
+        bestC.cScore +
+        (clearSteps === 3 ? 260 : 0) +
+        (multiCount >= 2 ? 280 : 0) +
+        (anyCross ? 240 : 0) +
+        (anyAllClear ? 520 : 0);
+
+      if (usedShapeIds.has(candA.shape.id)) chainScore -= 20;
+      if (candA.shape.isSmall2 && !anyAllClear) chainScore -= 16;
+      if (candB.shape.isSmall2 && !anyAllClear) chainScore -= 16;
+
+      if (!bestTriple || chainScore > bestTriple.chainScore) {
+        bestTriple = {
+          chainScore,
+          totalLines,
+          first: {
+            shape: candA.shape,
+            placement: candA.placement,
+            lines: candA.lines,
+            isCross: candA.isCross,
+            isAllClear: false,
+            score: chainScore,
+          },
+          second: {
+            shape: candB.shape,
+            placement: candB.placement,
+            lines: candB.lines,
+            isCross: candB.isCross,
+            isAllClear: candB.isAllClear,
+            score: chainScore,
+          },
+          third: {
+            shape: bestC.shape,
+            placement: bestC.placement,
+            lines: bestC.lines,
+            isCross: bestC.isCross,
+            isAllClear: bestC.isAllClear,
+            score: chainScore,
+          },
+        };
+      }
+    }
+  }
+
+  if (bestTriple && bestTriple.chainScore >= 520) {
+    return bestTriple;
+  }
+  return null;
+}
+
 function dealRack(board, ctx, rngFn) {
   const rng = rngFn || Math.random;
-  const profile = getProfileForContext(ctx || {});
   const simBoard = board.clone();
+  const profile = getProfileForContext(ctx || {}, simBoard);
 
   const regularBasePool = profile.allowTier3
     ? REGULAR_SHAPES
@@ -614,7 +901,8 @@ function dealRack(board, ctx, rngFn) {
   let plannedMaxSingleMoveLines = 0;
   let plannedAllClear = false;
   let plannedSynergyPair = false;
-  let queuedSecondEval = null;
+  let plannedTripleChain = false;
+  const queuedEvals = [];
 
   for (let slot = 0; slot < 3; slot++) {
     const useAssist = rng() < profile.assistChance;
@@ -623,10 +911,8 @@ function dealRack(board, ctx, rngFn) {
       : regularBasePool;
     let chosenEval = null;
 
-    // 若上一槽已由三块联动规划器锁定梦幻第二块，先检查能否一步直接全清升级，否则出预定联动块！
-    if (queuedSecondEval) {
-      const q = queuedSecondEval;
-      queuedSecondEval = null;
+    if (queuedEvals.length > 0) {
+      const q = queuedEvals.shift();
       const directAC = useAssist ? tryPlanAllClearStep(simBoard, profile) : null;
       if (directAC && directAC.isAllClear && !q.isAllClear) {
         chosenEval = directAC;
@@ -642,13 +928,27 @@ function dealRack(board, ctx, rngFn) {
         chosenEval = acCandidate;
       }
 
-      // 2. 中高占用盘面（>13格）优先构造「A -> B 十字/多行/两步全清」三块联动套牌！
+      // 2A. R5 三块全序列连招前瞻（slot === 0）：
+      //     - <=20 格全清窗口内：仅采纳能直接 2~3 步收尾全清的梦幻三连（绝不抢占单步/两步全清清扫器！）
+      //     - >=21 格中厚盘面：编排「A 立消 -> B 十字/多行爆破 -> C 连续再消」三步链式连招打开局面！
       const curOcc = simBoard.countOccupied();
+      if (!chosenEval && slot === 0 && curOcc >= 8 && (profile.tripleChainChance || 0) > 0 && rng() < profile.tripleChainChance) {
+        const triple = tryPlanTripleChain(simBoard, activePool, tier3Pool, profile, usedShapeIds, small2CountInRack);
+        const tripleHitsAllClear = !!(triple && (triple.second.isAllClear || triple.third.isAllClear));
+        if (triple && (tripleHitsAllClear || curOcc >= 21)) {
+          chosenEval = triple.first;
+          queuedEvals.push(triple.second, triple.third);
+          plannedSynergyPair = true;
+          plannedTripleChain = true;
+        }
+      }
+
+      // 2B. 若未命中三步链，则尝试「A -> B 十字/多行/两步全清」双步联动套牌（保留 <=13 格给全清清扫器！）
       if (!chosenEval && slot <= 1 && curOcc > 13 && profile.synergyChance > 0 && rng() < profile.synergyChance) {
         const pair = tryPlanSynergyPair(simBoard, activePool, tier3Pool, profile, usedShapeIds, small2CountInRack);
         if (pair && (pair.second.isAllClear || pair.second.isCross || pair.second.lines >= 2 || pair.first.lines >= 1)) {
           chosenEval = pair.first;
-          queuedSecondEval = pair.second;
+          queuedEvals.push(pair.second);
           plannedSynergyPair = true;
         }
       }
@@ -815,6 +1115,7 @@ function dealRack(board, ctx, rngFn) {
       plannedMaxSingleMoveLines,
       plannedAllClear,
       plannedSynergyPair,
+      plannedTripleChain,
     },
   };
 }
@@ -853,4 +1154,6 @@ module.exports = {
   hasFullRackSolution,
   createRng,
   ASSIST_PROFILES,
+  tryPlanSynergyPair,
+  tryPlanTripleChain,
 };

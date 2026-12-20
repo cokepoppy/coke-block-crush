@@ -26,7 +26,7 @@ const TWO_PI = Math.PI * 2;
 const VOICE_COOLDOWN_MS = 900;
 const MAX_INNER_AUDIO_POOL = 10;
 
-// 严格对齐原版连击阶梯：Combo 1..8（C, C#, D, D#, F, F#, G, G#）并延续至 Combo 15
+// 严格对齐原版连击阶梯（向后兼容导出）+ R5 8 级大调水晶顺阶音阶（C5->D5->E5->F5->G5->A5->B5->C6）
 const COMBO_CHORD_SEMITONES = [
   0,  // 1: C
   1,  // 2: C#
@@ -44,6 +44,12 @@ const COMBO_CHORD_SEMITONES = [
   14, // 14: D5
   15, // 15: D#5
 ];
+
+// R5 8 级清亮水润大调水晶顺阶上扬音阶：C5 -> D5 -> E5 -> F5 -> G5 -> A5 -> B5 -> C6
+const COMBO_MAJOR_SCALE_SEMITONES = [0, 2, 4, 5, 7, 9, 11, 12];
+const COMBO_MAJOR_SCALE_HZ = COMBO_MAJOR_SCALE_SEMITONES.map((st) =>
+  Number((C4_HZ * 2 * Math.pow(2, st / 12)).toFixed(2))
+);
 
 const COMBO_SCALE_HZ = COMBO_CHORD_SEMITONES.map((st) =>
   Number((C4_HZ * Math.pow(2, st / 12)).toFixed(2))
@@ -941,6 +947,8 @@ module.exports = {
   SFX_MANIFEST,
   VOICE_MANIFEST,
   COMBO_CHORD_SEMITONES,
+  COMBO_MAJOR_SCALE_SEMITONES,
+  COMBO_MAJOR_SCALE_HZ,
   COMBO_SCALE_HZ,
   GEM_SCALE_HZ,
   MASTER_LPF_HZ,

@@ -1539,6 +1539,31 @@ async function main() {
     assert.strictEqual(fx.ribbon.is80, true);
   });
 
+  // 30. R5 8级大调水晶连击音阶(C5->C6) + <=180KB全包音频 + 三块连招发牌与经典心流波浪
+  await runTest('R5 8-Step Major Crystal Combo Scale (C5->C6), <=180KB Audio Pack & 3-Piece Sequence Dealer + Classic Flow Wave', () => {
+    const { COMBO_MAJOR_SCALE_SEMITONES, COMBO_MAJOR_SCALE_HZ } = require('../wechat-minigame/src/audio/soundEngine');
+    const { ASSIST_PROFILES, tryPlanTripleChain } = require('../wechat-minigame/src/engine/dealer');
+    assert.deepStrictEqual(COMBO_MAJOR_SCALE_SEMITONES, [0, 2, 4, 5, 7, 9, 11, 12]);
+    assert.strictEqual(COMBO_MAJOR_SCALE_HZ.length, 8);
+    for (let i = 1; i < COMBO_MAJOR_SCALE_HZ.length; i++) {
+      assert.ok(COMBO_MAJOR_SCALE_HZ[i] > COMBO_MAJOR_SCALE_HZ[i - 1], '8-step major scale must strictly ascend');
+    }
+    assert.ok(Math.abs(COMBO_MAJOR_SCALE_HZ[0] - 523.25) < 0.1 && Math.abs(COMBO_MAJOR_SCALE_HZ[7] - 1046.50) < 0.1);
+
+    const sfxDir = path.join(__dirname, '..', 'wechat-minigame', 'assets', 'sfx');
+    const totalBytes = fs.readdirSync(sfxDir).filter((f) => f.endsWith('.mp3')).reduce((acc, f) => acc + fs.statSync(path.join(sfxDir, f)).size, 0);
+    assert.ok(totalBytes <= 180 * 1024, `R5 33-MP3 pack ${totalBytes} B exceeds 180 KB ceiling`);
+
+    assert.strictEqual(typeof tryPlanTripleChain, 'function');
+    assert.ok(ASSIST_PROFILES.classic_opener && ASSIST_PROFILES.classic_surge && ASSIST_PROFILES.classic_burst);
+
+    // 验证经典模式四相心流波浪发牌零 1x1 且首轮高可玩性
+    const b = new Board();
+    const classicRack0 = dealRack(b, { mode: 'classic', score: 0, rackIndex: 0 }, createRng(778899));
+    assert.strictEqual(classicRack0.rack.length, 3);
+    assert.ok(classicRack0.rack.every((p) => p.shape.id !== 'dot1'));
+  });
+
   // 打印结果摘要
   let failed = 0;
   for (const r of results) {
