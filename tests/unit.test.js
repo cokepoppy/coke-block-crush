@@ -40,11 +40,11 @@ function runTest(name, fn) {
 }
 
 async function main() {
-  // 1. 正式商业化 AppID wxc7fd8fd8b4292315、官方名称「方块爆破大师」与真实流量主广告位校验
-  await runTest('WeChat project.config.json official AppID wxc7fd8fd8b4292315, name 方块爆破大师 & real adUnitIds', () => {
+  // 1. 实验分支测试号 AppID wx91b93b31d0145e09、官方名称「方块爆破大师」与真实流量主广告位结构校验
+  await runTest('WeChat project.config.json test AppID wx91b93b31d0145e09, name 方块爆破大师 & real adUnitIds', () => {
     const cfgPath = path.join(__dirname, '..', 'wechat-minigame', 'project.config.json');
     const cfg = JSON.parse(fs.readFileSync(cfgPath, 'utf8'));
-    assert.strictEqual(cfg.appid, 'wxc7fd8fd8b4292315');
+    assert.strictEqual(cfg.appid, 'wx91b93b31d0145e09');
     assert.strictEqual(cfg.projectname, '方块爆破大师');
     assert.strictEqual(cfg.compileType, 'game');
 
@@ -1386,10 +1386,10 @@ async function main() {
     assert.strictEqual(jpgBuf[1], 0xd8, 'Share card must be valid JPEG (0xD8)');
     assert.ok(jpgBuf.length > 5000 && jpgBuf.length <= 40 * 1024, `Share card size out of range: ${jpgBuf.length} B`);
 
-    // 校验正式 AppID 与真实双流量主广告位
+    // 校验实验测试号 AppID 与真实双流量主广告位结构零退化
     const cfgPath = path.join(__dirname, '..', 'wechat-minigame', 'project.config.json');
     const cfg = JSON.parse(fs.readFileSync(cfgPath, 'utf8'));
-    assert.strictEqual(cfg.appid, 'wxc7fd8fd8b4292315');
+    assert.strictEqual(cfg.appid, 'wx91b93b31d0145e09');
     assert.strictEqual(DEFAULT_AD_IDS.rewardedVideo, 'adunit-bc30a4b0ccc799b1');
     assert.strictEqual(DEFAULT_AD_IDS.interstitial, 'adunit-edd3608db43734cb');
     assert.strictEqual(DEFAULT_AD_IDS.banner, '');
@@ -1483,6 +1483,60 @@ async function main() {
       assert.ok(l.btnClassicShare.x >= 16 && l.btnClassicHome.x + l.btnClassicHome.w <= w - 16);
       assert.ok(l.btnClassicShare.y + l.btnClassicShare.h + 24 <= h);
     }
+  });
+
+  // 29. R4 莫奈大画幅原画↔96块轮廓拼图演出 + 进关横幅 + 12ms波浪扫光与紫小怪里程碑丝带
+  await runTest('R4 Hero Monet 96-Contour Stage, Level Entry Banner, 12ms Wave Sweep & Purple Mascot Milestone Ribbon', () => {
+    const { MONET_CONTOUR_CELLS, MONET_PUZZLE_TOTAL } = require('../wechat-minigame/src/render/monetPortrait');
+    assert.strictEqual(MONET_CONTOUR_CELLS.length, 96, 'Monet contour silhouette must have exactly 96 blocks');
+    assert.strictEqual(MONET_CONTOUR_CELLS[0].seq, 1);
+    assert.strictEqual(MONET_CONTOUR_CELLS[95].seq, MONET_PUZZLE_TOTAL);
+
+    // 三视口核验 mapHeroStage 与 btnMapToggle 胶囊净空 >=10px 且与 12 关胶囊零重叠
+    for (const [w, h] of [[390, 844], [375, 667], [360, 800]]) {
+      const l = computeLayout(getSystemMetrics(w, h));
+      assert.ok(l.btnMapToggle && l.mapHeroStage);
+      assert.ok(l.btnMapToggle.y >= l.capsuleRect.y + l.capsuleRect.h + 10, `${w}x${h} btnMapToggle too close to capsule`);
+      assert.strictEqual(rectsOverlap(l.capsuleRect, l.btnMapToggle), false);
+      assert.strictEqual(rectsOverlap(l.mapHeroStage, l.levelPills[0]), false, `${w}x${h} mapHeroStage overlaps level pills`);
+      assert.ok(l.mapHeroStage.h >= 220, `${w}x${h} mapHeroStage too small: ${l.mapHeroStage.h}`);
+    }
+
+    // 状态机莫奈原画->96块轮廓拼图自动演进 + 一键切换 + 进关仪式横幅 + 25/50/75% 紫小怪里程碑
+    const fx = new FxSystem();
+    const gs = new GameState({ fx });
+    const l = computeLayout(getSystemMetrics(390, 844));
+    gs.openAdventureMap();
+    assert.strictEqual(gs.mapMorphT, 0);
+    for (let i = 0; i < 160; i++) gs.update(0.02, l); // 3.2s -> 自动翻转至 96 块拼图
+    assert.ok(gs.mapMorphT > 0.9, `Expected mapMorphT -> 1 after intro, got ${gs.mapMorphT}`);
+    assert.strictEqual(gs.toggleMapViewMode(), 'portrait');
+    for (let i = 0; i < 60; i++) gs.update(0.02, l);
+    assert.ok(gs.mapMorphT < 0.1, `Expected mapMorphT -> 0 after toggle, got ${gs.mapMorphT}`);
+
+    gs.startAdventureLevel(1, true);
+    gs.update(0.016, l);
+    assert.ok(fx.entryBanner && fx.entryBanner.levelId === 1 && fx.entryBanner.tierLabel === '轻松热身');
+
+    // 验证 12ms 方向波浪扫光与 25%/50%/75% 紫小怪里程碑
+    fx.onPlacementResult({
+      placedCells: [{ r: 0, c: 0 }],
+      clearedRows: [0],
+      clearedCols: [],
+      clearedCells: Array.from({ length: 8 }, (_, c) => ({ r: 0, c, color: 'green', gem: null })),
+      linesCleared: 1,
+      isAllClear: false,
+      collectedGems: [],
+    }, { layout: l, combo: 4, gainedScore: 90, pieceColor: 'green', targetGems: {} });
+    assert.strictEqual(fx.beams[0].waveStepSec, 0.012);
+    assert.ok(Math.abs((fx.clearingCells[7].delay - fx.clearingCells[0].delay) - 7 * 0.012) < 0.002);
+
+    fx.spawnMilestoneRibbon(STRINGS.milestoneDone(25), l, 25);
+    assert.strictEqual(fx.ribbon.pct, 25);
+    assert.strictEqual(fx.ribbon.is80, false);
+    fx.spawnMilestoneRibbon(STRINGS.milestoneDone(75), l, 75);
+    assert.strictEqual(fx.ribbon.pct, 75);
+    assert.strictEqual(fx.ribbon.is80, true);
   });
 
   // 打印结果摘要

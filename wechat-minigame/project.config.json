@@ -1,7 +1,7 @@
 {
-  "description": "方块爆破大师 · 正式商业化开发版 v1.3.0 (wx/release/v1.3-r3-share-official)",
+  "description": "方块爆破大师 · 实验分支 auto-critic-v2-round4-to-6 (测试号)",
   "compileType": "game",
-  "appid": "wxc7fd8fd8b4292315",
+  "appid": "wx91b93b31d0145e09",
   "projectname": "方块爆破大师",
   "setting": {
     "es6": true,

@@ -289,6 +289,11 @@ function startGame(options) {
         state.goHome();
         return;
       }
+      if (hitTest(layout.btnMapToggle, x, y) || hitTest(layout.mapHeroStage, x, y)) {
+        sound.playTap();
+        state.toggleMapViewMode();
+        return;
+      }
       if (hitTest(layout.btnStartLevel, x, y)) {
         state.pressedBtn = 'btnStartLevel';
         sound.playTap();

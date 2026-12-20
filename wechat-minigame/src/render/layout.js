@@ -131,7 +131,25 @@ function computeLayout(metrics) {
     });
   }
 
-  // 莫奈肖像徽章 + 气泡台词 + 96 块莫奈光影拼图画廊卡（三视口垂直自适应 0 重叠）
+  // 莫奈英雄大画幅舞台（原画 ↔ 96 块轮廓拼图切换演出，严格避开胶囊与底部关卡胶囊）
+  const mapToggleW = 82;
+  const mapToggleH = 30;
+  const btnMapToggle = {
+    x: W - 16 - mapToggleW,
+    y: topBarY + Math.floor((topBtnSize - mapToggleH) / 2),
+    w: mapToggleW,
+    h: mapToggleH,
+  };
+  const mapStageTop = hudCenterY + (H <= 680 ? 34 : 38);
+  const mapStageBottom = pillsTopRowY - (H <= 680 ? 20 : 24);
+  const mapHeroStage = {
+    x: 16,
+    y: mapStageTop,
+    w: W - 32,
+    h: Math.max(220, mapStageBottom - mapStageTop),
+  };
+
+  // 兼容旧版布局字段（供既有布局/安全区单测与紧凑视图复用）
   const mapZoneTop = hudCenterY + (H <= 680 ? 38 : 44);
   const mapZoneBottom = pillsTopRowY - (H <= 680 ? 22 : 28);
   const mapZoneH = Math.max(220, mapZoneBottom - mapZoneTop);
@@ -256,6 +274,8 @@ function computeLayout(metrics) {
     btnAdventure,
     btnClassic,
     btnStartLevel,
+    btnMapToggle,
+    mapHeroStage,
     mapPortraitCenterY,
     mapPortraitRadius,
     mapBubbleRect,

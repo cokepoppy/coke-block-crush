@@ -42,8 +42,10 @@ class FxSystem {
     ];
 
     this.ribbon = null;
+    this.entryBanner = null;
     this.boardGoldGlow = 0;
     this.boardAllClearFlash = 0;
+    this._feverSparkTimer = 0;
 
     // 阻尼微震屏
     this.shakeTime = 0;
@@ -68,8 +70,10 @@ class FxSystem {
     this.shockwaves = [];
     this.returnAnim = null;
     this.ribbon = null;
+    this.entryBanner = null;
     this.boardGoldGlow = 0;
     this.boardAllClearFlash = 0;
+    this._feverSparkTimer = 0;
     this.shakeTime = 0;
     this.shakePower = 0;
     this.shakePhase = 0;
@@ -285,8 +289,11 @@ class FxSystem {
 
     const tilePal = PALETTE.tiles[pieceColor] || PALETTE.tiles.green;
 
-    // 3. A07 38–42ms 顿帧闪白 → 耀眼白芯+炫彩外晕能量冲击光柱
+    // 3. R4 方向性波浪扫光能量束（40ms 顿帧闪白 → 沿行/列方向 12ms/格同步推进的白金流光波前！）
     const hitStopSec = 0.040;
+    const waveStepSec = 0.012;
+    const originX = boardRect.x + (originC + 0.5) * cellSize;
+    const originY = boardRect.y + (originR + 0.5) * cellSize;
     for (const r of result.clearedRows) {
       this.beams.push({
         axis: 'row',
@@ -294,6 +301,8 @@ class FxSystem {
         y: boardRect.y + r * cellSize,
         w: boardRect.w,
         h: cellSize,
+        originCoord: originX,
+        waveStepSec,
         color: tilePal.glow,
         baseColor: tilePal.base,
         life: 0,
@@ -309,6 +318,8 @@ class FxSystem {
         y: boardRect.y,
         w: cellSize,
         h: boardRect.h,
+        originCoord: originY,
+        waveStepSec,
         color: tilePal.glow,
         baseColor: tilePal.base,
         life: 0,
@@ -336,16 +347,12 @@ class FxSystem {
       }
     }
 
-    // 4. A07 波浪级联爆裂消除（38ms 顿帧闪白后按距离利落爆裂）
-    const maxDist = Math.max(1, result.clearedCells.reduce((m, cell) => {
-      const d = Math.abs(cell.r - originR) + Math.abs(cell.c - originC);
-      return d > m ? d : m;
-    }, 0));
-    const stepDelay = maxDist > 6 ? 0.014 : 0.018;
+    // 4. R4 沿行/列方向 12ms 逐格波浪爆破（顿帧闪白后从落点向外 12ms/格逐格缩放弹爆 1.18x->0 + 3D 翻滚碎块）
+    const stepDelay = waveStepSec;
 
     for (const cell of result.clearedCells) {
       const dist = Math.abs(cell.r - originR) + Math.abs(cell.c - originC);
-      const delay = 0.038 + dist * stepDelay;
+      const delay = 0.036 + dist * stepDelay;
       this.clearingCells.push({
         r: cell.r,
         c: cell.c,
@@ -356,15 +363,15 @@ class FxSystem {
         cellSize,
         delay,
         elapsed: 0,
-        duration: 0.12, // 更快更利落地炸裂成 3D 碎块，绝不软绵绵拖沓缩圆点
+        duration: 0.125,
         burstSpawned: false,
         linesCleared: result.linesCleared,
-        originX: boardRect.x + (originC + 0.5) * cellSize,
-        originY: boardRect.y + (originR + 0.5) * cellSize,
+        originX,
+        originY,
       });
     }
 
-    // 5. A09 超大立体宝石破箱喷涌（1.85× 悬停微旋 95ms）→ 三阶贝塞尔流光弧线飞向顶部
+    // 5. R4 宝石收集错峰三次贝塞尔S形花束弧线飞入顶栏目标槽 + 顶栏 1.38x~1.45x 弹簧跳动
     const gemKeys = Object.keys(targetGems || {});
     const spacing = 64;
     const totalW = Math.max(0, (gemKeys.length - 1) * spacing);
@@ -376,12 +383,13 @@ class FxSystem {
       const targetY = layout.hudCenterY - 2;
 
       const dist = Math.abs(g.r - originR) + Math.abs(g.c - originC);
-      const waveDelay = 0.038 + dist * stepDelay;
+      const waveDelay = 0.036 + dist * stepDelay;
 
-      const sideSign = startX < targetX ? -1 : (startX > targetX ? 1 : (idx % 2 === 0 ? -1 : 1));
-      const spreadX = sideSign * (40 + (idx % 3) * 20);
-      const popDx = sideSign * (11 + (idx % 2) * 8);
-      const popDy = -16 - (idx % 2) * 7;
+      const altSign = idx % 2 === 0 ? -1 : 1;
+      const sideSign = Math.abs(startX - targetX) > 24 ? (startX < targetX ? -1 : 1) : altSign;
+      const arcFan = (46 + (idx % 3) * 24) * (idx % 3 === 2 ? -sideSign : sideSign);
+      const popDx = sideSign * (12 + (idx % 2) * 8);
+      const popDy = -18 - (idx % 2) * 8;
 
       this.pendingGemCounts[g.gem] = (this.pendingGemCounts[g.gem] || 0) + 1;
 
@@ -392,16 +400,16 @@ class FxSystem {
         sy: startY,
         popX: startX + popDx,
         popY: startY + popDy,
-        c1x: startX + spreadX * 1.28,
-        c1y: startY + 26,
-        c2x: targetX + spreadX * 0.42,
-        c2y: (startY + targetY) * 0.40,
+        c1x: startX + arcFan * 1.35,
+        c1y: startY + 28,
+        c2x: targetX + arcFan * 0.48,
+        c2y: (startY + targetY) * 0.36,
         tx: targetX,
         ty: targetY,
-        delay: waveDelay + idx * 0.026,
+        delay: waveDelay + idx * 0.034,
         elapsed: 0,
         popDuration: 0.095, // 95ms 微停顿放大至 1.85× 闪光微旋
-        flightDuration: 0.43,
+        flightDuration: 0.44,
         trailTimer: 0,
       });
     });
@@ -617,19 +625,74 @@ class FxSystem {
   }
 
   /**
-   * A10 纯中文里程碑冲刺飘带（80% 特别强化为红金华丽冲刺带 + 2.8s 棋盘金框脉冲）
+   * R4 紫小怪里程碑飘带（复刻原版 t=28s 紫小怪里程碑丝带：纯中文 进度 25%/50%/75%！并兼容 80% 冲刺态）
    */
   spawnMilestoneRibbon(text, layout, pct) {
-    const is80 = (pct !== undefined ? pct >= 80 : String(text).indexOf('80') !== -1);
+    const resolvedPct = pct !== undefined
+      ? pct
+      : (String(text).indexOf('80') !== -1 ? 80 : (String(text).indexOf('75') !== -1 ? 75 : (String(text).indexOf('50') !== -1 ? 50 : 25)));
+    const is80 = resolvedPct >= 75;
     this.ribbon = {
       text,
+      pct: resolvedPct,
       is80,
       x: layout.width / 2,
       y: layout.boardRect.y + 34,
       life: 0,
-      maxLife: is80 ? 2.4 : 1.9,
+      maxLife: is80 ? 2.4 : 2.0,
     };
     this.boardGoldGlow = is80 ? 2.8 : 1.9;
+  }
+
+  /**
+   * R4 D5 关卡进场仪式横幅（非阻塞，进关自动滑入展示关名/难度徽章/目标分数或宝石）
+   */
+  spawnLevelEntryBanner(levelConfig, layout) {
+    if (!levelConfig || !layout) return;
+    this.entryBanner = {
+      levelId: levelConfig.id || 1,
+      name: levelConfig.name || '',
+      tierLabel: STRINGS.difficultyTierLabel(levelConfig.assistLevel),
+      mode: levelConfig.mode || 'score',
+      targetScore: levelConfig.targetScore || 0,
+      gems: Object.assign({}, levelConfig.gems || {}),
+      x: layout.width / 2,
+      y: layout.boardRect.y + layout.boardRect.h * 0.44,
+      life: 0,
+      maxLife: 1.55,
+    };
+  }
+
+  /**
+   * R4 Fever 连击狂热边缘火星颗粒（严守 MAX_PARTICLES=260 与零 shadowBlur）
+   */
+  updateFeverEmbers(dt, layout, feverBlend) {
+    if (!layout || !layout.boardRect || feverBlend <= 0.15) return;
+    this._feverSparkTimer += dt;
+    const interval = feverBlend > 0.7 ? 0.085 : 0.14;
+    if (this._feverSparkTimer < interval) return;
+    this._feverSparkTimer = 0;
+    if (this.particles.length >= MAX_PARTICLES - 28) return;
+
+    const br = layout.boardRect;
+    const onLeft = Math.random() < 0.5;
+    const sx = onLeft ? br.x - 4 + Math.random() * 6 : br.x + br.w - 2 + Math.random() * 6;
+    const sy = br.y + br.h * (0.28 + Math.random() * 0.70);
+    this._pushParticle({
+      x: sx,
+      y: sy,
+      vx: (onLeft ? -1 : 1) * (10 + Math.random() * 18) + (Math.random() - 0.5) * 14,
+      vy: -(52 + Math.random() * 64),
+      size: 2.6 + Math.random() * 2.4,
+      color: Math.random() < 0.55 ? '#FFE270' : '#FF7244',
+      alpha: 0.92 * feverBlend,
+      life: 0,
+      maxLife: 0.52 + Math.random() * 0.30,
+      rot: Math.random() * Math.PI,
+      vrot: (Math.random() - 0.5) * 6,
+      gravity: -35,
+      kind: 'spark',
+    });
   }
 
   /**
@@ -939,6 +1002,13 @@ class FxSystem {
       this.ribbon.life += dt;
       if (this.ribbon.life >= this.ribbon.maxLife) {
         this.ribbon = null;
+      }
+    }
+
+    if (this.entryBanner) {
+      this.entryBanner.life += dt;
+      if (this.entryBanner.life >= this.entryBanner.maxLife) {
+        this.entryBanner = null;
       }
     }
   }

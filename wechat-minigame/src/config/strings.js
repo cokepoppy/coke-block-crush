@@ -26,11 +26,22 @@ const STRINGS = {
   ],
   MONET_PUZZLE_TITLE: '莫奈光影拼图',
   MONET_PUZZLE_HINT: '闯关解锁印象派光影拼块',
+  MONET_TROPHY_HINT: '闯关点亮九十六块莫奈光影拼图',
+  MAP_TOGGLE_TO_PUZZLE: '查看拼图',
+  MAP_TOGGLE_TO_PORTRAIT: '查看原画',
   monetPuzzleProgress: (cur, total) => `已拼 ${cur} / ${total} 块`,
   levelLabel: (n) => `第 ${n} 关`,
   levelTitleWithName: (n, name) => (name ? `第 ${n} 关 · ${name}` : `第 ${n} 关`),
   scoreTargetLabel: (pts) => `目标 ${pts} 分`,
   progressLabel: (cur, total) => `关卡进度 ${cur} / ${total}`,
+  difficultyTierLabel: (assistLevel) => {
+    if (assistLevel === 'honeymoon') return '轻松热身';
+    if (assistLevel === 'assisted') return '渐入佳境';
+    if (assistLevel === 'strategic') return '大师挑战';
+    return '巧思博弈';
+  },
+  LEVEL_ENTRY_GOAL_SCORE: '达标得分',
+  LEVEL_ENTRY_GOAL_GEM: '收集宝石',
 
   // 对局中 HUD
   CLASSIC_TITLE: '经典模式',

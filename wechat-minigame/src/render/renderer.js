@@ -19,6 +19,7 @@ const {
 const {
   MONET_PUZZLE_TOTAL,
   drawMonetMosaicGrid,
+  drawMonetHeroStage,
   drawMonetChapterArtwork,
   drawMonetPuzzleCard,
 } = require('./monetPortrait');
@@ -282,47 +283,54 @@ class Renderer {
     ctx.textBaseline = 'middle';
     ctx.fillText(STRINGS.ADVENTURE_TITLE, W / 2, layout.hudCenterY);
 
+    // 右上角一键切换「查看拼图 ↔ 查看原画」胶囊（严格位于微信胶囊下方 >=10px）
+    const showingPuzzle = (state.mapMorphT || 0) >= 0.5;
+    if (layout.btnMapToggle) {
+      const tb = layout.btnMapToggle;
+      ctx.save();
+      ctx.fillStyle = showingPuzzle ? 'rgba(255, 206, 86, 0.24)' : 'rgba(92, 235, 255, 0.22)';
+      drawRoundedRect(ctx, tb.x, tb.y, tb.w, tb.h, tb.h / 2);
+      ctx.fill();
+      ctx.strokeStyle = showingPuzzle ? '#FFE07A' : '#8CF2FF';
+      ctx.lineWidth = 1.4;
+      ctx.stroke();
+      ctx.font = `800 12px ${FONT_FAMILY}`;
+      ctx.fillStyle = '#FFFFFF';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(
+        showingPuzzle ? STRINGS.MAP_TOGGLE_TO_PORTRAIT : STRINGS.MAP_TOGGLE_TO_PUZZLE,
+        tb.x + tb.w / 2,
+        tb.y + tb.h / 2 + 0.5
+      );
+      ctx.restore();
+    }
+
     const chapterIdx = Math.min(2, Math.floor((state.currentLevelNum - 1) / 4));
-    ctx.font = `700 14px ${FONT_FAMILY}`;
+    ctx.font = `700 13px ${FONT_FAMILY}`;
     ctx.fillStyle = '#A8C5FF';
-    ctx.fillText(STRINGS.CHAPTER_NAMES[chapterIdx], W / 2, layout.hudCenterY + 28);
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(STRINGS.CHAPTER_NAMES[chapterIdx], W / 2, layout.hudCenterY + 24);
 
-    const artBob = Math.sin(this.time * 1.8) * 3;
-    drawMonetChapterArtwork(
-      ctx,
-      W / 2,
-      layout.mapPortraitCenterY + artBob,
-      layout.mapPortraitRadius,
-      state.unlockedLevel / LEVELS.length,
-      this.time
-    );
-
-    const bubble = layout.mapBubbleRect || {
-      x: (W - Math.min(310, W - 44)) / 2,
-      y: layout.mapPortraitCenterY + layout.mapPortraitRadius + 18,
-      w: Math.min(310, W - 44),
-      h: 44,
-    };
-    ctx.fillStyle = '#EDF3FF';
-    drawRoundedRect(ctx, bubble.x, bubble.y, bubble.w, bubble.h, 14);
-    ctx.fill();
-    ctx.font = `700 14px ${FONT_FAMILY}`;
-    ctx.fillStyle = '#25356B';
-    ctx.fillText(STRINGS.ADVENTURE_GREETING, W / 2, bubble.y + bubble.h / 2);
-
-    // 96 块莫奈光影拼图画廊进度卡（含当前选中关主题与目标预告）
+    // 原版级大画幅中央舞台：莫奈主角半身像 + 气泡台词 ↔ 96 块半身轮廓立体拼图流畅变形
     const selectedLevelCfg = LEVELS[(Math.max(1, state.currentLevelNum) - 1) % LEVELS.length];
-    drawMonetPuzzleCard(ctx, layout.mapPuzzleCard, state.unlockedLevel, LEVELS.length, {
+    const unlockedRatio = Math.max(0, Math.min(1, (state.unlockedLevel || 1) / LEVELS.length));
+    const unlockedPieces = Math.max(8, Math.round(unlockedRatio * MONET_PUZZLE_TOTAL));
+    drawMonetHeroStage(ctx, layout.mapHeroStage, unlockedPieces, state.mapMorphT || 0, {
       time: this.time,
+      unlockedRatio,
       levelConfig: selectedLevelCfg,
     });
 
     ctx.font = `700 12px ${FONT_FAMILY}`;
     ctx.fillStyle = '#BFD4FF';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
     ctx.fillText(
       STRINGS.progressLabel(state.unlockedLevel, LEVELS.length),
       W / 2,
-      layout.levelPills[0].y - 13
+      layout.levelPills[0].y - 12
     );
 
     for (const pill of layout.levelPills) {
@@ -478,7 +486,7 @@ class Renderer {
 
       ctx.font = `900 28px ${FONT_FAMILY}`;
       ctx.fillStyle = '#FFFFFF';
-      ctx.fillText(`${state.score}`, W / 2, cy + 20);
+      ctx.fillText(`${state.displayScore !== undefined ? state.displayScore : state.score}`, W / 2, cy + 20);
       return;
     }
 
@@ -516,7 +524,7 @@ class Renderer {
       ctx.stroke();
       ctx.font = `900 13px ${FONT_FAMILY}`;
       ctx.fillStyle = '#FFFFFF';
-      ctx.fillText(`${state.score}`, barX - 1, barY + 7);
+      ctx.fillText(`${state.displayScore !== undefined ? state.displayScore : state.score}`, barX - 1, barY + 7);
 
       ctx.fillStyle = '#F28B1D';
       drawRoundedRect(ctx, barX + barW - 22, barY - 6, 48, 26, 13);
@@ -903,24 +911,63 @@ class Renderer {
           ctx.fillRect(midX - 4.5 * inten, beam.y - 4, 9 * inten, beam.h + 8);
         }
       } else {
-        // 阶段 2：耀眼能量冲击扫光展开渐散（白芯 + 炫彩外晕 + 内部亮块星尘）
-        const fade = Math.pow(1 - u, 1.25);
-        ctx.globalAlpha = fade * 0.44;
-        ctx.fillStyle = beam.color;
-        ctx.fillRect(beam.x - 4, beam.y - 4, beam.w + 8, beam.h + 8);
+        // R4 阶段 2：沿行/列方向 12ms/格同步推进的白金流光波前 + 耀眼扫光核心 + 沿途星芒
+        const fade = Math.pow(1 - u, 1.22);
+        const postT = Math.max(0, beam.life - beam.laserDuration);
+        const cellSpan = beam.axis === 'row' ? beam.h : beam.w;
+        const waveStep = beam.waveStepSec || 0.012;
+        const reachPx = Math.max(cellSpan * 0.85, (postT / waveStep + 1.2) * cellSpan);
 
-        ctx.globalAlpha = fade * 0.76;
-        ctx.fillStyle = '#FFFFFF';
+        ctx.save();
+        // 裁剪至已波及的波浪扫光区间，呈现方向性白金流束逐格掠过
         if (beam.axis === 'row') {
-          const coreH = beam.h * (0.26 + 0.44 * fade);
-          ctx.fillRect(beam.x, beam.y + (beam.h - coreH) / 2, beam.w, coreH);
+          const orig = beam.originCoord !== undefined ? beam.originCoord : (beam.x + beam.w / 2);
+          const left = Math.max(beam.x - 4, orig - reachPx);
+          const right = Math.min(beam.x + beam.w + 4, orig + reachPx);
+          ctx.beginPath();
+          ctx.rect(left, beam.y - 6, Math.max(2, right - left), beam.h + 12);
+          ctx.clip();
+
+          ctx.globalAlpha = fade * 0.42;
+          ctx.fillStyle = beam.color;
+          ctx.fillRect(left, beam.y - 3, Math.max(2, right - left), beam.h + 6);
+
+          ctx.globalAlpha = fade * 0.82;
+          const coreH = beam.h * (0.28 + 0.44 * fade);
+          ctx.fillStyle = '#FFFCE6';
+          ctx.fillRect(left, beam.y + (beam.h - coreH) / 2, Math.max(2, right - left), coreH);
+
+          // 波前白金耀斑（左右推进端点）
+          if (postT < 0.14) {
+            ctx.globalAlpha = fade * 0.96;
+            if (left > beam.x) drawStar4(ctx, left + 4, beam.y + beam.h / 2, cellSpan * 0.56, '#FFFFFF');
+            if (right < beam.x + beam.w) drawStar4(ctx, right - 4, beam.y + beam.h / 2, cellSpan * 0.56, '#FFFFFF');
+          }
         } else {
-          const coreW = beam.w * (0.26 + 0.44 * fade);
-          ctx.fillRect(beam.x + (beam.w - coreW) / 2, beam.y, coreW, beam.h);
+          const orig = beam.originCoord !== undefined ? beam.originCoord : (beam.y + beam.h / 2);
+          const top = Math.max(beam.y - 4, orig - reachPx);
+          const bot = Math.min(beam.y + beam.h + 4, orig + reachPx);
+          ctx.beginPath();
+          ctx.rect(beam.x - 6, top, beam.w + 12, Math.max(2, bot - top));
+          ctx.clip();
+
+          ctx.globalAlpha = fade * 0.42;
+          ctx.fillStyle = beam.color;
+          ctx.fillRect(beam.x - 3, top, beam.w + 6, Math.max(2, bot - top));
+
+          ctx.globalAlpha = fade * 0.82;
+          const coreW = beam.w * (0.28 + 0.44 * fade);
+          ctx.fillStyle = '#FFFCE6';
+          ctx.fillRect(beam.x + (beam.w - coreW) / 2, top, coreW, Math.max(2, bot - top));
+
+          if (postT < 0.14) {
+            ctx.globalAlpha = fade * 0.96;
+            if (top > beam.y) drawStar4(ctx, beam.x + beam.w / 2, top + 4, cellSpan * 0.56, '#FFFFFF');
+            if (bot < beam.y + beam.h) drawStar4(ctx, beam.x + beam.w / 2, bot - 4, cellSpan * 0.56, '#FFFFFF');
+          }
         }
 
         ctx.globalAlpha = fade * 0.9;
-        ctx.fillStyle = '#FFFFFF';
         for (let m = 0; m < 7; m++) {
           const frac = (m + 0.5) / 7;
           const jitter = Math.sin(m * 2.5 + u * 10) * 7;
@@ -931,6 +978,7 @@ class Renderer {
             drawStar4(ctx, beam.x + beam.w / 2 + jitter, beam.y + frac * beam.h, sz, m % 2 === 0 ? '#FFFFFF' : beam.color);
           }
         }
+        ctx.restore();
       }
       ctx.restore();
     }
@@ -1205,69 +1253,154 @@ class Renderer {
       ctx.restore();
     }
 
-    // 5. A10 纯中文里程碑冲刺红金飘带（进度 80%！强化燕尾丝带 + 闪耀金星，0 英文）
+    // 5. R4 复刻原版 t=28s 紫小怪里程碑丝带（左置弹跳皇冠紫方块小怪徽章 + 纯中文 进度 25%/50%/75%！）
     if (fx.ribbon) {
       const r = fx.ribbon;
-      const enterU = Math.min(1, r.life / 0.20);
+      const enterU = Math.min(1, r.life / 0.22);
       const exitA = r.life > r.maxLife - 0.35 ? (r.maxLife - r.life) / 0.35 : 1;
-      const alpha = Math.max(0, Math.min(1, Math.min(enterU * 2.2, exitA)));
-      const slideX = (1 - (1 - Math.pow(1 - enterU, 3))) * 58;
-      const pulse = r.is80 ? (1 + 0.035 * Math.sin(this.time * 12)) : 1;
+      const alpha = Math.max(0, Math.min(1, Math.min(enterU * 2.4, exitA)));
+      const slideX = (1 - (1 - Math.pow(1 - enterU, 3))) * 64;
+      const popScale = enterU < 1 ? (0.86 + 0.14 * Math.sin(enterU * Math.PI * 0.5)) : (r.is80 ? (1 + 0.032 * Math.sin(this.time * 11)) : 1);
 
       ctx.save();
       ctx.globalAlpha = alpha;
       ctx.translate(r.x + slideX, r.y);
-      ctx.scale(pulse, pulse);
-      const rw = r.is80 ? 236 : 216;
-      const rh = r.is80 ? 42 : 38;
+      ctx.scale(popScale, popScale);
+      const rw = r.is80 ? 242 : 224;
+      const rh = r.is80 ? 44 : 40;
       const rx = -rw / 2;
       const ry = -rh / 2;
 
-      // 红金燕尾丝带尾翼
-      ctx.fillStyle = '#B81828';
+      // 燕尾丝带尾翼（25%/50% 紫蓝霓虹丝带，75%+ 猩红鎏金冲刺丝带）
+      ctx.fillStyle = r.is80 ? '#B81828' : '#4E22A8';
       ctx.beginPath();
-      ctx.moveTo(rx - 14, ry + 5);
+      ctx.moveTo(rx - 15, ry + 5);
       ctx.lineTo(rx + 8, ry + 5);
       ctx.lineTo(rx + 8, ry + rh - 5);
-      ctx.lineTo(rx - 14, ry + rh - 5);
+      ctx.lineTo(rx - 15, ry + rh - 5);
       ctx.lineTo(rx - 5, 0);
       ctx.closePath();
       ctx.fill();
       ctx.beginPath();
-      ctx.moveTo(rx + rw + 14, ry + 5);
+      ctx.moveTo(rx + rw + 15, ry + 5);
       ctx.lineTo(rx + rw - 8, ry + 5);
       ctx.lineTo(rx + rw - 8, ry + rh - 5);
-      ctx.lineTo(rx + rw + 14, ry + rh - 5);
+      ctx.lineTo(rx + rw + 15, ry + rh - 5);
       ctx.lineTo(rx + rw + 5, 0);
       ctx.closePath();
       ctx.fill();
 
       const grad = ctx.createLinearGradient(rx, ry, rx + rw, ry);
-      grad.addColorStop(0, '#D92234');
-      grad.addColorStop(0.5, '#FF4D2E');
-      grad.addColorStop(1, '#C91A2E');
+      if (r.is80) {
+        grad.addColorStop(0, '#D92234');
+        grad.addColorStop(0.5, '#FF5232');
+        grad.addColorStop(1, '#C91A2E');
+      } else {
+        grad.addColorStop(0, '#5F2BD6');
+        grad.addColorStop(0.5, '#8345F6');
+        grad.addColorStop(1, '#4C25B8');
+      }
       ctx.fillStyle = grad;
       drawRoundedRect(ctx, rx, ry, rw, rh, rh / 2);
       ctx.fill();
       ctx.strokeStyle = '#FFE875';
-      ctx.lineWidth = r.is80 ? 3 : 2.5;
+      ctx.lineWidth = r.is80 ? 3 : 2.4;
       ctx.stroke();
 
-      drawMascot(ctx, rx + 14, -2, 0.54, false);
-      if (r.is80) {
-        drawStar4(ctx, rx + rw - 16, -9, 6.5, '#FFF8BA');
-        drawStar4(ctx, rx + rw - 28, 10, 4.5, '#FFFFFF');
-      }
+      // 左侧弹跳皇冠紫方块小怪圆徽章（原版标志性表情弹入！）
+      const badgeCx = rx + 22;
+      const mascotBounce = enterU < 1 ? (1 - enterU) * 8 : Math.sin(this.time * 9.5) * 2.2;
+      ctx.fillStyle = '#261458';
+      ctx.beginPath();
+      ctx.arc(badgeCx, 0, rh * 0.56, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#FFE875';
+      ctx.lineWidth = 2.2;
+      ctx.stroke();
+      drawMascot(ctx, badgeCx, 2 - mascotBounce, 0.58, false, {
+        sway: Math.sin(this.time * 8) * 0.12,
+        blink: (this.time % 2.4) < 0.12,
+      });
 
-      ctx.font = `900 ${r.is80 ? 19 : 17}px ${FONT_FAMILY}`;
+      drawStar4(ctx, rx + rw - 16, -9, r.is80 ? 6.8 : 5.2, '#FFF8BA');
+      drawStar4(ctx, rx + rw - 28, 10, 4.4, '#FFFFFF');
+
+      ctx.font = `900 ${r.is80 ? 19 : 18}px ${FONT_FAMILY}`;
       ctx.lineJoin = 'round';
       ctx.lineWidth = 4;
-      ctx.strokeStyle = '#6E1018';
+      ctx.strokeStyle = r.is80 ? '#6E1018' : '#25105A';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.strokeText(r.text, 12, 1);
+      ctx.strokeText(r.text, 16, 1);
       ctx.fillStyle = '#FFF7BF';
-      ctx.fillText(r.text, 12, 1);
+      ctx.fillText(r.text, 16, 1);
+      ctx.restore();
+    }
+
+    // 5B. R4 D5 关卡进场仪式横幅（非阻塞，进关自动滑入展示关名/难度徽章/目标）
+    if (fx.entryBanner) {
+      const eb = fx.entryBanner;
+      const inU = Math.min(1, eb.life / 0.24);
+      const outU = eb.life > eb.maxLife - 0.30 ? Math.max(0, (eb.maxLife - eb.life) / 0.30) : 1;
+      const alpha = Math.max(0, Math.min(1, Math.min(inU * 2.4, outU)));
+      const slideY = (1 - (1 - Math.pow(1 - inU, 3))) * -22;
+      const bw = Math.min(280, layout.width - 52);
+      const bh = 86;
+
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.translate(eb.x, eb.y + slideY);
+
+      const bGrad = ctx.createLinearGradient(0, -bh / 2, 0, bh / 2);
+      bGrad.addColorStop(0, 'rgba(30, 56, 134, 0.94)');
+      bGrad.addColorStop(1, 'rgba(16, 30, 78, 0.94)');
+      ctx.fillStyle = bGrad;
+      drawRoundedRect(ctx, -bw / 2, -bh / 2, bw, bh, 18);
+      ctx.fill();
+      ctx.strokeStyle = '#FFE27A';
+      ctx.lineWidth = 2.2;
+      ctx.stroke();
+
+      // 顶部难度胶囊标签
+      const tagW = 74;
+      const tagH = 20;
+      ctx.fillStyle = '#FF9C24';
+      drawRoundedRect(ctx, -tagW / 2, -bh / 2 - 10, tagW, tagH, 10);
+      ctx.fill();
+      ctx.strokeStyle = '#FFF3B8';
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+      ctx.font = `800 11px ${FONT_FAMILY}`;
+      ctx.fillStyle = '#FFFFFF';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(eb.tierLabel, 0, -bh / 2 + 0.5);
+
+      // 关卡标题
+      ctx.font = `900 19px ${FONT_FAMILY}`;
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fillText(STRINGS.levelTitleWithName(eb.levelId, eb.name), 0, -10);
+
+      // 目标分数或宝石图标行
+      if (eb.mode === 'score') {
+        ctx.font = `800 14px ${FONT_FAMILY}`;
+        ctx.fillStyle = '#FFE478';
+        ctx.fillText(`${STRINGS.LEVEL_ENTRY_GOAL_SCORE}  ${eb.targetScore}`, 0, 18);
+      } else {
+        const gKeys = Object.keys(eb.gems || {});
+        const sp = 62;
+        const sx = -((gKeys.length - 1) * sp) / 2;
+        for (let i = 0; i < gKeys.length; i++) {
+          const gk = gKeys[i];
+          const gx = sx + i * sp;
+          drawGemIcon(ctx, gx - 12, 18, 9.5, gk);
+          ctx.font = `900 14px ${FONT_FAMILY}`;
+          ctx.fillStyle = '#FFE999';
+          ctx.textAlign = 'left';
+          ctx.fillText(`×${eb.gems[gk]}`, gx + 1, 18.5);
+        }
+        ctx.textAlign = 'center';
+      }
       ctx.restore();
     }
 

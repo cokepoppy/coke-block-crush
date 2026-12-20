@@ -66,13 +66,20 @@ class GameState {
     this.clearedInCurrentRack = false;
 
     this.score = 0;
+    this.displayScore = 0;
     this.combo = 0;
     this.maxCombo = 0;
     this.feverBlend = 0; // 0 = 靛蓝常规, 1 = 猩红热潮暴走
 
+    // 冒险大地图「莫奈大画幅原画 ↔ 96 块轮廓拼图」演出状态
+    this.mapIntroTimer = 0;
+    this.mapViewMode = 'auto'; // 'auto' | 'portrait' | 'puzzle'
+    this.mapMorphT = 0; // 0 = 原画+气泡, 1 = 96 块轮廓拼图
+
     this.targetGems = {};
     this.remainingGems = {};
-    this.milestonesTriggered = { 25: false, 50: false, 80: false };
+    this.milestonesTriggered = { 25: false, 50: false, 75: false, 80: false };
+    this._pendingEntryBanner = false;
 
     this.revivedThisRun = false;
     this.deadlockTimer = 5.0;
@@ -143,6 +150,15 @@ class GameState {
     this.currentLevelNum = this.unlockedLevel;
     this.screen = SCREENS.ADVENTURE_MAP;
     this.screenAnim = 0;
+    this.mapIntroTimer = 0;
+    this.mapViewMode = 'auto';
+    this.mapMorphT = 0;
+  }
+
+  toggleMapViewMode() {
+    const showingPuzzle = this.mapMorphT >= 0.5;
+    this.mapViewMode = showingPuzzle ? 'portrait' : 'puzzle';
+    return this.mapViewMode;
   }
 
   selectAdventureLevel(levelNum) {
@@ -204,6 +220,7 @@ class GameState {
     }
 
     this.score = 0;
+    this.displayScore = 0;
     this.combo = 0;
     this.maxCombo = 0;
     this.feverBlend = 0;
@@ -212,7 +229,8 @@ class GameState {
     this.revivedThisRun = false;
     this.deadlockTimer = 5.0;
     this.adPending = false;
-    this.milestonesTriggered = { 25: false, 50: false, 80: false };
+    this.milestonesTriggered = { 25: false, 50: false, 75: false, 80: false };
+    this._pendingEntryBanner = this.playMode === 'adventure';
 
     this.targetGems = Object.assign({}, this.levelConfig.gems || {});
     this.remainingGems = Object.assign({}, this.levelConfig.gems || {});
@@ -366,7 +384,7 @@ class GameState {
   _checkMilestones(layout) {
     if (this.playMode === 'classic') return;
     const ratio = this.getProgressRatio();
-    const thresholds = this.levelConfig.mode === 'gem' ? [25, 50, 80] : [50, 80];
+    const thresholds = this.levelConfig.mode === 'gem' ? [25, 50, 75] : [25, 50, 75];
     for (const pct of thresholds) {
       if (!this.milestonesTriggered[pct] && ratio >= pct / 100 && ratio < 1) {
         this.milestonesTriggered[pct] = true;
@@ -491,6 +509,40 @@ class GameState {
       }
     }
 
+    // 冒险大地图「莫奈大画幅原画 → 96 块轮廓拼图」顺滑演出 & 一键切换动画
+    if (this.screen === SCREENS.ADVENTURE_MAP) {
+      this.mapIntroTimer += dt;
+      let targetMorph = 0;
+      if (this.mapViewMode === 'portrait') {
+        targetMorph = 0;
+      } else if (this.mapViewMode === 'puzzle') {
+        targetMorph = 1;
+      } else {
+        // 自动模式：前 2.1s 展示莫奈主角大画幅+气泡台词，2.1s~2.9s 顺滑翻转为 96 块轮廓拼图
+        targetMorph = this.mapIntroTimer >= 2.1 ? 1 : 0;
+      }
+      const morphRate = 1 - Math.exp(-Math.max(0.001, dt) * 6.5);
+      this.mapMorphT += (targetMorph - this.mapMorphT) * morphRate;
+      if (Math.abs(targetMorph - this.mapMorphT) < 0.004) this.mapMorphT = targetMorph;
+    }
+
+    // 冒险进关仪式横幅（首次进入 PLAYING 帧触发，不阻塞任何拖拽输入）
+    if (this.screen === SCREENS.PLAYING && this._pendingEntryBanner && this.fx && layout) {
+      this._pendingEntryBanner = false;
+      if (typeof this.fx.spawnLevelEntryBanner === 'function') {
+        this.fx.spawnLevelEntryBanner(this.levelConfig, layout);
+      }
+    }
+
+    // 顶栏分数顺滑滚动（配合消除/连击实时滚动跳动）
+    if (this.displayScore < this.score) {
+      const diff = this.score - this.displayScore;
+      const step = Math.max(1, Math.ceil(diff * Math.min(1, dt * 16)));
+      this.displayScore = Math.min(this.score, this.displayScore + step);
+    } else if (this.displayScore > this.score) {
+      this.displayScore = this.score;
+    }
+
     // 面板/弹窗弹性展开进度
     if (this.settingsOpen && this.settingsAnim < 1) {
       this.settingsAnim = Math.min(1, this.settingsAnim + dt / 0.22);
@@ -545,6 +597,9 @@ class GameState {
 
     if (this.fx) {
       this.fx.update(dt);
+      if (this.screen === SCREENS.PLAYING && layout && typeof this.fx.updateFeverEmbers === 'function') {
+        this.fx.updateFeverEmbers(dt, layout, this.feverBlend);
+      }
       if (this.screen === SCREENS.WIN && layout && typeof this.fx.updateWinConfetti === 'function') {
         this.fx.updateWinConfetti(dt, layout);
       }
