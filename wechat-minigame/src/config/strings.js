@@ -28,6 +28,8 @@ const STRINGS = {
   MONET_PUZZLE_HINT: '闯关解锁印象派光影拼块',
   monetPuzzleProgress: (cur, total) => `已拼 ${cur} / ${total} 块`,
   levelLabel: (n) => `第 ${n} 关`,
+  levelTitleWithName: (n, name) => (name ? `第 ${n} 关 · ${name}` : `第 ${n} 关`),
+  scoreTargetLabel: (pts) => `目标 ${pts} 分`,
   progressLabel: (cur, total) => `关卡进度 ${cur} / ${total}`,
 
   // 对局中 HUD

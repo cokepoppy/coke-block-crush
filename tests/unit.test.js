@@ -16,6 +16,7 @@ const { getSystemMetrics } = require('../wechat-minigame/src/platform/env');
 const { computeLayout, checkCapsuleSafe, rectsOverlap } = require('../wechat-minigame/src/render/layout');
 const { MONET_PUZZLE_96, MONET_PUZZLE_TOTAL } = require('../wechat-minigame/src/render/monetPortrait');
 const { FxSystem, MAX_PARTICLES } = require('../wechat-minigame/src/render/fx');
+const { findTraySlotForTouch, computeDragLiftY, resolveMagneticSnap } = require('../wechat-minigame/src/main');
 const { SoundEngine, SFX_MANIFEST, VOICE_MANIFEST, COMBO_CHORD_SEMITONES, COMBO_SCALE_HZ, GEM_SCALE_HZ, MASTER_LPF_HZ, renderSfxBuffer, renderBgmStepBuffer } = require('../wechat-minigame/src/audio/soundEngine');
 
 const results = [];
@@ -38,11 +39,11 @@ function runTest(name, fn) {
 }
 
 async function main() {
-  // 1. 正式商业化 AppID wxc7fd8fd8b4292315、官方名称「方块爆破大师」与真实微信流量主广告位 ID 校验
-  await runTest('WeChat project.config.json official AppID wxc7fd8fd8b4292315, name 方块爆破大师 & real adUnitIds', () => {
+  // 1. 实验隔离测试号 AppID wx91b93b31d0145e09、官方名称「方块爆破大师」与广告位配置校验
+  await runTest('WeChat project.config.json isolated test AppID wx91b93b31d0145e09, name 方块爆破大师 & adUnitIds', () => {
     const cfgPath = path.join(__dirname, '..', 'wechat-minigame', 'project.config.json');
     const cfg = JSON.parse(fs.readFileSync(cfgPath, 'utf8'));
-    assert.strictEqual(cfg.appid, 'wxc7fd8fd8b4292315');
+    assert.strictEqual(cfg.appid, 'wx91b93b31d0145e09');
     assert.strictEqual(cfg.projectname, '方块爆破大师');
     assert.strictEqual(cfg.compileType, 'game');
 
@@ -1298,6 +1299,60 @@ async function main() {
     scanClean(wxRoot);
   });
 
+  // 24. Auto-Critic R1: D3 宽容抓握热区、自适应抬升与意图感知磁吸落点防抖测试
+  await runTest('R1 D3 Controls: expanded tray grab, tall-piece lift & clearing-intent magnetic snap', () => {
+    const metrics = getSystemMetrics(390, 844);
+    const layout = computeLayout(metrics);
+    const dummyTray = [
+      { id: 'a', shape: SHAPE_BY_ID.h3, color: 'green' },
+      null,
+      { id: 'c', shape: SHAPE_BY_ID.v5, color: 'blue' },
+    ];
+    // 屏幕最左边缘、托盘上方 18px 宽容区、槽间隙都能精准抓到方块
+    assert.strictEqual(findTraySlotForTouch(dummyTray, layout, 4, layout.traySlots[0].cy), 0);
+    assert.strictEqual(findTraySlotForTouch(dummyTray, layout, layout.traySlots[0].cx, layout.trayY - 18), 0);
+    assert.strictEqual(findTraySlotForTouch(dummyTray, layout, layout.traySlots[0].x + layout.traySlots[0].w + 4, layout.traySlots[0].cy), 0);
+    // 屏幕右边缘精准抓到槽 2
+    assert.strictEqual(findTraySlotForTouch(dummyTray, layout, 386, layout.traySlots[2].cy), 2);
+    // 竖长条 v5 抬升高度显著高于横条 h3，绝不挡手
+    assert.ok(computeDragLiftY(SHAPE_BY_ID.v5, layout) > computeDragLiftY(SHAPE_BY_ID.h3, layout) + 16);
+
+    // 意图感知磁吸：当手指偏移 0.45 格处于普通位与可消行位之间时，优先柔顺吸附到可消行位！
+    const b = new Board();
+    for (let c = 0; c < 6; c++) b.grid[4][c] = { color: 'green', gem: null };
+    const snap = resolveMagneticSnap(b, SHAPE_BY_ID.h2, 3.65, 6.1, null);
+    assert.strictEqual(snap.preview.valid, true);
+    assert.strictEqual(snap.r, 4, 'Should magnetically pull to clearing row 4');
+    assert.strictEqual(snap.c, 6);
+    assert.strictEqual(snap.preview.willClear, true);
+
+    // 滞回防抖：已在 (4,6) 合法吸附且指针微移至 (3.55, 6.1) 仍稳定锁定 (4,6)
+    const held = resolveMagneticSnap(b, SHAPE_BY_ID.h2, 3.55, 6.1, { valid: true, r: 4, c: 6 });
+    assert.strictEqual(held.r, 4);
+    assert.strictEqual(held.c, 6);
+  });
+
+  // 25. Auto-Critic R1: D5 全 12 关纯中文主题像素画配置与 12 枚关卡胶囊三视口零重叠
+  await runTest('R1 D5 Levels & Monet Map: 12 unique Chinese pixel-art levels & 12-pill 3-viewport layout', () => {
+    const asciiRe = /[A-Za-z]/;
+    const seenNames = new Set();
+    assert.strictEqual(LEVELS.length, 12);
+    for (const lv of LEVELS) {
+      assert.ok(lv.name && !asciiRe.test(lv.name), `Level ${lv.id} name invalid: ${lv.name}`);
+      assert.ok(!seenNames.has(lv.name), `Duplicate level name: ${lv.name}`);
+      seenNames.add(lv.name);
+      assert.strictEqual(lv.preset.length, 8);
+      for (const row of lv.preset) assert.strictEqual(row.length, 8);
+    }
+    for (const [w, h] of [[390, 844], [375, 667], [360, 800]]) {
+      const l = computeLayout(getSystemMetrics(w, h));
+      assert.strictEqual(l.levelPills.length, 12);
+      assert.ok(l.mapPortraitCenterY - l.mapPortraitRadius > l.hudCenterY + 26, `Map portrait overlap on ${w}x${h}`);
+      assert.ok(l.mapPuzzleCard.y + l.mapPuzzleCard.h + 10 < l.levelPills[0].y, `Map puzzle overlaps pills on ${w}x${h}`);
+      assert.ok(l.levelPills[11].y + l.levelPills[11].h + 6 < l.btnStartLevel.y, `Pills overlap start button on ${w}x${h}`);
+    }
+  });
+
   // 打印结果摘要
   let failed = 0;
   for (const r of results) {
@@ -1309,7 +1364,7 @@ async function main() {
     }
   }
   console.log(`\nUnit Test Summary: ${results.length - failed}/${results.length} passed.`);
-  if (failed > 0) process.exit(1);
+  process.exit(failed > 0 ? 1 : 0);
 }
 
 main();

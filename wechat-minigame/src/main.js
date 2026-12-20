@@ -1,6 +1,6 @@
 'use strict';
 
-const { getSystemMetrics, createMainCanvas, bindPointerEvents } = require('./platform/env');
+const { getSystemMetrics, createMainCanvas, bindPointerEvents, vibrateShort } = require('./platform/env');
 const { AdAdapter } = require('./platform/ads');
 const { GameClubController } = require('./platform/gameClub');
 const { SoundEngine } = require('./audio/soundEngine');
@@ -9,6 +9,116 @@ const { computeLayout, hitTest } = require('./render/layout');
 const { FxSystem } = require('./render/fx');
 const { Renderer } = require('./render/renderer');
 const { ensureMonetImage } = require('./render/monetPortrait');
+
+/**
+ * 底部 3 块宽容触控抓握器（D3 单手大拇指零漏抓）：
+ * - 覆盖全屏宽度的底部托盘带（含左右边缘、槽间隙与托盘上方 26px 宽容区）；
+ * - 若手指落在空槽或槽缝，自动无缝吸附至距离最近的可用方块（<= slotW * 0.85），彻底消除误空点！
+ */
+function findTraySlotForTouch(tray, layout, x, y) {
+  if (!tray || !layout || !layout.traySlots) return -1;
+  const dock = layout.trayDockRect || {
+    x: 0,
+    y: Math.max(0, layout.trayY - 26),
+    w: layout.width,
+    h: layout.height - Math.max(0, layout.trayY - 26),
+  };
+  if (y < dock.y || y > dock.y + dock.h || x < 0 || x > layout.width) {
+    return -1;
+  }
+
+  // 1. 优先命中带有宽容外扩（左右各 +10px、上下全覆 dock）的对应槽位
+  for (let i = 0; i < 3; i++) {
+    if (!tray[i]) continue;
+    const slot = layout.traySlots[i];
+    const leftBound = i === 0 ? 0 : slot.x - 6;
+    const rightBound = i === 2 ? layout.width : slot.x + slot.w + 6;
+    if (x >= leftBound && x <= rightBound) {
+      return i;
+    }
+  }
+
+  // 2. 若落点在已用空槽或边缘缝隙，向相邻有块槽柔顺兜底（半径 <= slotW * 0.88）
+  const slotW = layout.traySlots[0] ? layout.traySlots[0].w : 110;
+  let bestIdx = -1;
+  let bestDist = slotW * 0.88;
+  for (let i = 0; i < 3; i++) {
+    if (!tray[i]) continue;
+    const slot = layout.traySlots[i];
+    const dx = Math.abs(x - slot.cx);
+    if (dx < bestDist) {
+      bestDist = dx;
+      bestIdx = i;
+    }
+  }
+  return bestIdx;
+}
+
+/**
+ * 动态指尖抬升偏置：随方块高度自适应微抬，确保 4-5 格竖条也不会被大拇指挡住底部落点！
+ */
+function computeDragLiftY(shape, layout) {
+  const cellSize = (layout && layout.cellSize) || 44;
+  const rows = (shape && shape.rows) || 2;
+  const baseLift = Math.max(68, cellSize * 1.82);
+  const tallBonus = Math.max(0, rows - 2) * cellSize * 0.24;
+  return Math.min(cellSize * 2.65, baseLift + tallBonus);
+}
+
+/**
+ * 意图感知智能磁吸落点解析器（D3 防「差 3 像素弹回」+ 消行意图吸附 + 边界防抖滞回）：
+ * - 在半径 1.08 格（棋盘边界内最多搜索 [-2..+2]）内评估全部合法落点；
+ * - 距离接近时对「可消行（尤其多行/十字/全清）」合法位施加温柔磁吸偏好，让手指滑过可消槽位时一吸即合；
+ * - 对上一帧已锁定的合法格施加微小滞回保护（-0.10 格），彻底消除 0.50 边界抖动。
+ */
+function resolveMagneticSnap(board, shape, exactR, exactC, prevSnap) {
+  const snapR = Math.round(exactR);
+  const snapC = Math.round(exactC);
+  const maxDist = 1.08;
+
+  let best = null;
+  let bestCost = Infinity;
+
+  for (let dr = -2; dr <= 2; dr++) {
+    for (let dc = -2; dc <= 2; dc++) {
+      const nr = snapR + dr;
+      const nc = snapC + dc;
+      const dist = Math.hypot(nr - exactR, nc - exactC);
+      if (dist > maxDist) continue;
+      if (!board.canPlace(shape, nr, nc)) continue;
+
+      const preview = board.previewPlacement(shape, nr, nc);
+      const lines = preview.clearRows.length + preview.clearCols.length;
+      const isCross = preview.clearRows.length > 0 && preview.clearCols.length > 0;
+
+      let cost = dist;
+      // 消行意图磁吸：当手指已在 0.88 格内靠近可消落点，优先顺滑吸合到可消位！
+      if (lines > 0 && dist <= 0.88) {
+        const clearPull = (lines >= 2 || isCross) ? 0.30 : 0.22;
+        cost -= clearPull;
+      }
+      // 滞回防抖：保持已吸附合法格在 0.78 格内稳定不跳动
+      if (prevSnap && prevSnap.valid && prevSnap.r === nr && prevSnap.c === nc && dist <= 0.78) {
+        cost -= 0.10;
+      }
+
+      if (cost < bestCost) {
+        bestCost = cost;
+        best = { r: nr, c: nc, preview, dist };
+      }
+    }
+  }
+
+  if (best) {
+    return best;
+  }
+  return {
+    r: snapR,
+    c: snapC,
+    preview: { valid: false, cells: [], clearRows: [], clearCols: [], willClear: false },
+    dist: Infinity,
+  };
+}
 
 function startGame(options) {
   const opts = options || {};
@@ -78,39 +188,26 @@ function startGame(options) {
     const topLeftX = pieceCenterX - (shape.cols * cellSize) / 2;
     const topLeftY = pieceCenterY - (shape.rows * cellSize) / 2;
 
-    const snapC = Math.round((topLeftX - boardRect.x) / cellSize);
-    const snapR = Math.round((topLeftY - boardRect.y) / cellSize);
+    const exactC = (topLeftX - boardRect.x) / cellSize;
+    const exactR = (topLeftY - boardRect.y) / cellSize;
 
-    drag.snapR = snapR;
-    drag.snapC = snapC;
+    const prevSnap = drag.preview && drag.preview.valid
+      ? { valid: true, r: drag.snapR, c: drag.snapC }
+      : null;
 
-    // 贴心吸附：若精确格略偏 1 格且周围 1 格内存在合法落点则温和磁吸
-    let preview = state.board.previewPlacement(shape, snapR, snapC);
-    if (!preview.valid) {
-      const exactC = (topLeftX - boardRect.x) / cellSize;
-      const exactR = (topLeftY - boardRect.y) / cellSize;
-      let bestDist = 0.72;
-      let bestPos = null;
-      for (let dr = -1; dr <= 1; dr++) {
-        for (let dc = -1; dc <= 1; dc++) {
-          const nr = snapR + dr;
-          const nc = snapC + dc;
-          if (state.board.canPlace(shape, nr, nc)) {
-            const dist = Math.hypot(nr - exactR, nc - exactC);
-            if (dist < bestDist) {
-              bestDist = dist;
-              bestPos = { r: nr, c: nc };
-            }
-          }
-        }
-      }
-      if (bestPos) {
-        drag.snapR = bestPos.r;
-        drag.snapC = bestPos.c;
-        preview = state.board.previewPlacement(shape, bestPos.r, bestPos.c);
-      }
+    const resolved = resolveMagneticSnap(state.board, shape, exactR, exactC, prevSnap);
+    drag.snapR = resolved.r;
+    drag.snapC = resolved.c;
+    drag.preview = resolved.preview;
+
+    // 同步记录吸附目标中心点，供 gameState.update 做柔和视觉磁吸牵引（手感跟手如原版 iOS）
+    if (resolved.preview && resolved.preview.valid) {
+      drag.snapTargetX = boardRect.x + (resolved.c + shape.cols / 2) * cellSize;
+      drag.snapTargetY = boardRect.y + (resolved.r + shape.rows / 2) * cellSize;
+    } else {
+      drag.snapTargetX = null;
+      drag.snapTargetY = null;
     }
-    drag.preview = preview;
   }
 
   function handleDown(x, y) {
@@ -239,24 +336,25 @@ function startGame(options) {
         return;
       }
 
-      // 托盘拾取拖拽（触发原槽位青白方框涟漪 + 平滑缩放抬升）
-      for (let i = 0; i < 3; i++) {
-        const piece = state.tray[i];
-        if (!piece) continue;
-        const slot = layout.traySlots[i];
-        if (hitTest(slot, x, y)) {
-          sound.playPickup(piece && piece.shape ? piece.shape.cells.length : 4);
-          fx.spawnPickupRipple(slot.cx, slot.cy, piece.color);
-          state.drag.active = true;
-          state.drag.slotIndex = i;
-          state.drag.piece = piece;
-          state.drag.liftY = Math.max(66, layout.cellSize * 1.85);
-          state.drag.visualX = slot.cx;
-          state.drag.visualY = slot.cy;
-          state.drag.scale = 0.62;
-          updateDragPreview(x, y);
-          return;
-        }
+      // 托盘宽容拾取拖拽（大拇指偏移/边缘/缝隙零漏抓 + 自适应高度抬升 + 轻触震动 + 青白方框涟漪）
+      const pickedIdx = findTraySlotForTouch(state.tray, layout, x, y);
+      if (pickedIdx >= 0 && state.tray[pickedIdx]) {
+        const piece = state.tray[pickedIdx];
+        const slot = layout.traySlots[pickedIdx];
+        sound.playPickup(piece && piece.shape ? piece.shape.cells.length : 4);
+        if (state.vibrateEnabled) vibrateShort('light');
+        fx.spawnPickupRipple(slot.cx, slot.cy, piece.color);
+        state.drag.active = true;
+        state.drag.slotIndex = pickedIdx;
+        state.drag.piece = piece;
+        state.drag.liftY = computeDragLiftY(piece.shape, layout);
+        state.drag.visualX = slot.cx;
+        state.drag.visualY = slot.cy;
+        state.drag.scale = 0.62;
+        state.drag.snapTargetX = null;
+        state.drag.snapTargetY = null;
+        updateDragPreview(x, y);
+        return;
       }
     }
   }
@@ -365,4 +463,7 @@ function startGame(options) {
 
 module.exports = {
   startGame,
+  findTraySlotForTouch,
+  computeDragLiftY,
+  resolveMagneticSnap,
 };

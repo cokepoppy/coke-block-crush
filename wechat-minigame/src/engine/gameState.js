@@ -499,15 +499,20 @@ class GameState {
       this.screenAnim = Math.min(1, this.screenAnim + dt / 0.24);
     }
 
-    // 丝滑拖拽跟随与弹性缩放（1.0 -> 1.06）
+    // 丝滑拖拽跟随 + 柔和视觉磁吸牵引 + 弹性抬升缩放（60fps 零粘滞）
     if (this.drag.active) {
-      const targetX = this.drag.pointerX;
-      const targetY = this.drag.pointerY - this.drag.liftY;
-      const follow = Math.min(1, dt * 26);
+      let targetX = this.drag.pointerX;
+      let targetY = this.drag.pointerY - this.drag.liftY;
+      if (this.drag.preview && this.drag.preview.valid && this.drag.snapTargetX !== null && this.drag.snapTargetY !== null) {
+        const pull = this.drag.preview.willClear ? 0.28 : 0.20;
+        targetX = targetX + (this.drag.snapTargetX - targetX) * pull;
+        targetY = targetY + (this.drag.snapTargetY - targetY) * pull;
+      }
+      const follow = 1 - Math.exp(-Math.max(0.001, dt) * 34);
       this.drag.visualX += (targetX - this.drag.visualX) * follow;
       this.drag.visualY += (targetY - this.drag.visualY) * follow;
-      const targetScale = 1.04;
-      this.drag.scale += (targetScale - this.drag.scale) * Math.min(1, dt * 20);
+      const targetScale = this.drag.preview && this.drag.preview.willClear ? 1.05 : 1.03;
+      this.drag.scale += (targetScale - this.drag.scale) * (1 - Math.exp(-Math.max(0.001, dt) * 24));
     }
 
     // 热潮暴走（Fever）红底平滑过渡

@@ -7,7 +7,7 @@
  * - 资源加载完成前以 96 块莫奈色块轮廓作为零闪烁占位，严禁残留任何梵高橙发/橙胡子硬编码像素
  */
 
-const { drawRoundedRect } = require('./drawTiles');
+const { drawRoundedRect, drawStar4, drawGemIcon } = require('./drawTiles');
 const STRINGS = require('../config/strings');
 
 const FONT_FAMILY = '"PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif';
@@ -102,7 +102,7 @@ function isMonetImageReady() {
 }
 
 /**
- * 绘制 96 块（8×12）莫奈光影像素拼图矩阵
+ * 绘制 96 块（8×12）莫奈光影像素拼图矩阵（支持当前待解锁拼块金色呼吸高光 + 轻柔扫光）
  */
 function drawMonetMosaicGrid(ctx, x, y, w, h, unlockedPieces, opts) {
   const o = opts || {};
@@ -112,6 +112,8 @@ function drawMonetMosaicGrid(ctx, x, y, w, h, unlockedPieces, opts) {
   const cellH = h / MONET_PUZZLE_ROWS;
   const gap = o.gap !== undefined ? o.gap : 0.8;
   const showLockedTint = o.showLockedTint !== false;
+  const time = o.time || 0;
+  const nextBatchEnd = Math.min(total, unlocked + 8);
 
   ctx.save();
   let idx = 0;
@@ -126,15 +128,29 @@ function drawMonetMosaicGrid(ctx, x, y, w, h, unlockedPieces, opts) {
       if (idx < unlocked || !showLockedTint) {
         ctx.fillStyle = color;
         ctx.fillRect(cx, cy, cw, ch);
-        // 顶部细微高光营造拼块立体感
-        ctx.fillStyle = 'rgba(255,255,255,0.22)';
-        ctx.fillRect(cx, cy, cw, Math.max(1, ch * 0.24));
-      } else {
-        // 未解锁拼块：柔和莫奈剪影底色，清晰呈现 96 块待拼轮廓
-        ctx.fillStyle = 'rgba(28, 44, 92, 0.78)';
+        // 顶部细微高光 + 周期性斜向轻光扫过
+        const wave = Math.sin(time * 2.4 - (r + c) * 0.45);
+        ctx.fillStyle = wave > 0.72 ? 'rgba(255,255,235,0.42)' : 'rgba(255,255,255,0.22)';
+        ctx.fillRect(cx, cy, cw, Math.max(1, ch * 0.28));
+      } else if (idx < nextBatchEnd && showLockedTint) {
+        // 下一关即将解锁的 8 块拼图：暖金微脉冲提示（呼应原版大地图金色当前拼块！）
+        const pulse = 0.45 + 0.55 * Math.sin(time * 4.2 + idx * 0.6);
+        ctx.fillStyle = 'rgba(34, 52, 108, 0.85)';
         ctx.fillRect(cx, cy, cw, ch);
         ctx.fillStyle = color;
-        ctx.globalAlpha = 0.22;
+        ctx.globalAlpha = 0.34 + 0.16 * pulse;
+        ctx.fillRect(cx + 0.5, cy + 0.5, Math.max(0.5, cw - 1), Math.max(0.5, ch - 1));
+        ctx.globalAlpha = 0.45 + 0.40 * pulse;
+        ctx.strokeStyle = '#FFE066';
+        ctx.lineWidth = 0.85;
+        ctx.strokeRect(cx + 0.3, cy + 0.3, Math.max(0.5, cw - 0.6), Math.max(0.5, ch - 0.6));
+        ctx.globalAlpha = 1;
+      } else {
+        // 未解锁拼块：柔和莫奈剪影底色，清晰呈现 96 块待拼轮廓
+        ctx.fillStyle = 'rgba(24, 38, 82, 0.80)';
+        ctx.fillRect(cx, cy, cw, ch);
+        ctx.fillStyle = color;
+        ctx.globalAlpha = 0.20;
         ctx.fillRect(cx + 0.5, cy + 0.5, Math.max(0.5, cw - 1), Math.max(0.5, ch - 1));
         ctx.globalAlpha = 1;
       }
@@ -147,22 +163,32 @@ function drawMonetMosaicGrid(ctx, x, y, w, h, unlockedPieces, opts) {
 /**
  * 绘制冒险模式莫奈章节圆形光影肖像徽章（加载前自动展示 96 块莫奈色块占位，零闪烁）
  */
-function drawMonetChapterArtwork(ctx, cx, cy, r, unlockedRatio) {
+function drawMonetChapterArtwork(ctx, cx, cy, r, unlockedRatio, time) {
   const img = ensureMonetImage();
   const ready = isMonetImageReady();
+  const t = time || 0;
 
   ctx.save();
   ctx.translate(cx, cy);
 
-  // 印象派睡莲池柔和外光晕
-  const ringGrad = ctx.createRadialGradient(0, 0, r * 0.45, 0, 0, r * 1.22);
-  ringGrad.addColorStop(0, 'rgba(116, 232, 224, 0.36)');
-  ringGrad.addColorStop(0.65, 'rgba(255, 214, 102, 0.16)');
+  // 印象派睡莲池柔和多层外光晕
+  const ringGrad = ctx.createRadialGradient(0, 0, r * 0.48, 0, 0, r * 1.30);
+  ringGrad.addColorStop(0, 'rgba(116, 232, 224, 0.40)');
+  ringGrad.addColorStop(0.55, 'rgba(255, 214, 102, 0.22)');
   ringGrad.addColorStop(1, 'rgba(92, 235, 255, 0)');
   ctx.fillStyle = ringGrad;
   ctx.beginPath();
-  ctx.arc(0, 0, r * 1.22, 0, Math.PI * 2);
+  ctx.arc(0, 0, r * 1.30, 0, Math.PI * 2);
   ctx.fill();
+
+  // 环绕徽章的印象派光斑星点
+  for (let i = 0; i < 4; i++) {
+    const ang = t * 0.45 + (Math.PI * 2 * i) / 4;
+    const dist = r + 13 + Math.sin(t * 2.2 + i * 1.5) * 3;
+    ctx.globalAlpha = 0.55 + 0.35 * Math.sin(t * 3.1 + i * 2.0);
+    drawStar4(ctx, Math.cos(ang) * dist, Math.sin(ang) * dist, i % 2 === 0 ? 5.2 : 3.8, i % 2 === 0 ? '#FFE98A' : '#8CF5EC');
+  }
+  ctx.globalAlpha = 1;
 
   // 圆形裁剪画框
   ctx.save();
@@ -178,16 +204,16 @@ function drawMonetChapterArtwork(ctx, cx, cy, r, unlockedRatio) {
   ctx.fillStyle = bgGrad;
   ctx.fillRect(-r, -r, r * 2, r * 2);
 
-  // 印象派柔光笔触（晨光与睡莲倒影，绝无梵高星夜漩涡）
-  ctx.fillStyle = 'rgba(255, 232, 148, 0.24)';
+  // 印象派柔光笔触（晨光与睡莲倒影）
+  ctx.fillStyle = 'rgba(255, 232, 148, 0.26)';
   ctx.beginPath();
   ctx.ellipse(-r * 0.48, -r * 0.46, r * 0.28, r * 0.14, -0.25, 0, Math.PI * 2);
   ctx.fill();
-  ctx.fillStyle = 'rgba(130, 235, 215, 0.22)';
+  ctx.fillStyle = 'rgba(130, 235, 215, 0.24)';
   ctx.beginPath();
   ctx.ellipse(r * 0.46, -r * 0.34, r * 0.24, r * 0.11, 0.2, 0, Math.PI * 2);
   ctx.fill();
-  ctx.fillStyle = 'rgba(255, 184, 206, 0.18)';
+  ctx.fillStyle = 'rgba(255, 184, 206, 0.20)';
   ctx.beginPath();
   ctx.ellipse(-r * 0.54, r * 0.34, r * 0.22, r * 0.09, -0.1, 0, Math.PI * 2);
   ctx.fill();
@@ -208,50 +234,59 @@ function drawMonetChapterArtwork(ctx, cx, cy, r, unlockedRatio) {
     drawMonetMosaicGrid(ctx, -gw / 2, -gh * 0.47, gw, gh, MONET_PUZZLE_TOTAL, {
       gap: 0.6,
       showLockedTint: false,
+      time: t,
     });
   }
 
   ctx.restore();
 
   // 内圈高光细边
-  ctx.strokeStyle = 'rgba(255,255,255,0.34)';
-  ctx.lineWidth = 2;
+  ctx.strokeStyle = 'rgba(255,255,255,0.42)';
+  ctx.lineWidth = 2.2;
   ctx.beginPath();
   ctx.arc(0, 0, r - 1, 0, Math.PI * 2);
   ctx.stroke();
 
-  // 外圈底轨 + 鎏金解锁进度环
+  // 外圈底轨 + 鎏金解锁进度环 + 末端闪耀金星
   ctx.strokeStyle = 'rgba(255,255,255,0.22)';
-  ctx.lineWidth = 5;
+  ctx.lineWidth = 5.5;
   ctx.beginPath();
-  ctx.arc(0, 0, r + 4, 0, Math.PI * 2);
+  ctx.arc(0, 0, r + 4.5, 0, Math.PI * 2);
   ctx.stroke();
 
+  const arcEnd = -Math.PI / 2 + Math.PI * 2 * Math.max(0.08, unlockedRatio || 0.1);
   ctx.strokeStyle = '#FFD22E';
-  ctx.lineWidth = 5;
+  ctx.lineWidth = 5.5;
   ctx.lineCap = 'round';
   ctx.beginPath();
-  ctx.arc(0, 0, r + 4, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.max(0.08, unlockedRatio || 0.1));
+  ctx.arc(0, 0, r + 4.5, -Math.PI / 2, arcEnd);
   ctx.stroke();
+  drawStar4(ctx, Math.cos(arcEnd) * (r + 4.5), Math.sin(arcEnd) * (r + 4.5), 6.2, '#FFF9C4');
 
   ctx.restore();
 }
 
 /**
- * 绘制冒险地图 96 块莫奈拼图进度卡片（展示 8×12 真实莫奈色块采样矩阵与纯中文解锁计数）
+ * 绘制冒险地图 96 块莫奈拼图画廊卡片（展示 8×12 莫奈色块矩阵 + 下一块金脉冲 + 当前关目标预告）
  */
-function drawMonetPuzzleCard(ctx, rect, unlockedLevel, totalLevels) {
+function drawMonetPuzzleCard(ctx, rect, unlockedLevel, totalLevels, opts) {
   if (!rect) return;
+  const o = opts || {};
   const ratio = Math.max(0, Math.min(1, (unlockedLevel || 1) / Math.max(1, totalLevels || 12)));
   const unlockedPieces = Math.max(8, Math.round(ratio * MONET_PUZZLE_TOTAL));
+  const time = o.time || 0;
+  const levelCfg = o.levelConfig || null;
 
   ctx.save();
-  // 毛玻璃质感暗蓝画框卡片
-  ctx.fillStyle = 'rgba(18, 32, 78, 0.62)';
+  // 毛玻璃质感暗蓝画框卡片 + 顶部微高光边
+  const cardGrad = ctx.createLinearGradient(rect.x, rect.y, rect.x, rect.y + rect.h);
+  cardGrad.addColorStop(0, 'rgba(28, 48, 108, 0.78)');
+  cardGrad.addColorStop(1, 'rgba(15, 26, 66, 0.74)');
+  ctx.fillStyle = cardGrad;
   drawRoundedRect(ctx, rect.x, rect.y, rect.w, rect.h, 16);
   ctx.fill();
-  ctx.strokeStyle = 'rgba(154, 198, 255, 0.35)';
-  ctx.lineWidth = 1.5;
+  ctx.strokeStyle = 'rgba(164, 208, 255, 0.42)';
+  ctx.lineWidth = 1.6;
   ctx.stroke();
 
   // 左侧 8×12 = 96 块莫奈像素拼图微缩画板
@@ -261,31 +296,36 @@ function drawMonetPuzzleCard(ctx, rect, unlockedLevel, totalLevels) {
   const gx = rect.x + 14;
   const gy = rect.y + pad;
 
-  ctx.fillStyle = 'rgba(10, 18, 46, 0.72)';
+  ctx.fillStyle = 'rgba(10, 18, 46, 0.80)';
   drawRoundedRect(ctx, gx - 3, gy - 3, gridW + 6, gridH + 6, 6);
   ctx.fill();
+  ctx.strokeStyle = 'rgba(255, 218, 110, 0.40)';
+  ctx.lineWidth = 1;
+  ctx.stroke();
   drawMonetMosaicGrid(ctx, gx, gy, gridW, gridH, unlockedPieces, {
     gap: 0.7,
     showLockedTint: true,
+    time,
   });
 
-  // 右侧纯中文拼图进度与光影提示
-  const tx = gx + gridW + 18;
-  const tw = rect.x + rect.w - tx - 16;
+  // 右侧纯中文拼图进度 + 当前选中关卡主题与目标预览
+  const tx = gx + gridW + 16;
+  const tw = rect.x + rect.w - tx - 14;
 
+  const compact = rect.h <= 102;
   ctx.textAlign = 'left';
   ctx.textBaseline = 'middle';
-  ctx.font = `900 15px ${FONT_FAMILY}`;
+  ctx.font = `900 ${compact ? 14 : 15}px ${FONT_FAMILY}`;
   ctx.fillStyle = '#FFE999';
-  ctx.fillText(STRINGS.MONET_PUZZLE_TITLE, tx, rect.y + 24);
+  ctx.fillText(STRINGS.MONET_PUZZLE_TITLE, tx, rect.y + (compact ? 17 : 21));
 
-  ctx.font = `700 13px ${FONT_FAMILY}`;
+  ctx.font = `700 12px ${FONT_FAMILY}`;
   ctx.fillStyle = '#E8F2FF';
-  ctx.fillText(STRINGS.monetPuzzleProgress(unlockedPieces, MONET_PUZZLE_TOTAL), tx, rect.y + 46);
+  ctx.fillText(STRINGS.monetPuzzleProgress(unlockedPieces, MONET_PUZZLE_TOTAL), tx, rect.y + (compact ? 34 : 40));
 
   // 拼图进度条
-  const barY = rect.y + 62;
-  const barH = 8;
+  const barY = rect.y + (compact ? 45 : 53);
+  const barH = compact ? 7 : 8;
   ctx.fillStyle = 'rgba(255,255,255,0.16)';
   drawRoundedRect(ctx, tx, barY, tw, barH, 4);
   ctx.fill();
@@ -297,9 +337,36 @@ function drawMonetPuzzleCard(ctx, rect, unlockedLevel, totalLevels) {
   drawRoundedRect(ctx, tx, barY, Math.max(10, tw * (unlockedPieces / MONET_PUZZLE_TOTAL)), barH, 4);
   ctx.fill();
 
-  ctx.font = `600 11px ${FONT_FAMILY}`;
-  ctx.fillStyle = '#A8C5FF';
-  ctx.fillText(STRINGS.MONET_PUZZLE_HINT, tx, rect.y + rect.h - 14);
+  // 当前选中关卡主题 + 目标胶囊预告（纯简体中文 + 立体宝石小图标）
+  if (levelCfg) {
+    const infoY = rect.y + rect.h - (compact ? 22 : 24);
+    ctx.font = `800 12px ${FONT_FAMILY}`;
+    ctx.fillStyle = '#9BEBFF';
+    const titleStr = STRINGS.levelTitleWithName(levelCfg.id, levelCfg.name);
+    ctx.fillText(titleStr, tx, infoY - 7);
+
+    if (levelCfg.mode === 'score') {
+      ctx.font = `700 11px ${FONT_FAMILY}`;
+      ctx.fillStyle = '#FFD978';
+      ctx.fillText(STRINGS.scoreTargetLabel(levelCfg.targetScore), tx, infoY + 9);
+    } else if (levelCfg.gems) {
+      const gKeys = Object.keys(levelCfg.gems);
+      let curX = tx + 8;
+      for (let i = 0; i < gKeys.length; i++) {
+        const gk = gKeys[i];
+        drawGemIcon(ctx, curX, infoY + 9, 6.5, gk);
+        ctx.font = `800 11px ${FONT_FAMILY}`;
+        ctx.fillStyle = '#FFFFFF';
+        const cntTxt = `${levelCfg.gems[gk]}`;
+        ctx.fillText(cntTxt, curX + 10, infoY + 9.5);
+        curX += 10 + cntTxt.length * 7 + 12;
+      }
+    }
+  } else {
+    ctx.font = `600 11px ${FONT_FAMILY}`;
+    ctx.fillStyle = '#A8C5FF';
+    ctx.fillText(STRINGS.MONET_PUZZLE_HINT, tx, rect.y + rect.h - 14);
+  }
 
   ctx.restore();
 }

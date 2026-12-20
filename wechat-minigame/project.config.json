@@ -1,7 +1,7 @@
 {
-  "description": "方块爆破大师 · 正式商业化微信小游戏 v1.2.0",
+  "description": "方块爆破大师 · 自治多模态裁判闭环实验版 (wx/exp/auto-critic-v2-3rounds)",
   "compileType": "game",
-  "appid": "wxc7fd8fd8b4292315",
+  "appid": "wx91b93b31d0145e09",
   "projectname": "方块爆破大师",
   "setting": {
     "es6": true,

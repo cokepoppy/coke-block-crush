@@ -291,54 +291,62 @@ class Renderer {
       W / 2,
       layout.mapPortraitCenterY + artBob,
       layout.mapPortraitRadius,
-      state.unlockedLevel / LEVELS.length
+      state.unlockedLevel / LEVELS.length,
+      this.time
     );
 
     const bubble = layout.mapBubbleRect || {
       x: (W - Math.min(310, W - 44)) / 2,
       y: layout.mapPortraitCenterY + layout.mapPortraitRadius + 18,
       w: Math.min(310, W - 44),
-      h: 50,
+      h: 44,
     };
-    ctx.fillStyle = '#E9F0FF';
+    ctx.fillStyle = '#EDF3FF';
     drawRoundedRect(ctx, bubble.x, bubble.y, bubble.w, bubble.h, 14);
     ctx.fill();
-    ctx.font = `700 15px ${FONT_FAMILY}`;
+    ctx.font = `700 14px ${FONT_FAMILY}`;
     ctx.fillStyle = '#25356B';
     ctx.fillText(STRINGS.ADVENTURE_GREETING, W / 2, bubble.y + bubble.h / 2);
 
-    // 96 块莫奈光影拼图解锁进度卡片
-    drawMonetPuzzleCard(ctx, layout.mapPuzzleCard, state.unlockedLevel, LEVELS.length);
+    // 96 块莫奈光影拼图画廊进度卡（含当前选中关主题与目标预告）
+    const selectedLevelCfg = LEVELS[(Math.max(1, state.currentLevelNum) - 1) % LEVELS.length];
+    drawMonetPuzzleCard(ctx, layout.mapPuzzleCard, state.unlockedLevel, LEVELS.length, {
+      time: this.time,
+      levelConfig: selectedLevelCfg,
+    });
 
-    ctx.font = `700 13px ${FONT_FAMILY}`;
+    ctx.font = `700 12px ${FONT_FAMILY}`;
     ctx.fillStyle = '#BFD4FF';
     ctx.fillText(
       STRINGS.progressLabel(state.unlockedLevel, LEVELS.length),
       W / 2,
-      layout.levelPills[0].y - 16
+      layout.levelPills[0].y - 13
     );
 
     for (const pill of layout.levelPills) {
       const unlocked = pill.level <= state.unlockedLevel;
       const selected = pill.level === state.currentLevelNum;
-      ctx.fillStyle = selected ? '#FFB32C' : (unlocked ? 'rgba(255,255,255,0.2)' : 'rgba(0,0,0,0.24)');
-      drawRoundedRect(ctx, pill.x, pill.y, pill.w, pill.h, 10);
+      ctx.fillStyle = selected ? '#FFB32C' : (unlocked ? 'rgba(255,255,255,0.22)' : 'rgba(0,0,0,0.24)');
+      drawRoundedRect(ctx, pill.x, pill.y, pill.w, pill.h, 9);
       ctx.fill();
       if (selected) {
         ctx.strokeStyle = '#FFFFFF';
         ctx.lineWidth = 2;
         ctx.stroke();
       }
-      ctx.font = `800 13px ${FONT_FAMILY}`;
+      ctx.font = `800 12px ${FONT_FAMILY}`;
       ctx.fillStyle = unlocked ? '#FFFFFF' : 'rgba(255,255,255,0.4)';
       ctx.fillText(`${pill.level}`, pill.x + pill.w / 2, pill.y + pill.h / 2 + 0.5);
     }
 
-    draw3DButton(ctx, layout.btnStartLevel, STRINGS.levelLabel(state.currentLevelNum), {
+    const startLabel = selectedLevelCfg && selectedLevelCfg.name
+      ? STRINGS.levelTitleWithName(state.currentLevelNum, selectedLevelCfg.name)
+      : STRINGS.levelLabel(state.currentLevelNum);
+    draw3DButton(ctx, layout.btnStartLevel, startLabel, {
       topColor: '#56E83E',
       bottomColor: '#25B81C',
       lipColor: '#167A10',
-      fontSize: 22,
+      fontSize: 20,
       pressed: state.pressedBtn === 'btnStartLevel',
       glossTime: this.time,
       glossPhase: 0.2,

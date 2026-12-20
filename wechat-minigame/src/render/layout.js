@@ -61,7 +61,7 @@ function computeLayout(metrics) {
 
   const boardRect = { x: boardX, y: boardY, w: boardSize, h: boardSize };
 
-  // 3 个托盘槽位
+  // 3 个托盘槽位 + 底部全宽宽容触控抓握区（消除边缘与槽隙死区）
   const trayPadX = 14;
   const slotGap = 8;
   const slotW = Math.floor((W - trayPadX * 2 - slotGap * 2) / 3);
@@ -76,6 +76,12 @@ function computeLayout(metrics) {
       cy: trayY + trayHeight / 2,
     });
   }
+  const trayDockRect = {
+    x: 0,
+    y: Math.max(boardY + boardSize + 4, trayY - 26),
+    w: W,
+    h: H - Math.max(boardY + boardSize + 4, trayY - 26),
+  };
 
   // 主大厅按钮布局
   const homeBtnW = Math.min(260, W - 72);
@@ -95,44 +101,48 @@ function computeLayout(metrics) {
     h: homeBtnH,
   };
 
-  // 冒险地图按钮布局
-  const mapStartW = Math.min(240, W - 80);
-  const mapStartH = 56;
+  // 冒险地图按钮布局（1..12 全 12 关两行胶囊清晰可选，三视口自适应 0 重叠）
+  const mapStartW = Math.min(244, W - 76);
+  const mapStartH = H <= 680 ? 50 : 56;
   const btnStartLevel = {
     x: Math.floor((W - mapStartW) / 2),
-    y: H - bottomPad - mapStartH - 18,
+    y: H - bottomPad - mapStartH - (H <= 680 ? 10 : 16),
     w: mapStartW,
     h: mapStartH,
   };
-  // 关卡快捷选择胶囊（1..6）
-  const pillW = 46;
-  const pillH = 30;
-  const pillGap = 8;
-  const pillsRowW = pillW * 6 + pillGap * 5;
+  const pillW = Math.min(48, Math.floor((W - 56 - 5 * 7) / 6));
+  const pillH = H <= 680 ? 25 : 28;
+  const pillGapX = 7;
+  const pillGapY = H <= 680 ? 6 : 7;
+  const pillsRowW = pillW * 6 + pillGapX * 5;
   const pillsStartX = Math.floor((W - pillsRowW) / 2);
-  const pillsY = btnStartLevel.y - pillH - 16;
+  const pillsBottomRowY = btnStartLevel.y - pillH - (H <= 680 ? 10 : 14);
+  const pillsTopRowY = pillsBottomRowY - pillH - pillGapY;
   const levelPills = [];
-  for (let i = 0; i < 6; i++) {
+  for (let i = 0; i < 12; i++) {
+    const row = Math.floor(i / 6);
+    const col = i % 6;
     levelPills.push({
       level: i + 1,
-      x: pillsStartX + i * (pillW + pillGap),
-      y: pillsY,
+      x: pillsStartX + col * (pillW + pillGapX),
+      y: row === 0 ? pillsTopRowY : pillsBottomRowY,
       w: pillW,
       h: pillH,
     });
   }
 
-  // 莫奈肖像徽章 + 气泡台词 + 96 块莫奈光影拼图卡（三视口垂直自适应 0 重叠）
-  const mapZoneTop = hudCenterY + 46;
-  const mapZoneBottom = pillsY - 34;
-  const mapZoneH = Math.max(260, mapZoneBottom - mapZoneTop);
-  const mapPortraitRadius = Math.min(92, Math.floor(W * 0.24), Math.floor(mapZoneH * 0.24));
-  const mapCardW = Math.min(310, W - 44);
+  // 莫奈肖像徽章 + 气泡台词 + 96 块莫奈光影拼图画廊卡（三视口垂直自适应 0 重叠）
+  const mapZoneTop = hudCenterY + (H <= 680 ? 38 : 44);
+  const mapZoneBottom = pillsTopRowY - (H <= 680 ? 22 : 28);
+  const mapZoneH = Math.max(220, mapZoneBottom - mapZoneTop);
+  const mapCardW = Math.min(322, W - 36);
   const mapCardX = Math.floor((W - mapCardW) / 2);
-  const mapBubbleH = H <= 680 ? 44 : 50;
-  const mapPuzzleH = H <= 680 ? 94 : 104;
-  const mapGap1 = H <= 680 ? 14 : 18;
-  const mapGap2 = H <= 680 ? 10 : 14;
+  const mapBubbleH = H <= 680 ? 36 : 42;
+  const mapPuzzleH = H <= 680 ? 98 : 114;
+  const mapGap1 = H <= 680 ? 8 : 12;
+  const mapGap2 = H <= 680 ? 8 : 11;
+  const maxPortraitR = Math.floor((mapZoneH - mapBubbleH - mapPuzzleH - mapGap1 - mapGap2) / 2);
+  const mapPortraitRadius = Math.max(46, Math.min(88, Math.floor(W * 0.23), maxPortraitR));
   const mapGroupH = mapPortraitRadius * 2 + mapGap1 + mapBubbleH + mapGap2 + mapPuzzleH;
   const mapGroupStartY = Math.floor(mapZoneTop + Math.max(0, (mapZoneH - mapGroupH) / 2));
   const mapPortraitCenterY = mapGroupStartY + mapPortraitRadius;
@@ -216,6 +226,7 @@ function computeLayout(metrics) {
     trayY,
     trayHeight,
     traySlots,
+    trayDockRect,
     homeLogoY,
     btnAdventure,
     btnClassic,
