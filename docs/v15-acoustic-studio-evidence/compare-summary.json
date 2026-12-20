@@ -1,0 +1,24 @@
+{
+  "repoMp4": "/Users/shangguan/orca/workspaces/coke-block-crush/v1.5-acoustic-studio-audio/docs/v15-acoustic-studio-evidence/r7-vs-acoustic-studio-compare.mp4",
+  "downloadsMp4": "/Users/shangguan/Downloads/wx-exp-v15-acoustic-studio-compare.mp4",
+  "sizeBytes": 3041749,
+  "sha256": "e61a6f7dad47f578fd9d1478c7f9edacb6de60f1705c1aa67932c0bc608560f5",
+  "durationSec": 40.033333,
+  "meanDb": -16.3,
+  "maxDb": -1.9,
+  "liveSegment": {
+    "durationSec": 16,
+    "moves": 22,
+    "clears": 10,
+    "maxAbs": 0.8069,
+    "runtimeStats": {
+      "wxInnerPlays": 0,
+      "wxInnerWebAudioImplPlays": 0,
+      "wxInnerLegacyPlays": 0,
+      "wxWebAudioPlays": 0,
+      "browserWebAudioPlays": 65,
+      "synthFallbackPlays": 0,
+      "bgmStepsPlayed": 0
+    }
+  }
+}

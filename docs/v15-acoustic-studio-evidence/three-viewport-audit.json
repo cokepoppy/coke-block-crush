@@ -1,7 +1,6 @@
 {
-  "branch": "wx/exp/audio-direct-slice-runtime-debug",
-  "timestamp": "2026-12-20T07:17:52.274Z",
-  "viewports": [
+  "auditedAt": "2026-12-20T07:49:44.351Z",
+  "results": [
     {
       "viewport": "390x844",
       "pass": true,
@@ -74,34 +73,5 @@
         "bgmStepsPlayed": 0
       }
     }
-  ],
-  "liveRecording": {
-    "repoMp4": "/Users/shangguan/orca/workspaces/coke-block-crush/audio-direct-slice-runtime-debug/docs/audio-direct-slice-debug-evidence/runtime-fixed-e2e-audio-check.mp4",
-    "downloadsMp4": "/Users/shangguan/Downloads/wx-exp-audio-direct-slice-debug-e2e.mp4",
-    "bytes": 3676827,
-    "sha256": "05ede69af337385bd2bb6b13b2236a7201fd21616b20ea54b28468a856f549b6",
-    "durationSec": 40.375351,
-    "sampleRate": 48000,
-    "livePeakLinear": 0.8364,
-    "livePeakDb": -1.55,
-    "silentFloorLinear": 0.443817,
-    "volumedetect": "[Parsed_volumedetect_0 @ 0xb0700a340] mean_volume: -21.0 dB\n[Parsed_volumedetect_0 @ 0xb0700a340] max_volume: -1.7 dB",
-    "movesPlayed": 31,
-    "levelsWon": 1,
-    "liveEventsCount": 118,
-    "runtimeStats": {
-      "wxInnerPlays": 0,
-      "wxInnerWebAudioImplPlays": 0,
-      "wxInnerLegacyPlays": 0,
-      "wxWebAudioPlays": 0,
-      "browserWebAudioPlays": 118,
-      "synthFallbackPlays": 0,
-      "bgmStepsPlayed": 0
-    },
-    "consoleErrors": [],
-    "pageErrors": [],
-    "soloStartSec": 29.98,
-    "auditMp3": "/tmp/audio-direct-slice-debug/live-runtime-audit.mp3",
-    "abAuditMp3": "/tmp/audio-direct-slice-debug/raw-vs-live-ab.mp3"
-  }
+  ]
 }

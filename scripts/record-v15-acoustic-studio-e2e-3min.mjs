@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * 3-minute (175-195s) audible real-click & smooth-drag Playwright E2E acceptance video recorder
- * for Item #51 Direct-Slice Exp (`wx/exp/audio-direct-slice-exp`).
+ * for Item #54 v1.5 Acoustic Studio Audio (`wx/exp/v1.5-acoustic-studio-audio`).
  *
  * Full Choreographed Showcase:
  *  1. Home (`方块爆破大师` + safe-area Game Club button) -> Settings confirming 「语音播报：关闭」 default -> Close
@@ -17,8 +17,8 @@
  *  6. Classic Mode finale until ~183s
  *
  * Dual-archives final H.264 + AAC 44.1kHz Stereo MP4 to:
- *   1. `docs/audio-direct-slice-exp-evidence/e2e-direct-slice-390x844-3min.mp4`
- *   2. `/Users/shangguan/Downloads/wx-exp-audio-direct-slice-e2e-3min.mp4`
+ *   1. `docs/v15-acoustic-studio-evidence/e2e-acoustic-studio-390x844-3min.mp4`
+ *   2. `/Users/shangguan/Downloads/wx-exp-v15-acoustic-studio-e2e-3min.mp4`
  * Also exports a 30s stereo MP3 audit clip + 3 video frames for mandatory ear & visual audits.
  */
 
@@ -31,15 +31,14 @@ import { createRequire } from "node:module";
 import { chromium } from "@playwright/test";
 
 const require = createRequire(import.meta.url);
-const { renderBgmStepBuffer } = require("../wechat-minigame/src/audio/soundEngine.js");
 
 const ROOT = process.cwd();
-const EVIDENCE_DIR = path.join(ROOT, "docs/audio-direct-slice-exp-evidence");
-const REPO_MP4 = path.join(EVIDENCE_DIR, "e2e-direct-slice-390x844-3min.mp4");
-const DOWNLOADS_MP4 = "/Users/shangguan/Downloads/wx-exp-audio-direct-slice-e2e-3min.mp4";
-const SUMMARY_JSON = path.join(EVIDENCE_DIR, "e2e-direct-slice-summary.json");
-const TMP_DIR = "/tmp/audio-direct-slice-exp/e2e-3min";
-const AUDIT_MP3 = "/tmp/audio-direct-slice-exp/e2e-direct-slice-audit-30s.mp3";
+const EVIDENCE_DIR = path.join(ROOT, "docs/v15-acoustic-studio-evidence");
+const REPO_MP4 = path.join(EVIDENCE_DIR, "e2e-acoustic-studio-390x844-3min.mp4");
+const DOWNLOADS_MP4 = "/Users/shangguan/Downloads/wx-exp-v15-acoustic-studio-e2e-3min.mp4";
+const SUMMARY_JSON = path.join(EVIDENCE_DIR, "e2e-acoustic-studio-summary.json");
+const TMP_DIR = "/tmp/v15-acoustic-studio/e2e-3min";
+const AUDIT_MP3 = "/tmp/v15-acoustic-studio/e2e-30s-audit.mp3";
 
 const TARGET_TOTAL_SEC = 183;
 const MIN_DURATION_SEC = 175;
@@ -133,18 +132,7 @@ function synthesizeRealMp3Wav(events, durationSec, wavPath) {
   const rawCache = new Map();
   const rateCache = new Map();
 
-  // Gentle R2/R3 harp-celesta BGM bed (-21 dB so crystal SFX always pop cleanly)
-  const bgmStepSec = 60 / 108;
-  for (let step = 0, t = 0.6; t < durationSec - 0.5; step++, t += bgmStepSec) {
-    const bgmBuf = renderBgmStepBuffer(step % 16, sr);
-    const startIdx = Math.floor(t * sr);
-    const endIdx = Math.min(totalSamples, startIdx + bgmBuf.length);
-    for (let i = startIdx, j = 0; i < endIdx; i++, j++) {
-      const v = bgmBuf[j] * 0.48;
-      mixL[i] += v;
-      mixR[i] += v;
-    }
-  }
+  // v1.5 Acoustic Studio: BGM defaults OFF (0 synthetic BGM steps, 100% pure acoustic SFX)
 
   for (const ev of events) {
     if (!ev.assetFile) continue;
@@ -188,7 +176,7 @@ function synthesizeRealMp3Wav(events, durationSec, wavPath) {
     if (av > peak) peak = av;
   }
 
-  const targetPeak = 0.64;
+  const targetPeak = 0.74;
   const gainScale = peak > 0.01 ? Math.min(1.25, targetPeak / peak) : 1.0;
 
   const pcm = Buffer.alloc(totalSamples * 4);
@@ -1007,7 +995,7 @@ async function main() {
   ]) {
     execFileSync(
       "ffmpeg",
-      ["-y", "-ss", sec, "-i", REPO_MP4, "-frames:v", "1", `/tmp/r7-audit/e2e-frame-${tag}.png`],
+      ["-y", "-ss", sec, "-i", REPO_MP4, "-frames:v", "1", `/tmp/v15-acoustic-studio/e2e-frame-${tag}.png`],
       { stdio: "pipe" }
     );
   }
@@ -1042,7 +1030,7 @@ async function main() {
   };
 
   fs.writeFileSync(SUMMARY_JSON, JSON.stringify(summary, null, 2) + "\n");
-  console.log("\n=== AUTO-CRITIC R3 3-MINUTE AUDIBLE E2E SUMMARY ===");
+  console.log("\n=== ITEM #54 V1.5 ACOUSTIC STUDIO 3-MINUTE AUDIBLE E2E SUMMARY ===");
   console.log(JSON.stringify(summary, null, 2));
 
   if (consoleErrors.length || pageErrors.length || httpErrors.length) {
@@ -1076,7 +1064,7 @@ async function main() {
     throw new Error(`1x1 dot1 count ${stats.dealerStats.dot1Count} violated strict 0% gate!`);
   }
 
-  console.log("\nALL AUTO-CRITIC R3 3-MINUTE AUDIBLE E2E GATES PASSED!");
+  console.log("\nALL ITEM #54 V1.5 ACOUSTIC STUDIO 3-MINUTE AUDIBLE E2E GATES PASSED!");
 }
 
 main().catch((err) => {
