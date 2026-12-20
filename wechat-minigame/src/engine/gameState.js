@@ -55,7 +55,8 @@ class GameState {
     this.unlockedLevel = Math.max(1, saved.unlockedLevel || 1);
     this.winStreak = saved.winStreak || 0;
     this.bestClassicScore = saved.bestClassicScore || 0;
-    this.bgmEnabled = saved.bgmEnabled !== undefined ? !!saved.bgmEnabled : true;
+    // 原版 Block Blast 无背景音乐：默认关闭程序化 BGM；老版本存档（缺 bgmDefaultOffMigrated）一次性迁移为关闭，设置面板仍可手动开启
+    this.bgmEnabled = saved.bgmDefaultOffMigrated ? (saved.bgmEnabled === true) : false;
     this.sfxEnabled = saved.sfxEnabled !== undefined ? !!saved.sfxEnabled : true;
     this.voiceEnabled = saved.voiceEnabled === true; // 默认关闭；老版本存档缺省也默认关闭
     this.vibrateEnabled = saved.vibrateEnabled !== undefined ? !!saved.vibrateEnabled : true;
@@ -135,6 +136,7 @@ class GameState {
       unlockedLevel: this.unlockedLevel,
       winStreak: this.winStreak,
       bestClassicScore: this.bestClassicScore,
+      bgmDefaultOffMigrated: true,
       bgmEnabled: this.bgmEnabled,
       sfxEnabled: this.sfxEnabled,
       voiceEnabled: this.voiceEnabled,

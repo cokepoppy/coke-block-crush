@@ -223,8 +223,13 @@ def encode_mp3(seg, out_path, bitrate="64k", mono=False):
         w.setsampwidth(2)
         w.setframerate(SR)
         w.writeframes(pcm.tobytes())
+    # Pure standard CBR 64kbps 44.1kHz MP3 with ZERO ID3v2 tags and ZERO LAME Xing/Info header
+    # (100% compatible with iOS/Android WeChat InnerAudioContext & WebAudio decodeAudioData!)
     cmd = [
         "ffmpeg", "-y", "-v", "error", "-i", tmp_wav,
+        "-map_metadata", "-1",
+        "-id3v2_version", "0",
+        "-write_xing", "0",
         "-c:a", "libmp3lame", "-b:a", bitrate, "-ar", str(SR),
     ]
     if mono:
@@ -283,7 +288,8 @@ def main():
     def emit(fname, seg, source_desc, target_db=-2.8, bitrate="64k", mono=False, note=""):
         out_path = os.path.join(SFX_DIR, fname)
         norm = normalize_peak(seg, target_db=target_db)
-        encode_mp3(norm, out_path, bitrate=bitrate, mono=mono)
+        # Always enforce standard CBR 64k (no 48k/56k oddities) for 100% iOS/Android compatibility
+        encode_mp3(norm, out_path, bitrate="64k", mono=mono)
         stats = analyze_mp3(out_path)
         entry = {"file": fname, "source": source_desc, "note": note, **stats}
         catalog.append(entry)
@@ -298,7 +304,9 @@ def main():
         src = os.path.join(R7_BACKUP_DIR, fname)
         dst = os.path.join(SFX_DIR, fname)
         assert os.path.exists(src), f"Missing R7 backup: {src}"
-        shutil.copy2(src, dst)
+        # Re-encode cleanly into pure CBR 64k without ID3v2/Xing headers (iOS WeChat safe)
+        seg = decode_mp3_stereo(src)
+        encode_mp3(seg, dst, bitrate="64k", mono=False)
         stats = analyze_mp3(dst)
         entry = {"file": fname, "source": "R7_FALLBACK", "note": reason, **stats}
         catalog.append(entry)

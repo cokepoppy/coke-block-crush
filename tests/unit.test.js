@@ -656,10 +656,11 @@ async function main() {
     try {
       const wxLegacy = new SoundEngine();
       wxLegacy.playPickup(4);
+      wxLegacy.playPickup(4);
       wxLegacy.playPlace(4);
-      assert.strictEqual(innerPlays, 2);
-      assert.deepStrictEqual(innerSrcs, ['assets/sfx/pickup.mp3', 'assets/sfx/place.mp3']);
-      assert.strictEqual(wxLegacy._innerAudioPool.length, 1, 'InnerAudioContext pool must reuse idle instance');
+      assert.strictEqual(innerPlays, 3);
+      assert.deepStrictEqual(innerSrcs, ['assets/sfx/pickup.mp3', 'assets/sfx/pickup.mp3', 'assets/sfx/place.mp3']);
+      assert.strictEqual(wxLegacy._innerAudioPool.length, 2, 'Per-asset InnerAudioContext pool must reuse same-asset idle slot without cross-file .src mutation');
     } finally {
       if (prevWx === undefined) delete global.wx;
       else global.wx = prevWx;
@@ -1720,6 +1721,211 @@ async function main() {
       assert.ok(metalPct < lim.maxMetalPct, `${file} 2.8-6.5kHz band ${metalPct.toFixed(2)}% >= ${lim.maxMetalPct}%`);
       assert.ok(peakMetalPct < 0.5, `${file} has sharp high-Q spike in 2.8-6.5kHz (${peakMetalPct.toFixed(3)}%)`);
       assert.ok(warmPct >= lim.minWarmPct, `${file} warm 120-2400Hz band ${warmPct.toFixed(1)}% < ${lim.minWarmPct}%`);
+    }
+  });
+
+  // 33. [Item #53 WeChat Runtime Audio Debug] 仿真微信真机全链路：0 合成回退 / 100% 命中真实 MP3 / 专槽不改 .src / 优雅降级 / 0 二次变调 / 默认 0 BGM / 防叠音削波 / 纯净 CBR 64k MP3 头
+  await runTest('Item #53 WeChat Audio Runtime Simulation: 0 synth fallback, 100% real MP3, dedicated slots, legacy fallback, 0 pitch warp, 0 BGM & clean CBR MP3s', async () => {
+    const prevWx = global.wx;
+    const prevLS = global.localStorage;
+    const sfxDir = path.join(__dirname, '..', 'wechat-minigame', 'assets', 'sfx');
+
+    // A. 验证 27 条器乐 MP3 全部为纯净 44.1kHz CBR 64kbps（0 ID3v2 / 0 Xing-Info 头，首字节直接 0xFF 0xFB）
+    for (const file of Object.values(SFX_MANIFEST)) {
+      const buf = fs.readFileSync(path.join(sfxDir, file));
+      assert.strictEqual(buf[0], 0xff, `${file} must start directly with MPEG sync 0xFF (no ID3v2)`);
+      assert.strictEqual(buf[1], 0xfb, `${file} must be MPEG-1 Layer III CBR 0xFB`);
+      const headAscii = buf.slice(0, Math.min(512, buf.length)).toString('latin1');
+      assert.ok(!headAscii.includes('Xing') && !headAscii.includes('Info'), `${file} must not carry Xing/Info VBR header`);
+    }
+
+    // B. 模拟真实 iOS 微信环境（同时暴露 createInnerAudioContext + createWebAudioContext + getFileSystemManager + setInnerAudioOption）
+    //    并故意让 WebAudio decodeAudioData 报错失败，断言 0 次落回程序化合成，100% 命中真实 assets/sfx/*.mp3 专槽！
+    let innerOptionArgs = null;
+    let webAudioCreateBufferCalls = 0;
+    const createdSlots = [];
+    const playLog = [];
+    const srcMutationViolations = [];
+    const rateSetLog = [];
+
+    global.wx = {
+      setInnerAudioOption: (args) => { innerOptionArgs = args; },
+      onAudioInterruptionEnd: () => {},
+      onShow: () => {},
+      createWebAudioContext: () => ({
+        sampleRate: 44100,
+        currentTime: 0,
+        state: 'running',
+        destination: {},
+        createGain: () => ({ gain: { setValueAtTime() {}, value: 1 }, connect() {} }),
+        createBuffer: () => { webAudioCreateBufferCalls++; return { getChannelData: () => new Float32Array(1) }; },
+        createBufferSource: () => ({ buffer: null, connect() {}, start() {} }),
+        decodeAudioData: (_ab, _ok, err) => { if (err) err(new Error('iOS decodeAudioData simulated fail')); return Promise.reject(new Error('fail')); },
+      }),
+      getFileSystemManager: () => ({
+        readFile: ({ fail }) => { if (fail) fail({ errMsg: 'simulated fail' }); },
+      }),
+      createInnerAudioContext: (opts) => {
+        let _src = '';
+        let _srcSetCount = 0;
+        let _rate = 1.0;
+        const inst = {
+          _createOpts: opts || null,
+          volume: 1,
+          obeyMuteSwitch: true,
+          _onEnd: null,
+          _onStop: null,
+          _onErr: null,
+          get src() { return _src; },
+          set src(v) {
+            if (_src && _src !== v) srcMutationViolations.push(`${_src} -> ${v}`);
+            _src = v;
+            _srcSetCount++;
+          },
+          get playbackRate() { return _rate; },
+          set playbackRate(v) {
+            _rate = v;
+            rateSetLog.push({ src: _src, rate: v });
+          },
+          onEnded(fn) { this._onEnd = fn; },
+          onStop(fn) { this._onStop = fn; },
+          onError(fn) { this._onErr = fn; },
+          play() {
+            playLog.push({ src: _src, volume: this.volume, useWebAudio: !!(this._createOpts && this._createOpts.useWebAudioImplement) });
+          },
+          stop() { if (this._onStop) this._onStop(); },
+          pause() {},
+          destroy() {},
+        };
+        createdSlots.push(inst);
+        return inst;
+      },
+    };
+
+    try {
+      let fakeNow = 50000;
+      const se = new SoundEngine({ nowFn: () => fakeNow });
+      assert.strictEqual(se.bgmEnabled, false, 'SoundEngine must default bgmEnabled to false (original Block Blast has 0 BGM)');
+      se.unlock();
+      assert.strictEqual(se._bgmTimer, null, 'unlock() must NOT auto-start synthetic BGM timer');
+      assert.deepStrictEqual(innerOptionArgs, { obeyMuteSwitch: false, mixWithOther: true });
+
+      // 触发全套核心游戏动作（含 9 格大块、8 级连消、6 颗宝石并发、全清、里程碑、过关）
+      se.playTap();
+      se.playPickup(9);
+      se.playPlace(4);
+      se.playPlace(9);
+      se.playInvalid();
+      for (let c = 1; c <= 8; c++) {
+        fakeNow += 400;
+        se.playClear(c % 2 === 0 ? 2 : 1, c, c === 4, false);
+      }
+      // 模拟单次消除触发 6 颗宝石破箱 -> 严格限流至最多 2 声
+      const beforeGemPlays = playLog.length;
+      const gemScheduled = [];
+      const origSetTimeout = global.setTimeout;
+      global.setTimeout = (fn, ms) => { gemScheduled.push({ fn, ms }); return 1; };
+      try {
+        for (let g = 0; g < 6; g++) se.playGemCollect(g);
+        assert.strictEqual(gemScheduled.length, 2, `6 gems in 1 clear must cap gem_break to 2 pops, got ${gemScheduled.length}`);
+        // 模拟 4 颗宝石同帧落地 -> 必须自动 >=55ms 错峰防叠爆
+        const hitDelays = [];
+        const origPlayAsset = se._playAssetEvent.bind(se);
+        se._playAssetEvent = (ev, file, o) => {
+          if (ev === 'gemHit') hitDelays.push(o.delayMs);
+          return origPlayAsset(ev, file, o);
+        };
+        fakeNow += 200;
+        se.playGemHit(0);
+        se.playGemHit(1);
+        se.playGemHit(2);
+        se.playGemHit(3);
+        assert.strictEqual(hitDelays[0], 0);
+        assert.ok(hitDelays[1] >= 55 && hitDelays[2] >= 110 && hitDelays[3] >= 165, `Gem hits must stagger >=55ms apart: ${hitDelays}`);
+        se._playAssetEvent = origPlayAsset;
+
+        se.playMilestone();
+        se.playAllClear();
+        se.playWin();
+        // 立即执行排队的延迟音效以完整校验播放日志
+        for (const item of gemScheduled) item.fn();
+      } finally {
+        global.setTimeout = origSetTimeout;
+      }
+
+      assert.strictEqual(se._runtimeStats.synthFallbackPlays, 0, 'Must have 0 synthetic oscillator fallback plays in WeChat');
+      assert.strictEqual(se._runtimeStats.bgmStepsPlayed, 0, 'Must have 0 BGM synthetic steps played by default');
+      assert.strictEqual(webAudioCreateBufferCalls, 0, 'Must NOT call createBuffer for synthetic SFX/BGM');
+      assert.strictEqual(srcMutationViolations.length, 0, `Must NEVER mutate .src across different files: ${srcMutationViolations.join('; ')}`);
+      assert.strictEqual(rateSetLog.length, 0, `Must NEVER tamper playbackRate on normal 1.0x WeChat InnerAudio slots: ${JSON.stringify(rateSetLog)}`);
+      assert.ok(playLog.length >= 16 && playLog.every((p) => p.src.startsWith('assets/sfx/') && p.src.endsWith('.mp3')));
+      assert.ok(playLog.every((p) => p.useWebAudio === true), 'Primary WeChat path must use useWebAudioImplement: true');
+      assert.ok(playLog.every((p) => p.volume <= 0.7801 && p.volume > 0), 'Hardware headroom gain must cap InnerAudio volume <= 0.78');
+
+      // C. 模拟老基础库/iOS高性能模式 useWebAudioImplement 触发 onError -> 自动优雅降级标准 InnerAudioContext 并重试成功，0 合成回退
+      let legacyFallbackCalls = 0;
+      global.wx = {
+        setInnerAudioOption: () => {},
+        createInnerAudioContext: (opts) => {
+          const isWebImpl = !!(opts && opts.useWebAudioImplement);
+          let errCb = null;
+          return {
+            src: '',
+            volume: 1,
+            onEnded() {},
+            onStop() {},
+            onError(fn) { errCb = fn; },
+            play() {
+              if (isWebImpl && errCb) {
+                errCb({ errCode: -1, errMsg: 'useWebAudioImplement unsupported' });
+              } else {
+                legacyFallbackCalls++;
+              }
+            },
+            stop() {},
+            pause() {},
+            destroy() {},
+          };
+        },
+      };
+      const seFallback = new SoundEngine();
+      seFallback.playClear(1, 1, false, false);
+      assert.strictEqual(seFallback._wxUseWebAudioImpl, false, 'Must downgrade to legacy InnerAudioContext after useWebAudioImplement error');
+      assert.strictEqual(legacyFallbackCalls, 1, 'Must seamlessly retry on standard InnerAudioContext');
+      assert.strictEqual(seFallback._runtimeStats.synthFallbackPlays, 0, 'Legacy fallback must still have 0 synth fallback');
+
+      // D. 验证老存档含 bgmEnabled: true 时一次性迁移默认关闭，且手动开启后可持久化
+      const store = {
+        wx_block_blast_v1_save: JSON.stringify({
+          unlockedLevel: 2,
+          bgmEnabled: true,
+          sfxEnabled: true,
+          voiceEnabled: false,
+          vibrateEnabled: true,
+        }),
+      };
+      global.localStorage = {
+        getItem: (k) => (k in store ? store[k] : null),
+        setItem: (k, v) => { store[k] = String(v); },
+      };
+      delete global.wx;
+      const seMig = new SoundEngine();
+      const gs1 = new GameState({ sound: seMig });
+      assert.strictEqual(gs1.bgmEnabled, false, 'Legacy save without bgmDefaultOffMigrated must migrate bgmEnabled to false');
+      assert.strictEqual(seMig.bgmEnabled, false);
+      gs1.toggleBgm();
+      assert.strictEqual(gs1.bgmEnabled, true);
+      const savedAfter = JSON.parse(store.wx_block_blast_v1_save);
+      assert.strictEqual(savedAfter.bgmDefaultOffMigrated, true);
+      assert.strictEqual(savedAfter.bgmEnabled, true);
+      const seMig2 = new SoundEngine();
+      const gs2 = new GameState({ sound: seMig2 });
+      assert.strictEqual(gs2.bgmEnabled, true, 'User manual BGM toggle ON must persist after migration');
+      seMig.stopBgm();
+      seMig2.stopBgm();
+    } finally {
+      if (prevWx === undefined) delete global.wx; else global.wx = prevWx;
+      if (prevLS === undefined) delete global.localStorage; else global.localStorage = prevLS;
     }
   });
 
