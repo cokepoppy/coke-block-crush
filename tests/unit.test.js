@@ -12,6 +12,7 @@ const { dealRack, hasFullRackSolution, createRng } = require('../wechat-minigame
 const { GameState, SCREENS } = require('../wechat-minigame/src/engine/gameState');
 const { AdAdapter, DEFAULT_AD_IDS, INTERSTITIAL_COOLDOWN_MS } = require('../wechat-minigame/src/platform/ads');
 const { GameClubController } = require('../wechat-minigame/src/platform/gameClub');
+const { ShareController, SHARE_IMAGE_URL, SHARE_MENU_ITEMS, buildShareTitle, buildTimelineTitle } = require('../wechat-minigame/src/platform/share');
 const { getSystemMetrics } = require('../wechat-minigame/src/platform/env');
 const { computeLayout, checkCapsuleSafe, rectsOverlap } = require('../wechat-minigame/src/render/layout');
 const { MONET_PUZZLE_96, MONET_PUZZLE_TOTAL } = require('../wechat-minigame/src/render/monetPortrait');
@@ -39,11 +40,11 @@ function runTest(name, fn) {
 }
 
 async function main() {
-  // 1. 实验隔离测试号 AppID wx91b93b31d0145e09、官方名称「方块爆破大师」与广告位配置校验
-  await runTest('WeChat project.config.json isolated test AppID wx91b93b31d0145e09, name 方块爆破大师 & adUnitIds', () => {
+  // 1. 正式商业化 AppID wxc7fd8fd8b4292315、官方名称「方块爆破大师」与真实流量主广告位校验
+  await runTest('WeChat project.config.json official AppID wxc7fd8fd8b4292315, name 方块爆破大师 & real adUnitIds', () => {
     const cfgPath = path.join(__dirname, '..', 'wechat-minigame', 'project.config.json');
     const cfg = JSON.parse(fs.readFileSync(cfgPath, 'utf8'));
-    assert.strictEqual(cfg.appid, 'wx91b93b31d0145e09');
+    assert.strictEqual(cfg.appid, 'wxc7fd8fd8b4292315');
     assert.strictEqual(cfg.projectname, '方块爆破大师');
     assert.strictEqual(cfg.compileType, 'game');
 
@@ -1373,6 +1374,115 @@ async function main() {
     const winTxt = STRINGS.winMonetUnlockLabel(24, 96);
     assert.ok(!/[A-Za-z]/.test(winTxt), `Win Monet label contains English: ${winTxt}`);
     assert.ok(winTxt.includes('24 / 96'));
+  });
+
+  // 27. v1.3.0 微信官方转发与朋友圈分享模块契约、5:4 分享封面资产、纯中文文案与降级验证
+  await runTest('v1.3.0 WeChat Share: showShareMenu, onShareAppMessage/Timeline, shareToFriend, fallback & 5:4 cover asset', () => {
+    const asciiRe = /[A-Za-z]/;
+    const shareCardPath = path.join(__dirname, '..', 'wechat-minigame', SHARE_IMAGE_URL);
+    assert.ok(fs.existsSync(shareCardPath), `Missing share cover: ${shareCardPath}`);
+    const jpgBuf = fs.readFileSync(shareCardPath);
+    assert.strictEqual(jpgBuf[0], 0xff, 'Share card must be valid JPEG (0xFF)');
+    assert.strictEqual(jpgBuf[1], 0xd8, 'Share card must be valid JPEG (0xD8)');
+    assert.ok(jpgBuf.length > 5000 && jpgBuf.length <= 40 * 1024, `Share card size out of range: ${jpgBuf.length} B`);
+
+    // 校验正式 AppID 与真实双流量主广告位
+    const cfgPath = path.join(__dirname, '..', 'wechat-minigame', 'project.config.json');
+    const cfg = JSON.parse(fs.readFileSync(cfgPath, 'utf8'));
+    assert.strictEqual(cfg.appid, 'wxc7fd8fd8b4292315');
+    assert.strictEqual(DEFAULT_AD_IDS.rewardedVideo, 'adunit-bc30a4b0ccc799b1');
+    assert.strictEqual(DEFAULT_AD_IDS.interstitial, 'adunit-edd3608db43734cb');
+    assert.strictEqual(DEFAULT_AD_IDS.banner, '');
+
+    // 模拟微信 SDK 完整转发与朋友圈生命周期
+    let menuArgs = null;
+    let appMessageCb = null;
+    let timelineCb = null;
+    let activeShareArgs = null;
+    const mockWx = {
+      showShareMenu(args) { menuArgs = args; },
+      onShareAppMessage(cb) { appMessageCb = cb; },
+      onShareTimeline(cb) { timelineCb = cb; },
+      shareAppMessage(args) { activeShareArgs = args; },
+    };
+
+    let mockState = { bestScore: 2680, score: 1520, levelNum: 4, unlockedLevel: 5, winStreak: 3 };
+    const shareCtrl = new ShareController({
+      wxApi: mockWx,
+      getContext: () => mockState,
+    });
+    assert.strictEqual(shareCtrl.init(), true);
+
+    assert.ok(menuArgs && menuArgs.withShareTicket === true, 'showShareMenu must enable withShareTicket');
+    assert.deepStrictEqual(menuArgs.menus, ['shareAppMessage', 'shareTimeline']);
+    assert.deepStrictEqual(Array.from(SHARE_MENU_ITEMS), ['shareAppMessage', 'shareTimeline']);
+    assert.strictEqual(typeof appMessageCb, 'function');
+    assert.strictEqual(typeof timelineCb, 'function');
+
+    const passiveApp = appMessageCb();
+    assert.ok(passiveApp.title && !asciiRe.test(passiveApp.title), `English in passive share title: ${passiveApp.title}`);
+    assert.ok(passiveApp.title.includes('2680'), 'Passive share title should reflect bestScore');
+    assert.strictEqual(passiveApp.query, 'from=share');
+    assert.strictEqual(passiveApp.imageUrl, 'assets/share-card.jpg');
+
+    const passiveTimeline = timelineCb();
+    assert.ok(passiveTimeline.title && !asciiRe.test(passiveTimeline.title), `English in timeline title: ${passiveTimeline.title}`);
+    assert.strictEqual(passiveTimeline.query, 'from=timeline');
+    assert.strictEqual(passiveTimeline.imageUrl, 'assets/share-card.jpg');
+
+    // 主动拉起好友转发（过关 / 经典结算）
+    const winRes = shareCtrl.shareToFriend({ scene: 'win', levelNum: 4, score: 1520 });
+    assert.strictEqual(winRes.shared, true);
+    assert.strictEqual(winRes.simulated, false);
+    assert.ok(activeShareArgs && !asciiRe.test(activeShareArgs.title));
+    assert.ok(activeShareArgs.title.includes('第 4 关'));
+    assert.strictEqual(activeShareArgs.imageUrl, 'assets/share-card.jpg');
+    assert.strictEqual(activeShareArgs.query, 'from=share');
+
+    const classicRes = shareCtrl.shareToFriend({ scene: 'classic_fail', score: 3180, bestScore: 3180 });
+    assert.strictEqual(classicRes.shared, true);
+    assert.ok(activeShareArgs.title.includes('3180') && !asciiRe.test(activeShareArgs.title));
+
+    // 默认初始态（0 分 1 关）文案也必须纯中文
+    const defAppTitle = buildShareTitle({ bestScore: 0, unlockedLevel: 1 });
+    const defTimeTitle = buildTimelineTitle({ bestScore: 0, unlockedLevel: 1 });
+    assert.ok(!asciiRe.test(defAppTitle) && !asciiRe.test(defTimeTitle));
+
+    // 非微信环境优雅降级，0 报错并触发纯中文轻提示
+    let fallbackMsg = '';
+    const webShare = new ShareController({
+      wxApi: null,
+      getContext: () => mockState,
+      onFallbackToast: (msg) => { fallbackMsg = msg; },
+    });
+    assert.strictEqual(webShare.init(), false);
+    const webRes = webShare.shareToFriend({ scene: 'win', levelNum: 2, score: 880 });
+    assert.strictEqual(webRes.shared, false);
+    assert.strictEqual(webRes.simulated, true);
+    assert.ok(fallbackMsg && !asciiRe.test(fallbackMsg), `Fallback toast invalid: ${fallbackMsg}`);
+    assert.strictEqual(fallbackMsg, STRINGS.SHARE_FALLBACK_TOAST);
+  });
+
+  // 28. v1.3.0 过关与经典结算分享按钮三视口（390x844, 375x667, 360x800）零重叠零溢出校验
+  await runTest('v1.3.0 Modal Share Buttons: zero overlap & zero overflow across 390x844, 375x667, 360x800', () => {
+    for (const [w, h] of [[390, 844], [375, 667], [360, 800]]) {
+      const l = computeLayout(getSystemMetrics(w, h));
+      assert.ok(l.btnWinShare && l.btnClassicShare && l.btnClassicHome);
+
+      // 过关分享按钮位于 btnRetry 下方，留出充足垂直间隙且不触底
+      assert.strictEqual(rectsOverlap(l.btnRetry, l.btnWinShare), false, `${w}x${h} btnWinShare overlaps btnRetry`);
+      assert.ok(l.btnWinShare.y >= l.btnRetry.y + l.btnRetry.h + 10, `${w}x${h} btnWinShare gap too small`);
+      assert.ok(l.btnWinShare.y + l.btnWinShare.h + 36 <= h, `${w}x${h} btnWinShare overflows bottom`);
+      assert.ok(l.btnWinShare.x >= 16 && l.btnWinShare.x + l.btnWinShare.w <= w - 16);
+
+      // 经典结算双键（左炫耀一下 + 右返回大厅）严格对称、互不重叠、宽度足够 4 个中文字不超框
+      assert.strictEqual(rectsOverlap(l.btnRetry, l.btnClassicShare), false, `${w}x${h} btnClassicShare overlaps btnRetry`);
+      assert.strictEqual(rectsOverlap(l.btnRetry, l.btnClassicHome), false, `${w}x${h} btnClassicHome overlaps btnRetry`);
+      assert.strictEqual(rectsOverlap(l.btnClassicShare, l.btnClassicHome), false, `${w}x${h} classic share/home overlap`);
+      assert.ok(l.btnClassicShare.w >= 110 && l.btnClassicHome.w >= 110, `${w}x${h} classic buttons too narrow`);
+      assert.ok(l.btnClassicShare.x >= 16 && l.btnClassicHome.x + l.btnClassicHome.w <= w - 16);
+      assert.ok(l.btnClassicShare.y + l.btnClassicShare.h + 24 <= h);
+    }
   });
 
   // 打印结果摘要

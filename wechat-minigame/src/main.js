@@ -3,6 +3,7 @@
 const { getSystemMetrics, createMainCanvas, bindPointerEvents, vibrateShort } = require('./platform/env');
 const { AdAdapter } = require('./platform/ads');
 const { GameClubController } = require('./platform/gameClub');
+const { initWeChatShare } = require('./platform/share');
 const { SoundEngine } = require('./audio/soundEngine');
 const { GameState, SCREENS } = require('./engine/gameState');
 const { computeLayout, hitTest } = require('./render/layout');
@@ -137,6 +138,18 @@ function startGame(options) {
   });
   const state = new GameState({ sound, ads, fx });
   const renderer = new Renderer();
+
+  // 启动即点亮微信右上角转发/朋友圈菜单并注册动态纯中文分享回调
+  const share = initWeChatShare({
+    getContext: () => ({
+      bestScore: Math.max(state.bestClassicScore || 0, state.score || 0),
+      score: state.score || 0,
+      levelNum: state.currentLevelNum || 1,
+      unlockedLevel: state.unlockedLevel || 1,
+      winStreak: state.winStreak || 0,
+    }),
+    onFallbackToast: (msg) => state.showToast(msg),
+  });
 
   // 预加载莫奈 2D 矢量半身像纹理，避免进入冒险地图时闪烁
   ensureMonetImage();
@@ -309,8 +322,20 @@ function startGame(options) {
         state.pressedBtn = 'btnRetry';
         sound.playTap();
         state.restartCurrentRun();
-      } else if (hitTest(layout.btnSecondary, x, y) || hitTest(layout.btnBack, x, y)) {
-        state.pressedBtn = 'btnSecondary';
+      } else if (state.playMode === 'classic' && hitTest(layout.btnClassicShare, x, y)) {
+        state.pressedBtn = 'btnClassicShare';
+        sound.playTap();
+        share.shareToFriend({
+          scene: 'classic_fail',
+          score: state.score,
+          bestScore: Math.max(state.bestClassicScore || 0, state.score || 0),
+        });
+      } else if (
+        (state.playMode === 'classic' && hitTest(layout.btnClassicHome, x, y)) ||
+        (state.playMode !== 'classic' && hitTest(layout.btnSecondary, x, y)) ||
+        hitTest(layout.btnBack, x, y)
+      ) {
+        state.pressedBtn = state.playMode === 'classic' ? 'btnClassicHome' : 'btnSecondary';
         sound.playTap();
         state.goHome();
       }
@@ -322,6 +347,17 @@ function startGame(options) {
         state.pressedBtn = 'btnRetry';
         sound.playTap();
         state.startAdventureLevel(state.currentLevelNum + 1, false);
+      } else if (hitTest(layout.btnWinShare, x, y)) {
+        state.pressedBtn = 'btnWinShare';
+        sound.playTap();
+        share.shareToFriend({
+          scene: 'win',
+          levelNum: state.currentLevelNum,
+          score: state.score,
+          bestScore: Math.max(state.bestClassicScore || 0, state.score || 0),
+          unlockedLevel: state.unlockedLevel,
+          winStreak: state.winStreak,
+        });
       } else if (hitTest(layout.btnBack, x, y)) {
         sound.playTap();
         state.openAdventureMap();
@@ -449,6 +485,7 @@ function startGame(options) {
     sound,
     ads,
     gameClub,
+    share,
     fx,
     clickAt: (x, y) => {
       handleDown(x, y);

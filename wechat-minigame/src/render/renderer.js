@@ -1478,14 +1478,33 @@ class Renderer {
       pressed: state.pressedBtn === 'btnRetry',
     });
 
-    draw3DButton(ctx, layout.btnSecondary, STRINGS.BTN_HOME, {
-      topColor: '#5780FC',
-      bottomColor: '#2E54C8',
-      lipColor: '#1B358C',
-      fontSize: 16,
-      radius: 14,
-      pressed: state.pressedBtn === 'btnSecondary',
-    });
+    if (state.playMode === 'classic' && layout.btnClassicShare && layout.btnClassicHome) {
+      draw3DButton(ctx, layout.btnClassicShare, STRINGS.BTN_SHARE_FRIEND, {
+        topColor: '#2CE2D5',
+        bottomColor: '#0EA5A4',
+        lipColor: '#0A6A6E',
+        fontSize: 16,
+        radius: 14,
+        pressed: state.pressedBtn === 'btnClassicShare',
+      });
+      draw3DButton(ctx, layout.btnClassicHome, STRINGS.BTN_HOME, {
+        topColor: '#5780FC',
+        bottomColor: '#2E54C8',
+        lipColor: '#1B358C',
+        fontSize: 16,
+        radius: 14,
+        pressed: state.pressedBtn === 'btnClassicHome',
+      });
+    } else {
+      draw3DButton(ctx, layout.btnSecondary, STRINGS.BTN_HOME, {
+        topColor: '#5780FC',
+        bottomColor: '#2E54C8',
+        lipColor: '#1B358C',
+        fontSize: 16,
+        radius: 14,
+        pressed: state.pressedBtn === 'btnSecondary',
+      });
+    }
 
     ctx.restore();
   }
@@ -1567,10 +1586,24 @@ class Renderer {
       pressed: state.pressedBtn === 'btnRetry',
     });
 
+    if (layout.btnWinShare) {
+      draw3DButton(ctx, layout.btnWinShare, STRINGS.BTN_SHARE_FRIEND, {
+        topColor: '#2CE2D5',
+        bottomColor: '#0EA5A4',
+        lipColor: '#0A6A6E',
+        fontSize: 17,
+        radius: 14,
+        pressed: state.pressedBtn === 'btnWinShare',
+      });
+    }
+
+    const streakY = layout.btnWinShare
+      ? layout.btnWinShare.y + layout.btnWinShare.h + 24
+      : layout.btnRetry.y + layout.btnRetry.h + 34;
     ctx.font = `800 17px ${FONT_FAMILY}`;
     ctx.fillStyle = '#FFE88A';
     ctx.textAlign = 'center';
-    ctx.fillText(STRINGS.streakLabel(state.winStreak), W / 2, layout.btnRetry.y + layout.btnRetry.h + 34);
+    ctx.fillText(STRINGS.streakLabel(state.winStreak), W / 2, streakY);
 
     ctx.restore();
 

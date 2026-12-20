@@ -88,6 +88,21 @@ const STRINGS = {
 
   // 官方游戏圈标签
   GAME_CLUB_LABEL: '游戏圈',
+
+  // 微信官方转发与朋友圈分享（纯中文零英文）
+  BTN_SHARE_FRIEND: '炫耀一下',
+  SHARE_FALLBACK_TOAST: '已复制分享口令，快去邀请好友吧！',
+  SHARE_DEFAULT_TITLE: '《方块爆破大师》一消上头的多行连爆爽感，快来试试！',
+  SHARE_TIMELINE_DEFAULT_TITLE: '《方块爆破大师》单手丝滑连爆，莫奈光影画廊等你解锁！',
+  shareBestScoreTitle: (score) => `我在《方块爆破大师》已连消夺得 ${score} 分，敢来挑战吗？`,
+  shareClassicScoreTitle: (score) => `我在《方块爆破大师》经典模式斩获 ${score} 分，你能超过我吗？`,
+  shareWinTitle: (levelNum, score) =>
+    score > 0
+      ? `我刚在《方块爆破大师》通关第 ${levelNum} 关夺得 ${score} 分，快来挑战！`
+      : `我刚在《方块爆破大师》通关第 ${levelNum} 关，一放就消太解压了！`,
+  shareLevelTitle: (levelNum) => `我在《方块爆破大师》已闯至第 ${levelNum} 关，快来一起连爆！`,
+  shareTimelineScoreTitle: (score) => `《方块爆破大师》连消斩获 ${score} 分，一放就消停不下来！`,
+  shareTimelineLevelTitle: (levelNum) => `《方块爆破大师》已闯过第 ${levelNum} 关，莫奈光影拼图超治愈！`,
 };
 
 module.exports = STRINGS;

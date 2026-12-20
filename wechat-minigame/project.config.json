@@ -1,7 +1,7 @@
 {
-  "description": "方块爆破大师 · 自治多模态裁判闭环实验版 (wx/exp/auto-critic-v2-3rounds)",
+  "description": "方块爆破大师 · 正式商业化开发版 v1.3.0 (wx/release/v1.3-r3-share-official)",
   "compileType": "game",
-  "appid": "wx91b93b31d0145e09",
+  "appid": "wxc7fd8fd8b4292315",
   "projectname": "方块爆破大师",
   "setting": {
     "es6": true,

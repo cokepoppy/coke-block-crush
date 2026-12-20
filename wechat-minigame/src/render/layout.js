@@ -188,6 +188,31 @@ function computeLayout(metrics) {
     w: 168,
     h: 44,
   };
+  // 过关庆祝弹窗「炫耀一下」单排清爽按钮（位于「下一关」下方、连胜标语上方，三视口 0 重叠 0 超框）
+  const winShareW = Math.min(204, modalBtnW);
+  const btnWinShare = {
+    x: Math.floor((W - winShareW) / 2),
+    y: btnRetry.y + btnRetry.h + 14,
+    w: winShareW,
+    h: 46,
+  };
+  // 经典模式结算弹窗双键规范排布：左「炫耀一下」+ 右「返回大厅」
+  const classicRowW = Math.min(264, W - 56);
+  const classicGap = 12;
+  const classicSubW = Math.floor((classicRowW - classicGap) / 2);
+  const classicRowX = Math.floor((W - classicRowW) / 2);
+  const btnClassicShare = {
+    x: classicRowX,
+    y: btnRetry.y + 74,
+    w: classicSubW,
+    h: 44,
+  };
+  const btnClassicHome = {
+    x: classicRowX + classicSubW + classicGap,
+    y: btnRetry.y + 74,
+    w: classicSubW,
+    h: 44,
+  };
 
   // 设置弹窗布局（4 开关行：背景音乐 / 游戏音效 / 语音播报 / 震动反馈 + 操作按钮，0 溢出 0 重叠）
   const setW = Math.min(316, W - 40);
@@ -240,6 +265,9 @@ function computeLayout(metrics) {
     btnSkip,
     btnRetry,
     btnSecondary,
+    btnWinShare,
+    btnClassicShare,
+    btnClassicHome,
     settingsPanel,
     settingsToggles,
     settingsActions,

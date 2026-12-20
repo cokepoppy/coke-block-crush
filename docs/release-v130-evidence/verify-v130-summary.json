@@ -1,0 +1,113 @@
+{
+  "verifiedAt": "2026-12-20T01:51:29.126Z",
+  "compareBoardPath": "/Users/shangguan/orca/workspaces/coke-block-crush/v1.3-r3-share-official/docs/release-v130-evidence/v120-vs-v130-r3-share-compare.png",
+  "compareBoardBytes": 953104,
+  "compareBoardSha256": "a476c97561a3cb41c84579256cf44866bd295726d119f45be8522fc6166ade55",
+  "shareCardPath": "/Users/shangguan/orca/workspaces/coke-block-crush/v1.3-r3-share-official/wechat-minigame/assets/share-card.jpg",
+  "shareCardBytes": 38919,
+  "shareCardSha256": "275cc362e56d0b2afaaaf6f809f29e8fba0d3d7bd5e153634bd76bfd89d34dc2",
+  "viewports": [
+    {
+      "viewport": "390x844",
+      "shareImgStatus": 200,
+      "consoleErrors": [],
+      "pageErrors": [],
+      "httpErrors": [],
+      "overlaps": [],
+      "minClearanceY": 10,
+      "shareBtnOverlaps": [],
+      "shareBtnOutOfBounds": [],
+      "voiceDefault": false,
+      "voiceToggleCheck": {
+        "before": false,
+        "afterOn": true,
+        "afterOff": false
+      },
+      "winShareClick": {
+        "screenAfter": "WIN",
+        "toastText": "已复制分享口令，快去邀请好友吧！",
+        "toastTimer": 2
+      },
+      "classicShareClick": {
+        "screenAfter": "FAIL",
+        "toastText": "已复制分享口令，快去邀请好友吧！",
+        "toastTimer": 2
+      },
+      "adIds": {
+        "rewardedVideo": "adunit-bc30a4b0ccc799b1",
+        "interstitial": "adunit-edd3608db43734cb",
+        "banner": ""
+      },
+      "paintedTextCount": 62,
+      "englishViolations": []
+    },
+    {
+      "viewport": "375x667",
+      "shareImgStatus": 200,
+      "consoleErrors": [],
+      "pageErrors": [],
+      "httpErrors": [],
+      "overlaps": [],
+      "minClearanceY": 10,
+      "shareBtnOverlaps": [],
+      "shareBtnOutOfBounds": [],
+      "voiceDefault": false,
+      "voiceToggleCheck": {
+        "before": false,
+        "afterOn": true,
+        "afterOff": false
+      },
+      "winShareClick": {
+        "screenAfter": "WIN",
+        "toastText": "已复制分享口令，快去邀请好友吧！",
+        "toastTimer": 2
+      },
+      "classicShareClick": {
+        "screenAfter": "FAIL",
+        "toastText": "已复制分享口令，快去邀请好友吧！",
+        "toastTimer": 2
+      },
+      "adIds": {
+        "rewardedVideo": "adunit-bc30a4b0ccc799b1",
+        "interstitial": "adunit-edd3608db43734cb",
+        "banner": ""
+      },
+      "paintedTextCount": 62,
+      "englishViolations": []
+    },
+    {
+      "viewport": "360x800",
+      "shareImgStatus": 200,
+      "consoleErrors": [],
+      "pageErrors": [],
+      "httpErrors": [],
+      "overlaps": [],
+      "minClearanceY": 10,
+      "shareBtnOverlaps": [],
+      "shareBtnOutOfBounds": [],
+      "voiceDefault": false,
+      "voiceToggleCheck": {
+        "before": false,
+        "afterOn": true,
+        "afterOff": false
+      },
+      "winShareClick": {
+        "screenAfter": "WIN",
+        "toastText": "已复制分享口令，快去邀请好友吧！",
+        "toastTimer": 2
+      },
+      "classicShareClick": {
+        "screenAfter": "FAIL",
+        "toastText": "已复制分享口令，快去邀请好友吧！",
+        "toastTimer": 2
+      },
+      "adIds": {
+        "rewardedVideo": "adunit-bc30a4b0ccc799b1",
+        "interstitial": "adunit-edd3608db43734cb",
+        "banner": ""
+      },
+      "paintedTextCount": 62,
+      "englishViolations": []
+    }
+  ]
+}
