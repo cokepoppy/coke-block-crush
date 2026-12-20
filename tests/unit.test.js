@@ -40,11 +40,11 @@ function runTest(name, fn) {
 }
 
 async function main() {
-  // 1. 实验分支测试号 AppID wx91b93b31d0145e09、官方名称「方块爆破大师」与真实流量主广告位结构校验
-  await runTest('WeChat project.config.json test AppID wx91b93b31d0145e09, name 方块爆破大师 & real adUnitIds', () => {
+  // 1. 正式已过审 AppID wxc7fd8fd8b4292315、官方名称「方块爆破大师」与真实流量主广告位结构校验
+  await runTest('WeChat project.config.json official AppID wxc7fd8fd8b4292315, name 方块爆破大师 & real adUnitIds', () => {
     const cfgPath = path.join(__dirname, '..', 'wechat-minigame', 'project.config.json');
     const cfg = JSON.parse(fs.readFileSync(cfgPath, 'utf8'));
-    assert.strictEqual(cfg.appid, 'wx91b93b31d0145e09');
+    assert.strictEqual(cfg.appid, 'wxc7fd8fd8b4292315');
     assert.strictEqual(cfg.projectname, '方块爆破大师');
     assert.strictEqual(cfg.compileType, 'game');
 
@@ -1386,10 +1386,10 @@ async function main() {
     assert.strictEqual(jpgBuf[1], 0xd8, 'Share card must be valid JPEG (0xD8)');
     assert.ok(jpgBuf.length > 5000 && jpgBuf.length <= 40 * 1024, `Share card size out of range: ${jpgBuf.length} B`);
 
-    // 校验实验测试号 AppID 与真实双流量主广告位结构零退化
+    // 校验正式已过审 AppID 与真实双流量主广告位结构零退化
     const cfgPath = path.join(__dirname, '..', 'wechat-minigame', 'project.config.json');
     const cfg = JSON.parse(fs.readFileSync(cfgPath, 'utf8'));
-    assert.strictEqual(cfg.appid, 'wx91b93b31d0145e09');
+    assert.strictEqual(cfg.appid, 'wxc7fd8fd8b4292315');
     assert.strictEqual(DEFAULT_AD_IDS.rewardedVideo, 'adunit-bc30a4b0ccc799b1');
     assert.strictEqual(DEFAULT_AD_IDS.interstitial, 'adunit-edd3608db43734cb');
     assert.strictEqual(DEFAULT_AD_IDS.banner, '');
