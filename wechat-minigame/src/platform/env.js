@@ -156,11 +156,12 @@ function setStorage(key, value) {
 }
 
 function vibrateShort(type) {
+  const tier = type === 'heavy' || type === 'medium' ? type : 'light';
   try {
     if (isWeChat() && typeof wx.vibrateShort === 'function') {
-      wx.vibrateShort({ type: type || 'light' });
+      wx.vibrateShort({ type: tier });
     } else if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
-      navigator.vibrate(type === 'heavy' ? 28 : 12);
+      navigator.vibrate(tier === 'heavy' ? 28 : (tier === 'medium' ? 18 : 10));
     }
   } catch (_) {
     // ignore

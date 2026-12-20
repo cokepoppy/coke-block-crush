@@ -197,34 +197,47 @@ class FxSystem {
   }
 
   /**
-   * A06 落块 110ms Q 弹果冻挤压回弹 + 贴合高光白闪
+   * R6 D3 落块 35ms 微弹压回弹曲线（1.0 -> 0.90 -> 1.05 -> 1.0）
+   */
+  static evalPlacementSquish(elapsedSec, durationSec) {
+    const dur = durationSec || 0.105;
+    const u = Math.max(0, Math.min(1, elapsedSec / dur));
+    let scaleX = 1;
+    let scaleY = 1;
+    if (u < 0.333) {
+      // 0..35ms：干脆砸入微弹压 1.0 -> 0.90（横向微扩至 1.08 保持体积感）
+      const k = u / 0.333;
+      const s = Math.sin(k * Math.PI * 0.5);
+      scaleY = 1.0 - 0.10 * s;
+      scaleX = 1.0 + 0.08 * s;
+    } else if (u < 0.686) {
+      // 35..72ms：利落弹起过冲 0.90 -> 1.05
+      const k = (u - 0.333) / 0.353;
+      const ease = 1 - Math.pow(1 - k, 2);
+      scaleY = 0.90 + 0.15 * ease;
+      scaleX = 1.08 - 0.11 * ease; // -> 0.97
+    } else {
+      // 72..105ms：丝滑回稳 1.05 -> 1.00
+      const k = (u - 0.686) / 0.314;
+      scaleY = 1.05 - 0.05 * k;
+      scaleX = 0.97 + 0.03 * k;
+    }
+    return {
+      scaleX,
+      scaleY,
+      glossProgress: u,
+      flashAlpha: u < 0.40 ? (1 - u / 0.40) * 0.56 : 0,
+    };
+  }
+
+  /**
+   * A06 / R6 落块 35ms 微弹压回弹 + 贴合高光白闪
    */
   getPlacedCellAnim(r, c) {
     for (let i = 0; i < this.placedAnims.length; i++) {
       const a = this.placedAnims[i];
       if (a.r === r && a.c === c) {
-        const u = Math.min(1, a.life / a.duration);
-        let scaleX = 1;
-        let scaleY = 1;
-        if (u < 0.34) {
-          const k = u / 0.34;
-          scaleX = 1 + 0.15 * Math.sin(k * Math.PI * 0.5);
-          scaleY = 1 - 0.14 * Math.sin(k * Math.PI * 0.5);
-        } else if (u < 0.70) {
-          const k = (u - 0.34) / 0.36;
-          scaleX = 1.15 - 0.19 * k; // -> 0.96
-          scaleY = 0.86 + 0.19 * k; // -> 1.05
-        } else {
-          const k = (u - 0.70) / 0.30;
-          scaleX = 0.96 + 0.04 * k;
-          scaleY = 1.05 - 0.05 * k;
-        }
-        return {
-          scaleX,
-          scaleY,
-          glossProgress: u,
-          flashAlpha: u < 0.42 ? (1 - u / 0.42) * 0.58 : 0,
-        };
+        return FxSystem.evalPlacementSquish(a.life, a.duration);
       }
     }
     return null;
@@ -244,7 +257,7 @@ class FxSystem {
         r: cell.r,
         c: cell.c,
         life: 0,
-        duration: 0.11,
+        duration: 0.105,
         color: pieceColor,
       });
     }

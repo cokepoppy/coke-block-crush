@@ -1070,7 +1070,8 @@ class Renderer {
     const ph = piece.shape.rows * cellSize;
     const cx = state.drag.visualX || state.drag.pointerX;
     const cy = state.drag.visualY || (state.drag.pointerY - state.drag.liftY);
-    const scale = state.drag.scale || 1.04;
+    const scale = state.drag.scale || 1.0;
+    const elev = state.drag.elevation !== undefined ? state.drag.elevation : 1;
     const gemMap = piece.cellGems || {};
 
     ctx.save();
@@ -1079,16 +1080,22 @@ class Renderer {
     const ox = -pw / 2;
     const oy = -ph / 2;
 
-    // 柔和双层悬空投影
-    ctx.fillStyle = 'rgba(0,0,0,0.18)';
+    // R6 柔和动态悬浮双层圆角投影（随抓起高度平滑舒展，一眼看清悬空高度与落点，零 shadowBlur）
+    const outerDx = 7.5 * elev;
+    const outerDy = 15.5 * elev;
+    const innerDx = 3.8 * elev;
+    const innerDy = 8.5 * elev;
+    ctx.fillStyle = `rgba(6, 12, 34, ${(0.17 * elev).toFixed(3)})`;
     for (let k = 0; k < piece.shape.cells.length; k++) {
       const [dr, dc] = piece.shape.cells[k];
-      ctx.fillRect(ox + dc * cellSize + 7, oy + dr * cellSize + 13, cellSize, cellSize);
+      drawRoundedRect(ctx, ox + dc * cellSize + outerDx, oy + dr * cellSize + outerDy, cellSize + 2, cellSize + 2, 7);
+      ctx.fill();
     }
-    ctx.fillStyle = 'rgba(0,0,0,0.28)';
+    ctx.fillStyle = `rgba(6, 12, 34, ${(0.25 * elev).toFixed(3)})`;
     for (let k = 0; k < piece.shape.cells.length; k++) {
       const [dr, dc] = piece.shape.cells[k];
-      ctx.fillRect(ox + dc * cellSize + 4, oy + dr * cellSize + 8, cellSize - 2, cellSize - 2);
+      drawRoundedRect(ctx, ox + dc * cellSize + innerDx, oy + dr * cellSize + innerDy, cellSize - 1, cellSize - 1, 6);
+      ctx.fill();
     }
 
     for (let k = 0; k < piece.shape.cells.length; k++) {

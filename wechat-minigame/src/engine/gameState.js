@@ -18,6 +18,24 @@ const SCREENS = {
   WIN: 'WIN',
 };
 
+/**
+ * R6 D3 托盘抓起 Q 弹缩放曲线（0.58 -> 1.04 -> 1.00，带可消磁吸微浮 1.02）
+ */
+function evalPickupSpringScale(elapsedSec, willClear) {
+  const t = Math.max(0, elapsedSec || 0);
+  const settle = willClear ? 1.02 : 1.0;
+  if (t < 0.085) {
+    const k = t / 0.085;
+    const easeOut = 1 - Math.pow(1 - k, 3);
+    return 0.58 + easeOut * (1.04 - 0.58);
+  }
+  if (t < 0.165) {
+    const k = (t - 0.085) / 0.080;
+    return 1.04 - Math.sin(k * Math.PI * 0.5) * (1.04 - settle);
+  }
+  return settle;
+}
+
 class GameState {
   constructor(opts) {
     this.sound = opts && opts.sound ? opts.sound : null;
@@ -92,7 +110,7 @@ class GameState {
     this.transitionDuration = 0.65;
     this.transitionTarget = null;
 
-    // 拖拽状态（含平滑跟随坐标与弹性抬升缩放）
+    // 拖拽状态（含平滑跟随坐标、R6 Q 弹抓起缩放 0.58->1.04->1.00 与悬空高度投影）
     this.drag = {
       active: false,
       slotIndex: -1,
@@ -102,6 +120,9 @@ class GameState {
       visualX: 0,
       visualY: 0,
       scale: 1,
+      pickupTimer: 0,
+      elevation: 0,
+      snapLockPulse: 0,
       liftY: 76,
       preview: null,
       snapR: -1,
@@ -551,8 +572,10 @@ class GameState {
       this.screenAnim = Math.min(1, this.screenAnim + dt / 0.24);
     }
 
-    // 丝滑拖拽跟随 + 柔和视觉磁吸牵引 + 弹性抬升缩放（60fps 零粘滞）
+    // R6 丝滑拖拽跟随 + 柔和视觉磁吸牵引 + 0.58->1.04->1.00 弹性放大 + 悬浮高度投影
     if (this.drag.active) {
+      this.drag.pickupTimer = (this.drag.pickupTimer || 0) + dt;
+      this.drag.elevation = Math.min(1, this.drag.pickupTimer / 0.095);
       let targetX = this.drag.pointerX;
       let targetY = this.drag.pointerY - this.drag.liftY;
       if (this.drag.preview && this.drag.preview.valid && this.drag.snapTargetX !== null && this.drag.snapTargetY !== null) {
@@ -563,13 +586,15 @@ class GameState {
       const follow = 1 - Math.exp(-Math.max(0.001, dt) * 34);
       this.drag.visualX += (targetX - this.drag.visualX) * follow;
       this.drag.visualY += (targetY - this.drag.visualY) * follow;
-      const targetScale = this.drag.preview && this.drag.preview.willClear ? 1.05 : 1.03;
-      this.drag.scale += (targetScale - this.drag.scale) * (1 - Math.exp(-Math.max(0.001, dt) * 24));
+      const willClear = !!(this.drag.preview && this.drag.preview.willClear);
+      this.drag.scale = evalPickupSpringScale(this.drag.pickupTimer, willClear);
       if (this.drag.snapLockPulse > 0) {
         this.drag.snapLockPulse = Math.max(0, this.drag.snapLockPulse - dt / 0.14);
       }
-    } else if (this.drag.snapLockPulse > 0) {
-      this.drag.snapLockPulse = 0;
+    } else {
+      if (this.drag.snapLockPulse > 0) this.drag.snapLockPulse = 0;
+      this.drag.pickupTimer = 0;
+      this.drag.elevation = 0;
     }
 
     // 热潮暴走（Fever）红底平滑过渡
@@ -610,4 +635,5 @@ class GameState {
 module.exports = {
   GameState,
   SCREENS,
+  evalPickupSpringScale,
 };

@@ -1564,6 +1564,62 @@ async function main() {
     assert.ok(classicRack0.rack.every((p) => p.shape.id !== 'dot1'));
   });
 
+  // 31. R6 D3 操控微物理（抓起 0.58->1.04->1.00 Q弹缩放 + 35ms 落块 1.0->0.90->1.05->1.0 回弹 + 分级微信短震动）
+  await runTest('R6 D3 Tactile Micro-Physics: 0.58->1.04->1.00 Pickup Spring, 35ms Placement Squish & Tiered Haptics', () => {
+    const { evalPickupSpringScale } = require('../wechat-minigame/src/engine/gameState');
+    // 1. 抓起弹性放大 0.58 -> 1.04 -> 1.00
+    assert.ok(Math.abs(evalPickupSpringScale(0, false) - 0.58) < 0.005);
+    assert.ok(Math.abs(evalPickupSpringScale(0.085, false) - 1.04) < 0.01);
+    assert.ok(Math.abs(evalPickupSpringScale(0.18, false) - 1.00) < 0.005);
+    assert.ok(Math.abs(evalPickupSpringScale(0.18, true) - 1.02) < 0.005);
+
+    // 2. 落块 35ms 微弹压回弹 1.0 -> 0.90 -> 1.05 -> 1.0
+    const s0 = FxSystem.evalPlacementSquish(0, 0.105);
+    const s35 = FxSystem.evalPlacementSquish(0.035, 0.105);
+    const s72 = FxSystem.evalPlacementSquish(0.072, 0.105);
+    const sEnd = FxSystem.evalPlacementSquish(0.105, 0.105);
+    assert.ok(Math.abs(s0.scaleY - 1.0) < 0.005);
+    assert.ok(Math.abs(s35.scaleY - 0.90) < 0.015, `Expected ~0.90 squish at 35ms, got ${s35.scaleY}`);
+    assert.ok(Math.abs(s72.scaleY - 1.05) < 0.015, `Expected ~1.05 rebound at 72ms, got ${s72.scaleY}`);
+    assert.ok(Math.abs(sEnd.scaleY - 1.0) < 0.005);
+
+    // 3. 微信分级短震动校验（light 落块 / medium 单消 / heavy 多行或全清）
+    const prevWx = global.wx;
+    const vibeCalls = [];
+    global.wx = {
+      createCanvas: () => ({}),
+      vibrateShort: (opts) => vibeCalls.push(opts && opts.type),
+      getStorageSync: () => null,
+      setStorageSync: () => {},
+    };
+    try {
+      const gs = new GameState({ fx: new FxSystem() });
+      const l = computeLayout(getSystemMetrics(390, 844));
+      gs.startClassicMode(true);
+      gs.board.clearAll();
+      // 普通落块 -> light
+      gs.tray = [{ id: 'p1', shape: SHAPE_BY_ID.h2, color: 'green', cellGems: {} }, { id: 'p2', shape: SHAPE_BY_ID.h2, color: 'blue', cellGems: {} }, { id: 'p3', shape: SHAPE_BY_ID.h2, color: 'red', cellGems: {} }];
+      gs.placePiece(0, 0, 0, l);
+      assert.strictEqual(vibeCalls[vibeCalls.length - 1], 'light');
+
+      // 单行消 -> medium（行 1 摆 6 格，再放 h2 凑满 8 格）
+      for (let c = 0; c < 6; c++) gs.board.grid[1][c] = { color: 'blue', gem: null };
+      gs.placePiece(1, 1, 6, l);
+      assert.strictEqual(vibeCalls[vibeCalls.length - 1], 'medium');
+
+      // 双行多消 -> heavy（行 2,3 各摆 6 格，再放 sq2 凑满 2 行）
+      for (let c = 0; c < 6; c++) {
+        gs.board.grid[2][c] = { color: 'red', gem: null };
+        gs.board.grid[3][c] = { color: 'red', gem: null };
+      }
+      gs.tray[2] = { id: 'p3b', shape: SHAPE_BY_ID.sq2, color: 'yellow', cellGems: {} };
+      gs.placePiece(2, 2, 6, l);
+      assert.strictEqual(vibeCalls[vibeCalls.length - 1], 'heavy');
+    } finally {
+      if (prevWx === undefined) delete global.wx; else global.wx = prevWx;
+    }
+  });
+
   // 打印结果摘要
   let failed = 0;
   for (const r of results) {

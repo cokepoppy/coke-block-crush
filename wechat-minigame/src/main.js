@@ -213,6 +213,11 @@ function startGame(options) {
       (!prevSnap || !prevSnap.willClear || prevSnap.r !== resolved.r || prevSnap.c !== resolved.c);
     if (enteredClearLock) {
       drag.snapLockPulse = 1.0;
+      const nowMs = Date.now();
+      if (state.vibrateEnabled && nowMs - (drag._lastLockVibeAt || 0) >= 85) {
+        drag._lastLockVibeAt = nowMs;
+        vibrateShort('light');
+      }
     }
 
     drag.snapR = resolved.r;
@@ -397,7 +402,9 @@ function startGame(options) {
         state.drag.liftY = computeDragLiftY(piece.shape, layout);
         state.drag.visualX = slot.cx;
         state.drag.visualY = slot.cy;
-        state.drag.scale = 0.62;
+        state.drag.scale = 0.58;
+        state.drag.pickupTimer = 0;
+        state.drag.elevation = 0;
         state.drag.snapTargetX = null;
         state.drag.snapTargetY = null;
         updateDragPreview(x, y);
